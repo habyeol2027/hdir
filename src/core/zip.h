@@ -43,4 +43,10 @@ ListResult ListZip(const ZipFile& z, const std::wstring& inner, ListOptions opt)
 OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Hooks& h, Progress& p);
 OpResult PackItems(const std::vector<std::wstring>& src, const std::wstring& zip, Hooks& h, Progress& p);
 
+// Both change an existing archive. The new one is completed next to it and then takes its place, so that
+// after an error or a cancel the old one is still there, untouched. What stays is copied as it is, compressed
+// or encrypted in any way. Neither can be undone.
+OpResult AddToZip(const std::vector<std::wstring>& src, const std::wstring& zip, const std::wstring& inner, Hooks& h, Progress& p);
+OpResult RemoveFromZip(const std::wstring& zip, const std::vector<std::wstring>& items, Hooks& h, Progress& p);
+
 }  // namespace core

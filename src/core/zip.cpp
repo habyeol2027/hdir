@@ -88,7 +88,16 @@ FILETIME FromDos(unsigned date, unsigned time) {
     return u;
 }
 
-DWORD ReadDirectory(const std::wstring& path, ull size, ZipFile& z) {
+// The table of contents byte for byte, so that an archive can be written again without losing anything.
+struct Toc {
+    struct Record { size_t at, len; ZipEntry e; };
+    Bytes raw, comment;
+    std::vector<Record> records;  // every one, also those with odd or repeated names
+    ull start = 0;                // its place in the file
+    bool whole = false;           // all of it was understood, and it is not one part of several
+};
+
+DWORD ReadDirectory(const std::wstring& path, ull size, ZipFile& z, Toc* toc = nullptr) {
     File f;
     if (DWORD e = f.OpenRead(path)) return e;
     const DWORD bad = ERROR_FILE_CORRUPT;
@@ -120,6 +129,8 @@ DWORD ReadDirectory(const std::wstring& path, ull size, ZipFile& z) {
     if (len && !f.Read(z.shift + at, d.data(), d.size())) return GetLastError();
 
     std::map<std::wstring, size_t> seen;
+    const unsigned disk = U2(&tail[i + 4]), disk0 = U2(&tail[i + 6]);
+    bool parts = (disk && disk != 0xFFFF) || (disk0 && disk0 != 0xFFFF);
     for (size_t p = 0; p + 46 <= d.size() && U4(&d[p]) == 0x02014b50;) {
         const unsigned char* h = &d[p];
         size_t n = U2(h + 28), x = U2(h + 30), c = U2(h + 32);
@@ -164,11 +175,21 @@ DWORD ReadDirectory(const std::wstring& path, ull size, ZipFile& z) {
         }
         e.dir = !wide.empty() && (wide.back() == L'/' || wide.back() == L'\\');
         e.path = SafePath(wide);
+        if (toc) {
+            toc->records.push_back({p, 46 + n + x + c, e});
+            parts |= U2(h + 34) != 0 && U2(h + 34) != 0xFFFF;
+        }
         p += 46 + n + x + c;
         if (e.path.empty()) continue;
         auto [it, fresh] = seen.try_emplace(Lower(e.path), z.entries.size());
         if (fresh) z.entries.push_back(std::move(e));
         else if (!e.dir && !z.entries[it->second].dir) z.entries[it->second] = std::move(e);  // the later one counts
+    }
+    if (toc) {
+        toc->whole = !parts && (toc->records.size() & 0xFFFF) == (count & 0xFFFF);
+        toc->start = z.shift + at;
+        toc->comment.assign(&tail[i] + 22, &tail[i] + 22 + U2(&tail[i + 20]));
+        toc->raw = std::move(d);
     }
     if (z.entries.empty() && count) return bad;
     return 0;
@@ -277,7 +298,13 @@ struct Asker {
         overwrite = false;
         FileInfo to = Stat(dst);
         if (!to.exists()) return true;
-        Conflict c{src, dst, from, to, !from.isDir() && !to.isDir()};
+        Choice ch = Choose({src, dst, from, to, !from.isDir() && !to.isDir()});
+        if (ch == Choice::KeepBoth) dst = UniquePath(dst);
+        overwrite = ch == Choice::Overwrite;
+        return overwrite || ch == Choice::KeepBoth;
+    }
+    // Overwrite, KeepBoth, or else leave it out.
+    Choice Choose(const Conflict& c) {
         Choice ch;
         if (hasAll && (all != Choice::Overwrite || c.canOverwrite)) ch = all;
         else {
@@ -285,11 +312,10 @@ struct Asker {
             ch = a.choice;
             if (a.all) { hasAll = true; all = ch; }
         }
-        if (ch == Choice::KeepBoth) { dst = UniquePath(dst); return true; }
-        if (ch == Choice::Overwrite && c.canOverwrite) return overwrite = true;
+        if (ch == Choice::KeepBoth || (ch == Choice::Overwrite && c.canOverwrite)) return ch;
         if (ch == Choice::Cancel) r.cancelled = true;
         else ++r.skipped;
-        return false;
+        return Choice::Skip;
     }
     bool Retry(const std::wstring& path, DWORD err) {
         if (!skipErrors) {
@@ -634,8 +660,9 @@ Bytes LocalHeader(const Packed& e) {
     return o.b;
 }
 
-void Central(Out& o, const Packed& e) {
-    bool far_ = e.offset >= 0xFFFFFFFF;
+void Central(Out& o, const Packed& e, ull shift) {
+    const ull offset = e.offset - shift;
+    bool far_ = offset >= 0xFFFFFFFF;
     unsigned x = (e.big ? 16 : 0) + (far_ ? 8 : 0);
     o.n4(0x02014b50);
     o.n2(x ? 45 : 20);
@@ -653,13 +680,13 @@ void Central(Out& o, const Packed& e) {
     o.n2(0);
     o.n2(0);
     o.n4(e.attr & 0x37);
-    o.n4(far_ ? 0xFFFFFFFF : e.offset);
+    o.n4(far_ ? 0xFFFFFFFF : offset);
     o.str(e.name);
     if (x) {
         o.n2(1);
         o.n2(x);
         if (e.big) { o.n8(e.size); o.n8(e.packed); }
-        if (far_) o.n8(e.offset);
+        if (far_) o.n8(offset);
     }
     o.n2(0x5455);
     o.n2(5);
@@ -667,127 +694,95 @@ void Central(Out& o, const Packed& e) {
     o.n4(e.unix);
 }
 
-}  // namespace
+struct Source {
+    std::wstring path, rel;  // rel: "folder/file"
+    FileInfo i;
+    int parent;  // the folder it was found in, -1 for a chosen item
+};
 
-OpResult PackItems(const std::vector<std::wstring>& src, const std::wstring& zipPath, Hooks& h, Progress& p) {
-    OpResult r;
-    Asker ask{h, r};
-    std::wstring zip = zipPath;
-    r.undo.title = L"압축: " + LeafName(zip);
-    struct Work { std::wstring path, rel; FileInfo i; };
-    std::vector<Work> work;
-    FileInfo total;
-    total.attr = FILE_ATTRIBUTE_NORMAL;
-    GetSystemTimeAsFileTime(&total.mtime);
-    auto scan = [&](auto& self, const std::wstring& path, const std::wstring& rel) -> void {
+// All that is to be packed, every folder before its content. zip itself is left out.
+std::vector<Source> Collect(const std::vector<std::wstring>& src, const std::wstring& zip, OpResult& r, Progress& p) {
+    std::vector<Source> all;
+    auto problem = [&](const wchar_t* why, const std::wstring& path) {
+        ++r.skipped;
+        if (r.note.empty()) r.note = why + LeafName(path);
+    };
+    auto scan = [&](auto& self, const std::wstring& path, const std::wstring& rel, int parent) -> void {
         if (p.cancel || SamePath(path, zip)) return;
         FileInfo i = Stat(path);
-        if (!i.exists()) { ++r.skipped; if (r.note.empty()) r.note = L"읽을 수 없습니다: " + LeafName(path); return; }
-        if (i.isDir() && i.link) { ++r.skipped; if (r.note.empty()) r.note = L"링크 폴더는 건너뛰었습니다: " + LeafName(path); return; }
-        work.push_back({path, rel, i});
-        if (!i.isDir()) { p.totalBytes += i.size; total.size += i.size; ++p.totalItems; return; }
+        if (!i.exists()) return problem(L"읽을 수 없습니다: ", path);
+        if (i.isDir() && i.link) return problem(L"링크 폴더는 건너뛰었습니다: ", path);
+        int me = (int)all.size();
+        all.push_back({path, rel, i, parent});
+        if (!i.isDir()) { p.totalBytes += i.size; ++p.totalItems; return; }
         ListResult l = ListDirectory(path, {true, false}, &p.cancel);
-        if (l.error) { ++r.skipped; if (r.note.empty()) r.note = L"폴더를 읽을 수 없습니다: " + LeafName(path); return; }
+        if (l.error) return problem(L"폴더를 읽을 수 없습니다: ", path);
         SortEntries(l.entries, {});
-        for (auto& e : l.entries) self(self, JoinPath(path, e.name), rel + L"/" + e.name);
+        for (auto& e : l.entries) self(self, JoinPath(path, e.name), rel + L"/" + e.name, me);
     };
-    for (auto& s : src) scan(scan, s, LeafName(s));
-    bool overwrite = false;
-    if (work.empty() || p.cancel || !ask.Target(src[0], total, zip, overwrite)) { r.cancelled = r.cancelled || p.cancel; return r; }
+    for (auto& s : src) scan(scan, s, LeafName(s), -1);
+    return all;
+}
 
-    std::wstring tmp = TempName(ParentPath(zip));
-    File out;
-    for (;;) {
-        out.h = CreateFileW(ToApiPath(tmp).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
-        if (out.ok()) break;
-        if (!ask.Retry(ParentPath(zip), GetLastError())) return r;
+// Writes an archive into a temporary file next to its final place.
+class Packer {
+public:
+    Packer(Asker& ask, OpResult& r, Progress& p) : ask_(ask), r_(r), p_(p) {}
+    ~Packer() { Drop(); }
+
+    bool Create(const std::wstring& zip) {
+        std::wstring tmp = TempName(ParentPath(zip));
+        for (;;) {
+            out_.h = CreateFileW(ToApiPath(tmp).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+            if (out_.ok()) { tmp_ = tmp; return true; }
+            if (!ask_.Retry(ParentPath(zip), GetLastError())) return false;
+        }
     }
-    std::vector<Packed> done;
-    ull pos = 0;
-    DWORD fatal = 0;  // writing failed: nothing can be saved
-    auto seek = [&](ull to) {
-        LARGE_INTEGER l;
-        l.QuadPart = (LONGLONG)to;
-        return SetFilePointerEx(out.h, l, nullptr, FILE_BEGIN) ? 0 : GetLastError();
-    };
-    Bytes in(256 * 1024), buf(256 * 1024);
-    for (auto& w : work) {
-        if (p.cancel || fatal || r.cancelled) break;
-        p.SetCurrent(LeafName(w.path));
+    void Drop() {
+        out_.Close();
+        if (!tmp_.empty()) DeleteFileW(ToApiPath(tmp_).c_str());
+        tmp_.clear();
+    }
+    void Write(const void* b, size_t n) {
+        if (!fatal && !(fatal = out_.Write(b, n))) pos += n;
+    }
+
+    // false: left out, stopped, or failed. A file that cannot be read leaves no trace.
+    bool Add(const std::wstring& path, const std::wstring& name, const FileInfo& i) {
         Packed e;
-        e.dir = w.i.isDir();
-        e.name = Utf8(w.rel) + (e.dir ? "/" : "");
-        if (e.name.size() > 0xFFFF) { ++r.skipped; continue; }
+        e.dir = i.isDir();
+        e.name = Utf8(name) + (e.dir ? "/" : "");
+        if (e.name.size() > 0xFFFF) { ++r_.skipped; return false; }
         e.offset = pos;
-        e.attr = w.i.attr;
-        e.big = !e.dir && w.i.size >= 0xF0000000ull;
+        e.attr = i.attr;
+        e.big = !e.dir && i.size >= 0xF0000000ull;
         SYSTEMTIME u, l;
         FILETIME local;
         WORD d = 0x21, t = 0;
-        if (FileTimeToSystemTime(&w.i.mtime, &u) && SystemTimeToTzSpecificLocalTime(nullptr, &u, &l) && SystemTimeToFileTime(&l, &local))
+        if (FileTimeToSystemTime(&i.mtime, &u) && SystemTimeToTzSpecificLocalTime(nullptr, &u, &l) && SystemTimeToFileTime(&l, &local))
             FileTimeToDosDateTime(&local, &d, &t);
         e.date = d;
         e.time = t;
-        e.unix = (unsigned)((((ull)w.i.mtime.dwHighDateTime << 32 | w.i.mtime.dwLowDateTime) / 10000000) - 11644473600ull);
+        e.unix = (unsigned)((((ull)i.mtime.dwHighDateTime << 32 | i.mtime.dwLowDateTime) / 10000000) - 11644473600ull);
         File f;
-        if (!e.dir) {
-            DWORD err;
-            bool again;
-            do {
-                err = f.OpenRead(w.path);
-                again = err && ask.Retry(w.path, err);
-            } while (again);
-            if (err) continue;
-        }
+        if (!e.dir)
+            while (DWORD err = f.OpenRead(path))
+                if (!ask_.Retry(path, err)) return false;
         Bytes head = LocalHeader(e);
-        if ((fatal = out.Write(head.data(), head.size()))) break;
-        pos += head.size();
-        bool bad = false;
-        if (!e.dir) {
-            z_stream s{};
-            if (deflateInit2(&s, 6, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) { fatal = ERROR_NOT_ENOUGH_MEMORY; break; }
-            ull before = p.bytes;
-            DWORD n = 0;
-            do {
-                if (!ReadFile(f.h, in.data(), (DWORD)in.size(), &n, nullptr)) { bad = true; break; }
-                e.size += n;
-                p.bytes += n;
-                e.crc = (unsigned)crc32(e.crc, in.data(), n);
-                s.next_in = in.data();
-                s.avail_in = n;
-                do {
-                    s.next_out = buf.data();
-                    s.avail_out = (uInt)buf.size();
-                    deflate(&s, n ? Z_NO_FLUSH : Z_FINISH);
-                    size_t got = buf.size() - s.avail_out;
-                    if (got && !(fatal = out.Write(buf.data(), got))) e.packed += got;
-                } while (!fatal && !s.avail_out);
-            } while (n && !fatal && !p.cancel);
-            deflateEnd(&s);
-            if (fatal || p.cancel) break;
-            if (!e.big && (e.size >= 0xFFFFFFFF || e.packed >= 0xFFFFFFFF)) bad = true;  // grew while being read
-            if (bad) {
-                ++r.skipped;
-                if (r.note.empty()) r.note = L"읽는 중 문제가 생겨 건너뛰었습니다: " + LeafName(w.path);
-                p.bytes = before + w.i.size;
-                pos = e.offset;
-                if ((fatal = seek(pos))) break;
-                continue;
-            }
-            pos += e.packed;
-            head = LocalHeader(e);  // now with the real sizes and checksum
-            if ((fatal = seek(e.offset)) || (fatal = out.Write(head.data(), head.size())) || (fatal = seek(pos))) break;
-            ++r.done;
-            ++p.items;
-        }
+        Write(head.data(), head.size());
+        if (!e.dir && !fatal && !Deflate(f, e, i, path)) return false;
+        if (fatal) return false;
         done.push_back(std::move(e));
+        return true;
     }
-    if (p.cancel) r.cancelled = true;
-    if (!fatal && !r.cancelled && !done.empty()) {
+
+    // The table of contents: first the records in front, made elsewhere, then those of the files added here.
+    DWORD Finish(const Bytes& front, size_t frontCount, const Bytes& comment) {
         Out o;
-        for (auto& e : done) Central(o, e);
-        ull len = o.b.size();
-        bool big = pos >= 0xFFFFFFFF || done.size() >= 0xFFFF || len >= 0xFFFFFFFF;
+        o.b = front;
+        for (auto& e : done) Central(o, e, shift);
+        ull len = o.b.size(), n = frontCount + done.size(), start = pos - shift;
+        bool big = start >= 0xFFFFFFFF || n >= 0xFFFF || len >= 0xFFFFFFFF;
         if (big) {
             ull at = pos + len;
             o.n4(0x06064b50);
@@ -796,10 +791,10 @@ OpResult PackItems(const std::vector<std::wstring>& src, const std::wstring& zip
             o.n2(45);
             o.n4(0);
             o.n4(0);
-            o.n8(done.size());
-            o.n8(done.size());
+            o.n8(n);
+            o.n8(n);
             o.n8(len);
-            o.n8(pos);
+            o.n8(start);
             o.n4(0x07064b50);
             o.n4(0);
             o.n8(at);
@@ -807,31 +802,392 @@ OpResult PackItems(const std::vector<std::wstring>& src, const std::wstring& zip
         }
         o.n4(0x06054b50);
         o.n4(0);
-        o.n2(big ? 0xFFFF : (unsigned)done.size());
-        o.n2(big ? 0xFFFF : (unsigned)done.size());
+        o.n2(big ? 0xFFFF : (unsigned)n);
+        o.n2(big ? 0xFFFF : (unsigned)n);
         o.n4(big ? 0xFFFFFFFF : len);
-        o.n4(big ? 0xFFFFFFFF : pos);
-        o.n2(0);
-        fatal = out.Write(o.b.data(), o.b.size());
-        if (!fatal && !SetEndOfFile(out.h)) fatal = GetLastError();  // a skipped file may have left a tail
+        o.n4(big ? 0xFFFFFFFF : start);
+        o.n2((unsigned)comment.size());
+        o.b.insert(o.b.end(), comment.begin(), comment.end());
+        for (size_t i = 0; i < o.b.size() && !fatal; i += 1 << 20) Write(&o.b[i], std::min<size_t>(1 << 20, o.b.size() - i));
+        if (!fatal && !SetEndOfFile(out_.h)) fatal = GetLastError();  // a skipped file may have left a tail
+        return fatal;
+    }
+    void Flush() { FlushFileBuffers(out_.h); }
+    void Close() { out_.Close(); }
+    void Published() { tmp_.clear(); }
+    const std::wstring& tmp() const { return tmp_; }
+
+    std::vector<Packed> done;
+    ull pos = 0, shift = 0;  // shift: data in front of the archive, which its offsets do not count
+    DWORD fatal = 0;         // writing failed: nothing can be saved
+
+private:
+    DWORD Seek(ull to) {
+        LARGE_INTEGER l;
+        l.QuadPart = (LONGLONG)to;
+        return SetFilePointerEx(out_.h, l, nullptr, FILE_BEGIN) ? 0 : GetLastError();
+    }
+    bool Deflate(File& f, Packed& e, const FileInfo& i, const std::wstring& path) {
+        z_stream s{};
+        if (deflateInit2(&s, 6, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) { fatal = ERROR_NOT_ENOUGH_MEMORY; return false; }
+        ull before = p_.bytes;
+        DWORD n = 0;
+        bool bad = false;
+        do {
+            if (!ReadFile(f.h, in_.data(), (DWORD)in_.size(), &n, nullptr)) { bad = true; break; }
+            e.size += n;
+            p_.bytes += n;
+            e.crc = (unsigned)crc32(e.crc, in_.data(), n);
+            s.next_in = in_.data();
+            s.avail_in = n;
+            do {
+                s.next_out = buf_.data();
+                s.avail_out = (uInt)buf_.size();
+                deflate(&s, n ? Z_NO_FLUSH : Z_FINISH);
+                size_t got = buf_.size() - s.avail_out;
+                if (got) Write(buf_.data(), got);
+                e.packed += got;
+            } while (!fatal && !s.avail_out);
+        } while (n && !fatal && !p_.cancel);
+        deflateEnd(&s);
+        if (fatal || p_.cancel) return false;
+        if (!e.big && (e.size >= 0xFFFFFFFF || e.packed >= 0xFFFFFFFF)) bad = true;  // grew while being read
+        if (bad) {
+            ++r_.skipped;
+            if (r_.note.empty()) r_.note = L"읽는 중 문제가 생겨 건너뛰었습니다: " + LeafName(path);
+            p_.bytes = before + i.size;
+            pos = e.offset;
+            fatal = Seek(pos);
+            return false;
+        }
+        Bytes head = LocalHeader(e);  // now with the real sizes and checksum
+        if ((fatal = Seek(e.offset)) || (fatal = out_.Write(head.data(), head.size())) || (fatal = Seek(pos))) return false;
+        ++r_.done;
+        ++p_.items;
+        return true;
+    }
+
+    Asker& ask_;
+    OpResult& r_;
+    Progress& p_;
+    File out_;
+    std::wstring tmp_;
+    Bytes in_ = Bytes(256 * 1024), buf_ = Bytes(256 * 1024);
+};
+
+}  // namespace
+
+OpResult PackItems(const std::vector<std::wstring>& src, const std::wstring& zipPath, Hooks& h, Progress& p) {
+    OpResult r;
+    Asker ask{h, r};
+    std::wstring zip = zipPath;
+    r.undo.title = L"압축: " + LeafName(zip);
+    auto work = Collect(src, zip, r, p);
+    FileInfo total;
+    total.attr = FILE_ATTRIBUTE_NORMAL;
+    total.size = p.totalBytes;
+    GetSystemTimeAsFileTime(&total.mtime);
+    bool overwrite = false;
+    if (work.empty() || p.cancel || !ask.Target(src[0], total, zip, overwrite)) { r.cancelled = r.cancelled || p.cancel; return r; }
+
+    Packer out(ask, r, p);
+    if (!out.Create(zip)) return r;
+    for (auto& w : work) {
+        if (p.cancel || out.fatal || r.cancelled) break;
+        p.SetCurrent(LeafName(w.path));
+        out.Add(w.path, w.rel, w.i);
+    }
+    if (p.cancel) r.cancelled = true;
+    if (!out.fatal && !r.cancelled && !out.done.empty() && !out.Finish({}, 0, {})) {
         out.Close();
-        if (!fatal) fatal = Publish(tmp, zip, overwrite);
-        if (!fatal) {
+        if (!(out.fatal = Publish(out.tmp(), zip, overwrite))) {
+            out.Published();
             if (overwrite) ++r.overwritten;
             else r.undo.steps.push_back({UndoStep::CreatedTree, zip, L""});
             return r;
         }
     }
-    out.Close();
-    DeleteFileW(ToApiPath(tmp).c_str());
     r.done = 0;
-    if (fatal) {
+    if (out.fatal) {
         ++r.skipped;
-        r.note = fatal == ERROR_DISK_FULL ? L"디스크 공간이 부족해 압축하지 못했습니다." : L"ZIP 파일을 쓰지 못했습니다.";
+        r.note = out.fatal == ERROR_DISK_FULL ? L"디스크 공간이 부족해 압축하지 못했습니다." : L"ZIP 파일을 쓰지 못했습니다.";
     } else if (!r.cancelled && r.note.empty()) {
         r.note = L"압축할 파일이 없습니다.";
     }
     return r;
+}
+
+// ---- Changing an archive ----
+
+namespace {
+
+void Put4(unsigned char* p, ull v) { for (int i = 0; i < 4; ++i) p[i] = (unsigned char)(v >> 8 * i); }
+
+// Points a record of the table of contents to the new place of its file. The place has as many bytes as it had.
+bool MoveRecord(unsigned char* h, size_t len, ull offset) {
+    if (U4(h + 42) != 0xFFFFFFFF) {
+        if (offset >= 0xFFFFFFFF) return false;
+        Put4(h + 42, offset);
+        return true;
+    }
+    unsigned char *q = h + 46 + U2(h + 28), *stop = q + U2(h + 30);
+    if (stop > h + len) return false;
+    for (; q + 4 <= stop; q += 4 + U2(q + 2)) {
+        if (U2(q) != 1) continue;
+        unsigned char* v = q + 4 + (U4(h + 24) == 0xFFFFFFFF ? 8 : 0) + (U4(h + 20) == 0xFFFFFFFF ? 8 : 0);
+        if (v + 8 > q + 4 + U2(q + 2) || v + 8 > stop) return false;
+        Put4(v, offset & 0xFFFFFFFF);
+        Put4(v + 4, offset >> 32);
+        return true;
+    }
+    return false;
+}
+
+bool Within(const std::wstring& path, const std::wstring& folder) {  // or the same; both in small letters
+    return path.compare(0, folder.size(), folder) == 0 && (path.size() == folder.size() || path[folder.size()] == L'\\');
+}
+
+// Either src (files for the folder inner) or items (paths in the archive to remove) is given.
+OpResult EditZip(const std::wstring& zip, const std::vector<std::wstring>& src, const std::wstring& inner,
+                 const std::vector<std::wstring>& items, Hooks& h, Progress& p) {
+    OpResult r;
+    Asker ask{h, r};
+    auto fail = [&](const std::wstring& why) {
+        r.done = r.overwritten = 0;
+        ++r.skipped;
+        r.note = why + L" ZIP 파일은 그대로입니다.";
+        return r;
+    };
+    FileInfo was = Stat(zip);
+    if (was.exists() && was.link) return fail(L"링크로 연결된 ZIP 파일은 바꿀 수 없습니다.");
+    if (was.exists() && was.attr & FILE_ATTRIBUTE_READONLY) return fail(L"읽기 전용 ZIP 파일입니다.");
+    File f;
+    for (;;) {  // nobody may write to it while it is being read
+        f.h = CreateFileW(ToApiPath(zip).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (f.ok()) break;
+        if (!ask.Retry(zip, GetLastError())) return r;
+    }
+    was = Stat(zip);
+    ZipFile z;
+    Toc toc;
+    DWORD err = ReadDirectory(zip, was.size, z, &toc);
+    if (err) return fail(err == ERROR_FILE_CORRUPT ? L"손상되었거나 ZIP 형식이 아닌 파일입니다." : L"ZIP 파일을 읽을 수 없습니다.");
+    if (!toc.whole) return fail(L"나뉜 ZIP이거나 일부를 읽을 수 없는 ZIP이라 바꿀 수 없습니다.");
+    auto& recs = toc.records;
+
+    // Where each file begins and ends. All between two beginnings belongs to the first one.
+    struct Span { ull from = 0, to = 0; };
+    std::vector<Span> span(recs.size());
+    std::vector<size_t> order(recs.size());
+    for (size_t i = 0; i < recs.size(); ++i) { order[i] = i; span[i].from = recs[i].e.offset + z.shift; }
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return span[a].from < span[b].from; });
+    for (size_t k = 0; k < order.size(); ++k) {
+        Span& s = span[order[k]];
+        s.to = k + 1 < order.size() ? span[order[k + 1]].from : toc.start;
+        unsigned char l[30];
+        if (s.from > toc.start || s.to - s.from < 30 || !f.Read(s.from, l, 30) || U4(l) != 0x04034b50 ||
+            s.to - s.from - 30 < (ull)U2(l + 26) + U2(l + 28) || s.to - s.from - 30 - U2(l + 26) - U2(l + 28) < recs[order[k]].e.packed)
+            return fail(L"구조가 손상된 ZIP이라 바꿀 수 없습니다.");
+    }
+
+    // What goes
+    std::vector<char> gone(recs.size());
+    std::vector<std::wstring> low(recs.size());
+    for (size_t i = 0; i < recs.size(); ++i) low[i] = Lower(recs[i].e.path);
+    std::map<std::wstring, bool> wanted;  // and whether it was found
+    for (auto& item : items) if (!item.empty()) wanted[Lower(item)] = false;
+    auto chosen = [&](std::wstring l) {  // the path itself or a folder around it
+        for (;;) {
+            auto it = wanted.find(l);
+            if (it != wanted.end()) return it->second = true;
+            size_t cut = l.rfind(L'\\');
+            if (cut == std::wstring::npos) return false;
+            l.resize(cut);
+        }
+    };
+    for (size_t i = 0; i < recs.size(); ++i) gone[i] = !wanted.empty() && chosen(low[i]);
+    int removed = 0;
+    for (auto& [path, found] : wanted) {
+        if (found) ++removed;
+        else { ++r.skipped; if (r.note.empty()) r.note = L"ZIP 안에 없는 항목입니다: " + LeafName(path); }
+    }
+
+    // What comes: every question about names is asked before the work begins
+    std::vector<Source> work;
+    std::vector<std::wstring> target;             // "" for what is left out
+    std::vector<std::wstring> replaces;           // small letters; the old file goes only when the new one is in
+    if (!src.empty()) {
+        work = Collect(src, zip, r, p);
+        struct Known { FileInfo i; bool old; };
+        std::map<std::wstring, Known> names;
+        for (size_t i = 0; i < recs.size(); ++i) {
+            if (low[i].empty()) continue;
+            Known k{{}, true};
+            k.i.attr = recs[i].e.dir ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+            k.i.size = recs[i].e.size;
+            k.i.mtime = recs[i].e.mtime;
+            names[low[i]] = k;
+            k.i = {};
+            k.i.attr = FILE_ATTRIBUTE_DIRECTORY;
+            for (size_t c = low[i].rfind(L'\\'); c != std::wstring::npos && c; c = low[i].rfind(L'\\', c - 1)) names[low[i].substr(0, c)] = k;
+        }
+        target.resize(work.size());
+        replaces.resize(work.size());
+        for (size_t i = 0; i < work.size() && !r.cancelled && !p.cancel; ++i) {
+            auto& w = work[i];
+            if (w.parent >= 0 && target[w.parent].empty()) { if (!w.i.isDir()) ++r.skipped; continue; }
+            std::wstring base = w.parent >= 0 ? target[w.parent] : inner, leaf = LeafName(w.path);
+            std::wstring t = base.empty() ? leaf : base + L"\\" + leaf;
+            auto it = names.find(Lower(t));
+            if (it != names.end() && !(w.i.isDir() && it->second.i.isDir())) {
+                Choice c = ask.Choose({w.path, zip + L"\\" + t, w.i, it->second.i, it->second.old && !w.i.isDir() && !it->second.i.isDir()});
+                if (c == Choice::Skip) continue;
+                if (c == Choice::Overwrite) replaces[i] = Lower(t);
+                else {
+                    size_t dot = w.i.isDir() ? std::wstring::npos : leaf.rfind(L'.');
+                    if (dot == std::wstring::npos || !dot) dot = leaf.size();
+                    std::wstring u;
+                    for (int n = 2; names.count(Lower(u = t.substr(0, t.size() - leaf.size()) + leaf.substr(0, dot) + L" (" + std::to_wstring(n) + L")" + leaf.substr(dot))); ++n) {}
+                    t = u;
+                }
+            }
+            target[i] = t;
+            bool there = it != names.end() && w.i.isDir() && it->second.i.isDir();
+            if (there) w.parent = -2;  // the folder exists: only its content is added
+            else names[Lower(t)] = {w.i, false};
+        }
+    }
+    if (p.cancel) r.cancelled = true;
+    if (r.cancelled) return r;
+    for (size_t i = 0; i < work.size(); ++i)  // what is left out is not waited for
+        if (target[i].empty() && !work[i].i.isDir()) { p.totalBytes -= work[i].i.size; --p.totalItems; }
+    bool adds = false;
+    for (size_t i = 0; i < work.size(); ++i) adds = adds || (!target[i].empty() && work[i].parent != -2);
+    if (!adds && !removed) {
+        if (!src.empty() && !r.skipped && r.note.empty()) r.note = L"추가할 파일이 없습니다.";
+        return r;
+    }
+
+    Packer out(ask, r, p);
+    if (!out.Create(zip)) return r;
+    out.shift = z.shift;
+    Bytes buf(1 << 20);
+    bool unreadable = false;
+    auto copy = [&](ull from, ull to) {
+        while (from < to && !out.fatal && !p.cancel && !unreadable) {
+            size_t n = (size_t)std::min<ull>(buf.size(), to - from);
+            if (!f.Read(from, buf.data(), n)) { unreadable = true; break; }
+            out.Write(buf.data(), n);
+            from += n;
+            p.bytes += n;
+        }
+    };
+    std::vector<ull> place(recs.size());
+    auto keep = [&](size_t i) { place[i] = out.pos; copy(span[i].from, span[i].to); };
+    std::map<std::wstring, std::vector<size_t>> old;  // files that a new one replaces
+    for (auto& t : replaces) if (!t.empty()) old[t];
+    ull head = order.empty() ? toc.start : span[order[0]].from;
+    p.totalBytes += head;
+    for (size_t i = 0; i < recs.size(); ++i) if (!gone[i]) p.totalBytes += span[i].to - span[i].from;
+    p.SetCurrent(LeafName(zip));
+    copy(0, head);  // whatever is in front of the first file
+    for (size_t i : order) {
+        if (gone[i]) continue;
+        auto it = old.find(low[i]);
+        if (it != old.end()) it->second.push_back(i);
+        else keep(i);
+    }
+    for (size_t i = 0; i < work.size(); ++i) {
+        if (p.cancel || out.fatal || r.cancelled || unreadable) break;
+        if (target[i].empty() || work[i].parent == -2) continue;
+        p.SetCurrent(LeafName(work[i].path));
+        std::wstring name = target[i];
+        std::replace(name.begin(), name.end(), L'\\', L'/');
+        bool ok = out.Add(work[i].path, name, work[i].i);
+        if (replaces[i].empty()) continue;
+        for (size_t k : old[replaces[i]]) {
+            if (ok) { gone[k] = true; p.bytes += span[k].to - span[k].from; }
+            else keep(k);
+        }
+        r.overwritten += ok;
+    }
+    // A folder stays when the last file in it goes, as on a disk.
+    std::map<std::wstring, std::wstring> around;
+    for (auto& item : items)
+        if (size_t cut = item.rfind(L'\\'); cut != std::wstring::npos) around[Lower(item.substr(0, cut))] = item.substr(0, cut);
+    for (auto& [l, dir] : around) {
+        bool there = chosen(l);  // it is to go itself
+        for (size_t i = 0; i < recs.size() && !there; ++i) there = !gone[i] && Within(low[i], l);
+        if (there || out.fatal) continue;
+        std::wstring name = dir;
+        std::replace(name.begin(), name.end(), L'\\', L'/');
+        FileInfo i;
+        i.attr = FILE_ATTRIBUTE_DIRECTORY;
+        GetSystemTimeAsFileTime(&i.mtime);
+        out.Add(L"", name, i);
+    }
+    if (p.cancel) r.cancelled = true;
+    if (r.cancelled) { r.done = r.overwritten = 0; return r; }
+    if (unreadable) return fail(L"ZIP 파일을 읽는 중 문제가 생겼습니다.");
+    if (!out.fatal && !removed && out.done.empty()) return r;  // nothing could be read; each was reported
+
+    Bytes front;
+    size_t count = 0;
+    for (size_t i = 0; i < recs.size() && !out.fatal; ++i) {
+        if (gone[i]) continue;
+        size_t at = front.size();
+        front.insert(front.end(), toc.raw.begin() + recs[i].at, toc.raw.begin() + recs[i].at + recs[i].len);
+        if (!MoveRecord(&front[at], recs[i].len, place[i] - z.shift)) out.fatal = ERROR_FILE_TOO_LARGE;
+        ++count;
+    }
+    if (!out.fatal) out.Finish(front, count, toc.comment);
+    out.Flush();  // on the disk before the old one goes
+    out.Close();
+    if (!out.fatal) {  // read it back: the old one is given up only for one that is in order
+        ZipFile z2;
+        Toc t2;
+        err = ReadDirectory(out.tmp(), out.pos, z2, &t2);
+        if (err || !t2.whole || t2.records.size() != count + out.done.size() || z2.shift != z.shift) out.fatal = ERROR_FILE_CORRUPT;
+    }
+    if (out.fatal)
+        return fail(out.fatal == ERROR_DISK_FULL ? L"디스크 공간이 부족합니다." : L"새 ZIP 파일을 쓰지 못했습니다.");
+    f.Close();
+    for (;;) {
+        FileInfo now = Stat(zip);
+        if (!now.exists() || now.size != was.size || CompareFileTime(&now.mtime, &was.mtime))
+            return fail(L"그사이 다른 프로그램이 ZIP 파일을 바꾸었습니다.");
+        // Keeps what belongs to the old file: permissions, attributes, the "from the Internet" mark.
+        std::wstring a = ToApiPath(zip), b = ToApiPath(out.tmp());
+        if (ReplaceFileW(a.c_str(), b.c_str(), nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr)) break;
+        err = GetLastError();
+        if (err != ERROR_SHARING_VIOLATION && err != ERROR_ACCESS_DENIED) {  // a file system that cannot do that
+            if (!(err = Publish(out.tmp(), zip, true))) break;
+        }
+        if (!Stat(zip).exists()) {  // never delete the only copy
+            std::wstring tmp = out.tmp();
+            out.Published();
+            r.done = r.overwritten = 0;
+            ++r.skipped;
+            r.note = L"ZIP 파일의 이름을 되돌리지 못했습니다. 내용은 이 파일에 있습니다: " + tmp;
+            return r;
+        }
+        if (!ask.Retry(zip, err)) { r.done = r.overwritten = 0; return r; }
+    }
+    out.Published();
+    r.done += removed;
+    if (!src.empty() && r.done && r.note.empty() && std::any_of(recs.begin(), recs.end(), [](auto& x) { return x.e.encrypted(); }))
+        r.note = L"이 ZIP에는 암호가 걸린 파일이 있지만, 추가한 파일에는 암호가 걸리지 않았습니다.";
+    return r;
+}
+
+}  // namespace
+
+OpResult AddToZip(const std::vector<std::wstring>& src, const std::wstring& zip, const std::wstring& inner, Hooks& h, Progress& p) {
+    return EditZip(zip, src, inner, {}, h, p);
+}
+
+OpResult RemoveFromZip(const std::wstring& zip, const std::vector<std::wstring>& items, Hooks& h, Progress& p) {
+    return EditZip(zip, {}, L"", items, h, p);
 }
 
 }  // namespace core

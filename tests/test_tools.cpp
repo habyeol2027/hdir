@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <map>
 #include <set>
 #include <string>
 
@@ -562,6 +563,186 @@ static void TestDeflate64() {
     }
 }
 
+// Everything in an archive, as path -> content; a folder ends with '\'.
+static std::map<wstring, std::string> All(const wstring& zip) {
+    std::map<wstring, std::string> m;
+    DWORD e = 0;
+    auto z = OpenZip(zip, &e);
+    if (!z) { m[L"error"] = std::to_string(e); return m; }
+    for (auto& x : z->entries) {
+        if (x.dir) { m[x.path + L"\\"]; continue; }
+        std::string s;
+        DWORD err = ReadZipFile(zip, x.path, 1 << 30, s);
+        m[x.path] = err ? "error " + std::to_string(err) : s;
+    }
+    return m;
+}
+
+static void TestZipEdit() {
+    Dir(P(L"e")); Dir(P(L"e\\d")); Dir(P(L"e\\d\\sub")); Dir(P(L"e2")); Dir(P(L"e2\\d"));
+    Put(P(L"e\\a.txt"), "old a");
+    Put(P(L"e\\d\\b.txt"), "old b");
+    Put(P(L"e\\d\\sub\\c.txt"), std::string(300000, 'c'));
+    Put(P(L"e2\\a.txt"), "new a, longer");
+    Put(P(L"e2\\한글.txt"), "한글 내용");
+    Put(P(L"e2\\d\\B.TXT"), "new b");
+    Put(P(L"e2\\d\\n.txt"), "n");
+    const wstring zip = P(L"edit.zip");
+    Hooks skip = Quiet(Choice::Skip), over = Quiet(Choice::Overwrite), both = Quiet(Choice::KeepBoth), stop = Quiet(Choice::Cancel);
+    Progress p0;
+    PackItems({P(L"e\\a.txt"), P(L"e\\d")}, zip, skip, p0);
+    const std::string first = Get(zip), c = std::string(300000, 'c');
+    const std::map<wstring, std::string> start{{L"a.txt", "old a"}, {L"d\\", ""}, {L"d\\b.txt", "old b"}, {L"d\\sub\\", ""}, {L"d\\sub\\c.txt", c}};
+    CHECK(All(zip) == start);
+
+    // adding; a folder that exists is filled, not replaced
+    Progress p;
+    auto r = AddToZip({P(L"e2\\한글.txt")}, zip, L"", skip, p);
+    CHECK(r.done == 1 && !r.skipped && r.undo.steps.empty() && p.bytes == p.totalBytes && p.items == p.totalItems);
+    auto want = start;
+    want[L"한글.txt"] = "한글 내용";
+    CHECK(All(zip) == want);
+    r = AddToZip({P(L"e2\\한글.txt"), P(L"e2\\d")}, zip, L"d\\sub", skip, p);
+    want[L"d\\sub\\한글.txt"] = "한글 내용";
+    want[L"d\\sub\\d\\"];
+    want[L"d\\sub\\d\\B.TXT"] = "new b";
+    want[L"d\\sub\\d\\n.txt"] = "n";
+    CHECK(r.done == 3 && All(zip) == want);
+
+    // the same name
+    Put(zip, first);
+    Progress q1;
+    r = AddToZip({P(L"e2\\a.txt"), P(L"e2\\d")}, zip, L"", skip, q1);
+    want = start;
+    want[L"d\\n.txt"] = "n";
+    CHECK(r.done == 1 && r.skipped == 2 && All(zip) == want && q1.bytes == q1.totalBytes);
+    Put(zip, first);
+    Progress q2;
+    r = AddToZip({P(L"e2\\a.txt"), P(L"e2\\d")}, zip, L"", over, q2);
+    want[L"a.txt"] = "new a, longer";
+    want.erase(L"d\\b.txt");
+    want[L"d\\B.TXT"] = "new b";
+    CHECK(r.done == 3 && r.overwritten == 2 && All(zip) == want && q2.bytes == q2.totalBytes);
+    CHECK(Get(zip).find("old a") == std::string::npos);
+    Put(zip, first);
+    r = AddToZip({P(L"e2\\a.txt"), P(L"e2\\d")}, zip, L"", both, p);
+    want = start;
+    want[L"a (2).txt"] = "new a, longer";
+    want[L"d\\B (2).TXT"] = "new b";
+    want[L"d\\n.txt"] = "n";
+    CHECK(r.done == 3 && All(zip) == want);
+    Put(zip, first);
+    r = AddToZip({P(L"e2\\a.txt")}, zip, L"", stop, p);
+    CHECK(r.cancelled && Get(zip) == first);
+    // a file against a folder: never replaced
+    Dir(P(L"e3")); Dir(P(L"e3\\a.txt"));
+    Put(P(L"e3\\a.txt\\x"), "x");
+    Put(P(L"e3\\d"), "file d");
+    r = AddToZip({P(L"e3\\a.txt"), P(L"e3\\d")}, zip, L"", over, p);
+    CHECK(!r.done && r.skipped == 3 && Get(zip) == first);
+    r = AddToZip({P(L"e3\\a.txt"), P(L"e3\\d")}, zip, L"", both, p);
+    want = start;
+    want[L"a.txt (2)\\"];
+    want[L"a.txt (2)\\x"] = "x";
+    want[L"d (2)"] = "file d";
+    CHECK(r.done == 2 && All(zip) == want);
+    // the new file cannot be read: the old one stays
+    Put(zip, first);
+    HANDLE lock = CreateFileW(P(L"e2\\a.txt").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    r = AddToZip({P(L"e2\\a.txt"), P(L"e2\\한글.txt")}, zip, L"", over, p);
+    want = start;
+    want[L"한글.txt"] = "한글 내용";
+    CHECK(r.done == 1 && r.skipped == 1 && !r.overwritten && All(zip) == want);
+    Put(zip, first);
+    r = AddToZip({P(L"e2\\a.txt")}, zip, L"", over, p);
+    CHECK(!r.done && r.skipped == 1 && Get(zip) == first);
+    CloseHandle(lock);
+    // into itself, and with the folder around it
+    r = AddToZip({zip}, zip, L"", over, p);
+    CHECK(!r.done && !r.note.empty() && Get(zip) == first);
+
+    // removing
+    r = RemoveFromZip(zip, {L"A.TXT"}, skip, p);
+    want = start;
+    want.erase(L"a.txt");
+    CHECK(r.done == 1 && All(zip) == want);
+    r = RemoveFromZip(zip, {L"d\\sub"}, skip, p);
+    CHECK((r.done == 1 && All(zip) == std::map<wstring, std::string>{{L"d\\", ""}, {L"d\\b.txt", "old b"}}));
+    r = RemoveFromZip(zip, {L"d\\b.txt", L"none"}, skip, p);
+    CHECK((r.done == 1 && r.skipped == 1 && All(zip) == std::map<wstring, std::string>{{L"d\\", ""}}));
+    r = RemoveFromZip(zip, {L"d"}, skip, p);
+    CHECK(r.done == 1 && All(zip).empty() && Get(zip).size() == 22);
+    r = AddToZip({P(L"e2\\a.txt")}, zip, L"new\\place", skip, p);  // also into an empty one
+    CHECK((r.done == 1 && All(zip) == std::map<wstring, std::string>{{L"new\\place\\a.txt", "new a, longer"}}));
+    r = RemoveFromZip(zip, {L"new\\place\\a.txt"}, skip, p);  // a folder known only from its file stays
+    CHECK((r.done == 1 && All(zip) == std::map<wstring, std::string>{{L"new\\place\\", ""}}));
+
+    // made by others: encrypted, Deflate64, a comment, data in front, old Korean names, the mark of the Internet
+    const std::string foreign = Unhex(k_deflate64_aes);
+    Put(zip, foreign);
+    auto names = All(zip);
+    size_t files = names.size();
+    r = AddToZip({P(L"e2\\a.txt")}, zip, L"", skip, p);
+    CHECK(r.done == 1 && r.note.find(L"암호") != std::wstring::npos);
+    auto after = All(zip);
+    CHECK(after.size() == files + 1 && after[L"a.txt"] == "new a, longer");
+    size_t body = foreign.find("PK\1\2");
+    CHECK(Get(zip).compare(0, body, foreign, 0, body) == 0);
+    r = RemoveFromZip(zip, {L"a.txt"}, skip, p);
+    CHECK(Get(zip) == foreign);  // byte for byte as it was
+    std::string odd = first;
+    Swap(odd, "b.txt", "\xB0\xA1.xt");  // CP949 without the mark for UTF-8
+    for (size_t i = 0; (i = odd.find("PK", i)) != std::string::npos; i += 4)
+        if (odd[i + 2] == 1 || odd[i + 2] == 3) odd[i + (odd[i + 2] == 1 ? 9 : 7)] &= ~8;
+    odd[odd.size() - 2] = 7;
+    odd = "stub" + odd + "comment";
+    Put(zip, odd);
+    Put(zip + L":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
+    auto before = All(zip);
+    if (GetOEMCP() == 949) CHECK(before.count(L"d\\가.xt"));
+    r = AddToZip({P(L"e2\\a.txt")}, zip, L"x", skip, p);
+    CHECK(r.done == 1 && Get(zip + L":Zone.Identifier").find("ZoneId=3") != std::string::npos);
+    r = RemoveFromZip(zip, {L"x"}, skip, p);
+    CHECK(r.done == 1 && Get(zip) == odd && All(zip) == before);
+
+    // what must not be touched
+    SetFileAttributesW(zip.c_str(), FILE_ATTRIBUTE_READONLY);
+    r = RemoveFromZip(zip, {L"a.txt"}, skip, p);
+    SetFileAttributesW(zip.c_str(), FILE_ATTRIBUTE_NORMAL);
+    CHECK(!r.done && !r.note.empty() && Get(zip) == odd);
+    lock = CreateFileW(zip.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);  // cannot be replaced
+    r = RemoveFromZip(zip, {L"a.txt"}, skip, p);
+    CHECK(!r.done && r.skipped == 1);
+    CloseHandle(lock);
+    CHECK(Get(zip) == odd);
+    Progress halt;
+    halt.cancel = true;
+    r = RemoveFromZip(zip, {L"a.txt"}, skip, halt);
+    CHECK(r.cancelled && !r.done && Get(zip) == odd);
+    r = AddToZip({P(L"e2\\a.txt")}, P(L"e2\\a.txt"), L"", skip, p);
+    CHECK(!r.done && Get(P(L"e2\\a.txt")) == "new a, longer");
+
+    // damaged archives: refused and left alone, or changed without harm to the other files
+    Put(zip, first);
+    const size_t cd = first.find("PK\1\2");
+    int refused = 0;
+    for (int i = 0; i < 200; ++i) {
+        srand(i);
+        std::string s = first;
+        for (int k = 0; k < 1 + i % 3; ++k) s[cd + (rand() * 32768u + rand()) % (s.size() - cd)] = (char)rand();
+        if (i % 10 == 0) s.resize(rand() % s.size());
+        Put(zip, s);
+        before = All(zip);
+        r = RemoveFromZip(zip, {L"a.txt"}, skip, p);
+        if (!r.done) { ++refused; CHECK(Get(zip) == s); continue; }
+        before.erase(L"a.txt");
+        CHECK(All(zip) == before);
+    }
+    CHECK(refused > 15 && refused < 200);
+    WIN32_FIND_DATAW fd;
+    CHECK(FindFirstFileW(P(L"~hdir*").c_str(), &fd) == INVALID_HANDLE_VALUE);
+}
+
 int wmain() {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     wchar_t tmp[MAX_PATH];
@@ -574,6 +755,7 @@ int wmain() {
     TestZip();
     TestZipPassword();
     TestDeflate64();  // after it, for this one tells the program a password
+    TestZipEdit();
     Wipe(root);
     CHECK(!Has(root));
     printf("%d checks, %d failed\n", checks, fails);

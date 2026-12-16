@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "core/path_util.h"
+#include "core/zip.h"
 #include "ui/app.h"
 
 namespace ui {
@@ -263,6 +264,8 @@ DWORD DropTarget::Effect(DWORD keys, POINTL p, DWORD allowed, std::wstring& dest
                                    : towupper(a[0]) == towupper(dest[0]) && dest[0] != L'\\';
     bool move = shift || (!ctrl && sameDrive);
     if (move && !(allowed & DROPEFFECT_MOVE)) move = false;
+    std::wstring zip, inner;
+    if (SplitArchive(dest, zip, inner)) move = false;  // a ZIP file only takes copies
     // Dropping something where it already is, or on itself, does nothing.
     for (auto& f : files_)
         if ((move && SamePath(ParentPath(f), dest)) || SamePath(f, dest)) return DROPEFFECT_NONE;

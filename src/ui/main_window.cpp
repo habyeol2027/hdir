@@ -619,8 +619,10 @@ void MainWindow::StartTransfer(bool move) {
     if (names.empty()) return ShowStatus(L"선택한 항목이 없습니다.");
     bool unpack = from->inArchive();
     if (unpack && move) { ReadOnly(*from); return; }
-    if (!unpack && p_[!active_]->inArchive())
-        return ShowStatus(L"기존 ZIP 파일에는 추가할 수 없습니다. 새 ZIP은 Alt+F5로 만드세요.");
+    if (!unpack && p_[!active_]->inArchive()) {
+        if (move) return ShowStatus(L"ZIP 안으로는 이동할 수 없습니다. F5로 추가하세요.");
+        return AddTo(p_[!active_]->path(), FullPaths(from->path(), names), from);
+    }
     std::wstring verb = unpack ? L"압축 풀기" : move ? L"이동" : L"복사", base = from->path();
     std::wstring dest = unpack ? ParentPath(from->archive()) : base;
     if (!AskFolder(hwnd_, verb, unpack ? L"꺼냅니다." : verb + L"합니다.", names, dest)) return;
@@ -631,8 +633,36 @@ void MainWindow::StartTransfer(bool move) {
     RunTransfer(FullPaths(base, names), dest, move, from);
 }
 
+void MainWindow::AddTo(const std::wstring& place, const Names& src, Panel* from) {
+    std::wstring zip, inner;
+    if (!SplitArchive(place, zip, inner)) return ShowStatus(L"ZIP 파일을 찾을 수 없습니다.");
+    Names names;
+    for (auto& s : src) names.push_back(LeafName(s));
+    Dialog d;
+    d.title = L"ZIP에 추가";
+    d.text = std::to_wstring(src.size()) + L"개 항목을 다음 ZIP 파일에 추가합니다.\n" + LeafName(zip) + (inner.empty() ? L"" : L"\\" + inner) +
+             L"\n" + Listing(names);
+    d.buttons = {{IDOK, L"추가"}, {IDCANCEL, L"취소"}};
+    if (RunDialog(hwnd_, d) == IDOK) RunTransfer(src, place, false, from);
+}
+
+// dest may be a place in a ZIP file. Files are only ever copied there.
 void MainWindow::RunTransfer(const std::vector<std::wstring>& src, const std::wstring& dest, bool move, Panel* from,
                              std::shared_ptr<bool> finished) {
+    std::wstring zip, inner;
+    if (SplitArchive(dest, zip, inner)) {
+        std::wstring base = from ? from->path() : L"";
+        return Enqueue({L"ZIP에 추가", [=](Hooks& h, Progress& p) {
+                            OpResult r = AddToZip(src, zip, inner, h, p);
+                            if (move && r.done && r.note.empty()) r.note = L"원본은 그대로 두었습니다.";
+                            return r;
+                        },
+                        [=, this](const OpResult& r) {
+                            if (from && !r.skipped && !r.cancelled && SamePath(from->path(), base)) from->list().Unmark();
+                            if (finished) *finished = true;
+                            Finished(L"ZIP에 추가", r);
+                        }});
+    }
     std::wstring verb = move ? L"이동" : L"복사", base = from ? from->path() : L"";
     Enqueue({verb, [=](Hooks& h, Progress& p) { return move ? MoveItems(src, dest, h, p) : CopyItems(src, dest, h, p); },
              [=, this](const OpResult& r) {
@@ -661,11 +691,10 @@ void MainWindow::Dropped(const Names& files, const std::wstring& dest, bool move
 }
 
 void MainWindow::Paste() {
-    if (ReadOnly(cur())) return;
     bool move = false;
     Names files = FilesFromClipboard(move);
     if (files.empty()) return ShowStatus(L"클립보드에 붙여넣을 파일이 없습니다.");
-    if (move) OleSetClipboard(nullptr);  // cut files can be pasted only once
+    if (move && !cur().inArchive()) OleSetClipboard(nullptr);  // cut files can be pasted only once
     RunTransfer(files, cur().path(), move);
 }
 
@@ -678,7 +707,11 @@ void MainWindow::ItemMenu(POINT pt, bool background) {
             AppendMenuW(m, MF_STRING, 1, L"열기\tEnter");
             if (!p.list().items()[p.list().cursor()].isDir()) AppendMenuW(m, MF_STRING, C_VIEW, L"보기\tF3");
             AppendMenuW(m, MF_STRING, C_COPY, L"선택한 항목 꺼내기…\tF5");
+            AppendMenuW(m, MF_STRING, C_DELETE, L"ZIP에서 삭제…\tF8");
+            AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         }
+        bool move;
+        AppendMenuW(m, MF_STRING | (FilesFromClipboard(move).empty() ? MF_GRAYED : 0), C_PASTE, L"붙여넣어 추가\tCtrl+V");
         AppendMenuW(m, MF_STRING, C_UNPACK, L"모두 풀기…\tAlt+F9");
         int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd_, nullptr);
         DestroyMenu(m);
@@ -745,9 +778,20 @@ void MainWindow::ChooseEditor() {
 }
 
 void MainWindow::StartDelete(bool permanent) {
-    if (ReadOnly(cur())) return;
     auto names = cur().list().Selected();
     if (names.empty()) return ShowStatus(L"선택한 항목이 없습니다.");
+    if (cur().inArchive()) {
+        std::wstring zip = cur().archive();
+        Dialog d;
+        d.title = L"ZIP에서 삭제";
+        d.text = std::to_wstring(names.size()) + L"개 항목을 " + LeafName(zip) + L" 파일에서 삭제합니다. 되돌릴 수 없습니다." + Listing(names);
+        d.buttons = {{IDOK, L"삭제"}, {IDCANCEL, L"취소"}};
+        d.defaultId = IDCANCEL;
+        if (RunDialog(hwnd_, d) != IDOK) return;
+        for (auto& n : names) n = cur().Inner(n);
+        return Enqueue({L"ZIP에서 삭제", [=](Hooks& h, Progress& p) { return RemoveFromZip(zip, names, h, p); },
+                        [this](const OpResult& r) { Finished(L"ZIP에서 삭제", r); }});
+    }
     if (!AskDelete(hwnd_, permanent, names)) return;
     auto src = FullPaths(cur().path(), names);
     Enqueue({L"삭제", [=](Hooks& h, Progress& p) { return DeleteItems(src, permanent, h, p); },
@@ -852,7 +896,7 @@ void MainWindow::StartUndo() {
 // ---- Tools ----
 
 bool MainWindow::ReadOnly(const Panel& p) {
-    if (p.inArchive()) ShowStatus(L"ZIP 안에서는 바꿀 수 없습니다. F5로 꺼낸 뒤 작업하세요.");
+    if (p.inArchive()) ShowStatus(L"ZIP 안에서는 할 수 없는 작업입니다. F5로 꺼낸 뒤 작업하세요.");
     return p.inArchive();
 }
 

@@ -58,6 +58,11 @@ int wmain() {
     CHECK(hover(file, L"", 0, all) == DROPEFFECT_NONE);             // no folder under the mouse
     CHECK(hover(file, sub, 0, DROPEFFECT_COPY) == DROPEFFECT_COPY); // the source allows copying only
     CHECK(hover(file, sub, 0, DROPEFFECT_LINK) == DROPEFFECT_NONE);
+    std::wstring zip = dir + L"\\z.zip";  // files are only copied into an archive, never moved
+    CloseHandle(CreateFileW(zip.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr));
+    CHECK(hover(file, zip, 0, all) == DROPEFFECT_COPY && hover(file, zip + L"\\in", MK_SHIFT, all) == DROPEFFECT_COPY);
+    CHECK(hover(file, zip, 0, DROPEFFECT_MOVE) == DROPEFFECT_NONE && hover(zip, zip, 0, all) == DROPEFFECT_NONE);
+    DeleteFileW(zip.c_str());
     CHECK(drops == 0);
 
     IDataObject* d = data(file);

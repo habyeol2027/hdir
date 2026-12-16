@@ -66,7 +66,6 @@ void Panel::Create(HWND parent) {
     list_.Create(hwnd_);
     listDrop_.where = [this](POINT p) {
         int i = list_.RowAtScreen(p);
-        if (inArchive()) return std::wstring();
         bool folder = i >= 0 && list_.items()[i].isDir();
         list_.ShowDrop(folder ? i : FileList::DropAll);
         if (!folder) return path();

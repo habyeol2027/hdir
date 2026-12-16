@@ -35,6 +35,7 @@ private:
     void StartNewFolder();
     void StartRename(Panel& p, const std::wstring& from, const std::wstring& to);
     void StartUndo();
+    void AddTo(const std::wstring& place, const Names& src, Panel* from);  // place: inside a ZIP file
     void RunTransfer(const std::vector<std::wstring>& src, const std::wstring& dest, bool move, Panel* from = nullptr,
                      std::shared_ptr<bool> finished = nullptr);
     void Dropped(const Names& files, const std::wstring& dest, bool move);
