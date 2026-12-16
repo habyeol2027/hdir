@@ -75,7 +75,7 @@ int wmain() {
         auto at = f.Find(f.Encode(L"글 세"), 0, no);
         CHECK(at != f.npos && f.Decode(at, at + 7) == L"글 세" && f.Find("LAST", 0, no) == f.size() - 4 && f.Find("zzz", 0, no) == f.npos);
 
-        Put("\xC7\xD1\xB1\xDB\n\xC7\xD1");  // 한글 / 한 in CP949
+        Put("\xC7\xD1\xB1\xDB\n\xC7\xD1");  // "hangeul" / "han" in Korean, as CP949
         CHECK(f.Open(file) == 0 && f.enc == Encoding::Cp949);
         v = Walk(f);
         CHECK(v.size() == 2 && v[0] == L"한글" && v[1] == L"한");

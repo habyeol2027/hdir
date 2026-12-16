@@ -115,7 +115,7 @@ static void TestWords() {
 }
 
 static void TestFiles() {
-    Put(P(L"u.txt"), "\xEF\xBB\xBF\xEA\xB0\x80\r\nb\r\n");  // "가" in UTF-8 with a mark
+    Put(P(L"u.txt"), "\xEF\xBB\xBF\xEA\xB0\x80\r\nb\r\n");  // the syllable "ga" in UTF-8 with a mark
     Put(P(L"k.txt"), "\xB0\xA1\nb");                        // the same in CP949
     Put(P(L"n.bin"), std::string("ab\0\0cd", 6));
     Put(P(L"m.bin"), std::string("ab\0\0cX", 6));

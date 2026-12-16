@@ -1,9 +1,7 @@
-﻿HDir - 포함된 외부 소프트웨어의 고지 (Third-party notices)
-
-hdir.exe에는 아래 소프트웨어가 들어 있습니다. 각 소프트웨어의 저작권은 해당
-저작권자에게 있으며, 아래의 조건에 따라 사용합니다.
+HDir - Third-party notices
 
 hdir.exe contains the software listed below, used under the terms that follow.
+The copyright of each belongs to its respective holders.
 
   1. zlib 1.4                  https://zlib.net
   2. winpthreads               https://www.mingw-w64.org
