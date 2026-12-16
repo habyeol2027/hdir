@@ -87,6 +87,8 @@ private:
     int HeadH() const { return S(26); }
     int Visible() const;
     int HitRow(int x, int y) const;
+    bool OnName(int i, POINT p) const;  // on the letters, not just in the row
+    void CancelSlowClick();
     wchar_t GitMark(const core::Entry& e, COLORREF& c) const;  // 0: none
     void Columns(int width, int& size, int& date) const;
 
@@ -98,6 +100,9 @@ private:
     bool allNew_ = false;
     int drop_ = DropNone;
     bool pressed_ = false, clearOnUp_ = false;
+    // A click on the name of the item that is selected already renames it, as in Explorer. It waits for
+    // the time of a double click, which opens the item instead.
+    bool activating_ = false, renameOnUp_ = false;
     POINT press_{};
     int thumb_ = 0, cols_ = 1;  // cols_: those that top_ was counted with
     int cursor_ = 0, top_ = 0, anchor_ = 0, hot_ = -1, wheel_ = 0, zoom_ = 0;

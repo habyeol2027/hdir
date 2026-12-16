@@ -15,6 +15,7 @@
 namespace ui {
 using core::SortBy;
 constexpr UINT WM_END_RENAME = WM_APP + 20;
+constexpr UINT_PTR TIMER_RENAME = 1;
 
 void FileList::Create(HWND parent) {
     static ATOM cls = [] {
@@ -52,6 +53,7 @@ void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusNam
             }
     }
     EndRename(false);
+    CancelSlowClick();
     int oldCursor = cursor_, oldTop = top_;
     items_ = std::move(v);
     hidden_.clear();
@@ -154,6 +156,24 @@ int FileList::HitRow(int x, int y) const {
     RECT c = CellRect(0);
     return x < c.left ? -1 : Cells().At((x - c.left) / (int)(c.right - c.left), line, top_);
 }
+bool FileList::OnName(int i, POINT p) const {
+    const auto& e = items_[i];
+    HDC dc = GetDC(hwnd_);
+    int w = TextWidth(dc, e.name, e.marked ? g.bold : g.font);
+    ReleaseDC(hwnd_, dc);
+    RECT c = CellRect(i);
+    if (thumb_) {
+        int half = std::min<int>(w, c.right - c.left) / 2 + S(2), mid = (c.left + c.right) / 2;
+        return p.y >= c.top + S(thumb_) + S(6) && p.x >= mid - half && p.x <= mid + half;
+    }
+    int cs, cd, x = S(10) + S(16) + S(8);
+    Columns(c.right + S(4), cs, cd);
+    return p.x >= x - S(2) && p.x <= std::min<int>(x + w + S(2), c.right + S(4) - cs - cd - S(6));
+}
+void FileList::CancelSlowClick() {
+    renameOnUp_ = false;
+    KillTimer(hwnd_, TIMER_RENAME);
+}
 void FileList::SetThumbs(int size) {
     if (size == thumb_) return;
     EndRename(false);
@@ -174,6 +194,7 @@ void FileList::UpdateScroll() {
 }
 void FileList::ScrollTo(int t) {
     EndRename(false);
+    CancelSlowClick();
     top_ = t;
     UpdateScroll();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -186,6 +207,7 @@ void FileList::MarkRange(int a, int b) {
 }
 void FileList::MoveCursor(int i, bool extend) {
     if (items_.empty()) return;
+    CancelSlowClick();
     cursor_ = std::clamp(i, 0, (int)items_.size() - 1);
     if (extend) MarkRange(anchor_, cursor_); else anchor_ = cursor_;
     clicked_ = false;
@@ -521,11 +543,22 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_LBUTTONUP:
             pressed_ = false;
             if (clearOnUp_) { clearOnUp_ = false; ClearMarks(); Changed(); }
+            if (renameOnUp_) SetTimer(hwnd_, TIMER_RENAME, GetDoubleClickTime() + 50, nullptr);
+            renameOnUp_ = false;
             return 0;
+        case WM_TIMER:
+            if (w != TIMER_RENAME) break;
+            KillTimer(hwnd_, TIMER_RENAME);
+            if (GetFocus() == hwnd_) BeginRename();
+            return 0;
+        case WM_KILLFOCUS: CancelSlowClick(); return 0;
+        case WM_MOUSEACTIVATE:  // the click that brings HDir to the front only does that
+            activating_ = GetActiveWindow() != GetAncestor(hwnd_, GA_ROOT);
+            break;
         case WM_MOUSEMOVE: {
             if (pressed_ && (w & MK_LBUTTON) &&
                 (std::abs(GET_X_LPARAM(l) - press_.x) > GetSystemMetrics(SM_CXDRAG) || std::abs(GET_Y_LPARAM(l) - press_.y) > GetSystemMetrics(SM_CYDRAG))) {
-                pressed_ = clearOnUp_ = false;
+                pressed_ = clearOnUp_ = renameOnUp_ = false;
                 if (onDrag && !Selected().empty()) onDrag();
                 return 0;
             }
@@ -540,6 +573,9 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_XBUTTONDOWN:
         case WM_RBUTTONDOWN:
         case WM_LBUTTONDOWN: {
+            bool ready = GetFocus() == hwnd_ && !activating_;
+            activating_ = false;
+            CancelSlowClick();
             SetFocus(hwnd_);
             int x = GET_X_LPARAM(l), y = GET_Y_LPARAM(l);
             if (m == WM_XBUTTONDOWN) break;
@@ -568,6 +604,8 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 Toggle(i);
                 cursor_ = anchor_ = i;
             } else {
+                if (ready && m == WM_LBUTTONDOWN && i == cursor_ && !folder.empty() && !items_[i].isParent() && OnName(i, {x, y}))
+                    renameOnUp_ = std::none_of(items_.begin(), items_.end(), [&](auto& e) { return e.marked && &e != &items_[i]; });
                 // Pressing on a marked row may start a drag of all marked ones; a plain click clears them.
                 if (!items_[i].marked) ClearMarks();
                 else clearOnUp_ = m == WM_LBUTTONDOWN;
@@ -581,6 +619,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             if (GET_Y_LPARAM(l) < HeadH()) return Handle(WM_LBUTTONDOWN, w, l);
             int i = HitRow(GET_X_LPARAM(l), GET_Y_LPARAM(l));
             pressed_ = false;
+            CancelSlowClick();
             if (i >= 0 && onOpen) onOpen(i);
             return 0;
         }
@@ -589,6 +628,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             if (w > L' ' && !items_.empty()) Find((wchar_t)w);
             return 0;
         case WM_KEYDOWN: {
+            CancelSlowClick();
             if (w == VK_ESCAPE) {
                 bool any = std::any_of(items_.begin(), items_.end(), [](auto& e) { return e.marked; });
                 ClearMarks();
