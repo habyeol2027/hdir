@@ -87,6 +87,14 @@ bool SamePath(const std::wstring& a, const std::wstring& b) {
     return CompareStringOrdinal(a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), TRUE) == CSTR_EQUAL;
 }
 
+void PushRecent(std::vector<std::wstring>& v, const std::wstring& path, size_t max) {
+    if (path.empty()) return;
+    std::wstring p = path;  // it may be one of the list itself
+    v.erase(std::remove_if(v.begin(), v.end(), [&](auto& x) { return SamePath(x, p); }), v.end());
+    v.insert(v.begin(), p);
+    if (v.size() > max) v.resize(max);
+}
+
 std::vector<Crumb> Breadcrumbs(const std::wstring& path) {
     std::vector<Crumb> v;
     if (path.empty()) return v;

@@ -13,7 +13,8 @@
 namespace ui {
 using namespace core;
 
-constexpr UINT WM_LOADED = WM_APP + 10, WM_TREE_LOADED = WM_APP + 11, WM_END_EDIT = WM_APP + 12, WM_CHANGED = WM_APP + 13, WM_GIT = WM_APP + 14;
+constexpr UINT WM_LOADED = WM_APP + 10, WM_TREE_LOADED = WM_APP + 11, WM_END_EDIT = WM_APP + 12, WM_CHANGED = WM_APP + 13, WM_GIT = WM_APP + 14,
+               WM_MEASURED = WM_APP + 15;
 enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER };
 enum { TIMER_LOADING = 1, TIMER_CHANGED };
 
@@ -26,6 +27,7 @@ struct Panel::Loaded {
     std::wstring zip, inner;
 };
 struct Panel::GitDone { unsigned gen; GitInfo info; };
+struct Panel::Measured { unsigned gen; FolderTotal t; };
 struct Panel::TreeLoaded {
     unsigned node;
     bool expand, merge;
@@ -60,6 +62,7 @@ void Panel::Create(HWND parent) {
     list_.onChange = [this] { if (onChange) onChange(); };
     list_.onSort = [this](SortBy b) { SortByColumn(b); };
     list_.onEscape = [this] { CloseFilter(); };
+    list_.onMeasure = [this](const Names& n) { MeasureFolders(n); };
     list_.Create(hwnd_);
     listDrop_.where = [this](POINT p) {
         int i = list_.RowAtScreen(p);
@@ -185,7 +188,7 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     t.path = r->path;
     archive_ = r->zip;
     inner_ = r->inner;
-    if (!r->refresh) { CloseFilter(); Watch(); }
+    if (!r->refresh) { CloseFilter(); Watch(); StopMeasuring(); PushRecent(g.recent, r->path, 30); }
     if (!r->refresh) Layout();  // first, so the list knows its height when it places the cursor
     list_.sort = t.sort;
     list_.SetItems(std::move(r->r.entries), r->refresh && r->focus.empty() ? list_.CursorName() : r->focus, r->refresh);
@@ -206,8 +209,44 @@ void Panel::StartGit() {
     RunAsync<GitDone>(hwnd_, WM_GIT, [gen, dir = path(), cancel = gitCancel_] { return GitDone{gen, ReadGit(dir, *cancel)}; });
 }
 
+// ---- Folder sizes ----
+
+void Panel::MeasureFolders(const std::vector<std::wstring>& names) {
+    bool idle = toMeasure_.empty();
+    for (auto& n : names) {
+        if (std::find(toMeasure_.begin(), toMeasure_.end(), n) != toMeasure_.end()) continue;
+        toMeasure_.push_back(n);
+        list_.SetSizing(n, Entry::Counting);
+    }
+    if (idle) MeasureNext();
+}
+
+void Panel::MeasureAllFolders() {
+    std::vector<std::wstring> v;
+    for (auto& e : list_.items()) if (e.isDir() && !e.isParent()) v.push_back(e.name);
+    if (v.empty()) ShowStatus(L"크기를 계산할 폴더가 없습니다.");
+    else MeasureFolders(v);
+}
+
+// One folder after another, as each one already keeps several threads busy.
+void Panel::MeasureNext() {
+    if (toMeasure_.empty()) return;
+    measuring_ = std::make_shared<UsageProgress>();
+    RunAsync<Measured>(hwnd_, WM_MEASURED, [gen = ++measureGen_, p = measuring_, dir = JoinPath(path(), toMeasure_[0])] {
+        return Measured{gen, MeasureFolder(dir, *p)};
+    });
+}
+
+void Panel::StopMeasuring() {
+    if (measuring_) measuring_->cancel = true;
+    measuring_.reset();
+    ++measureGen_;
+    toMeasure_.clear();
+}
+
 void Panel::Leave() {
     EndEdit(false);
+    StopMeasuring();
     CloseFilter();
     list_.blank = true;
     git_ = {};
@@ -469,6 +508,28 @@ void Panel::FavouritesMenu() {
     SetFocus(list_.hwnd());
     if (id == 1000) ToggleFavourite(path());
     else if (id) Go(std::wstring(g.favs[id - 1].path));
+}
+
+void Panel::RecentMenu() {
+    HMENU m = CreatePopupMenu();
+    int n = 0;
+    for (size_t i = 0; i < g.recent.size(); ++i) {
+        if (SamePath(g.recent[i], path())) continue;
+        ++n;
+        AppendMenuW(m, MF_STRING, i + 1, ((n <= 9 ? L"&" + std::to_wstring(n) + L"  " : L"    ") + MenuText(LeafName(g.recent[i])) + L"\t" + MenuText(ShortPath(g.recent[i]))).c_str());
+    }
+    if (!n) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, L"최근에 연 다른 폴더가 없습니다");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, 1000, L"최근 폴더 기록 지우기(&D)");
+    POINT p{S(5), HeadH()};
+    ClientToScreen(hwnd_, &p);
+    int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
+    DestroyMenu(m);
+    SetFocus(list_.hwnd());
+    if (id == 1000) {
+        g.recent.clear();
+        ShowStatus(L"최근 폴더 기록을 지웠습니다.");
+    } else if (id) Go(std::wstring(g.recent[id - 1]));
 }
 
 // Right-click in the sidebar.
@@ -970,6 +1031,17 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             if (fresh && !git_.note.empty()) ShowStatus(L"Git: " + git_.note);
             list_.SetMarks(git_.marks, git_.allNew);
             if (onChange) onChange();
+            return 0;
+        }
+        case WM_MEASURED: {
+            std::unique_ptr<Measured> d((Measured*)l);
+            if (d->gen != measureGen_ || toMeasure_.empty()) return 0;
+            std::wstring name = toMeasure_[0];
+            toMeasure_.erase(toMeasure_.begin());
+            list_.SetSizing(name, d->t.error ? Entry::Unknown : Entry::Known, d->t.size);
+            if (d->t.error) ShowStatus(name + L" — 폴더 크기를 계산할 수 없습니다.");
+            else if (d->t.unreadable) ShowStatus(name + L" — 읽을 수 없는 폴더 " + std::to_wstring(d->t.unreadable) + L"개는 크기에서 빠졌습니다.");
+            MeasureNext();
             return 0;
         }
         case WM_DESTROY: if (watch_) SHChangeNotifyDeregister(watch_); watch_ = 0; return 0;

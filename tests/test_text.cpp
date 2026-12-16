@@ -17,6 +17,16 @@ static void Put(const std::string& s) {
     WriteFile(h, s.data(), (DWORD)s.size(), &n, nullptr);
     CloseHandle(h);
 }
+static bool P(const wchar_t* q, const wchar_t* n) { return NamePattern(q).Match(n); }
+static void TestPattern() {
+    CHECK(P(L"*.jpg;*.PNG", L"a.JPG") && P(L"*.jpg; *.png", L"b.png") && !P(L"*.jpg;*.png", L"c.gif"));
+    CHECK(P(L"*.*", L"Makefile") && P(L"*", L"x") && P(L"a?c", L"abc") && !P(L"a?c", L"abbc"));
+    CHECK(P(L"보고서", L"2026 보고서 최종.hwp") && P(L"my file", L"my file.txt") && !P(L"my file", L"my big file.txt"));
+    CHECK(P(L"*.* | *.bak", L"a.txt") && !P(L"*.* | *.bak", L"a.bak") && P(L"| tmp", L"a.txt") && !P(L"| tmp", L"a.tmp"));
+    // Letters count as they are: neither initials nor open syllables, unlike in the quick filter.
+    CHECK(!P(L"ㅎㄱ", L"한글") && !P(L"가*", L"강.txt") && P(L"가*", L"가.txt"));
+    CHECK(!P(L"", L"a") && !P(L" ; | ", L"a") && NamePattern(L" ;").empty());
+}
 static bool M(const wchar_t* q, const wchar_t* n) { return NameFilter(q).Match(n); }
 
 // Walks to the end and back: both directions must give the same lines.
@@ -41,6 +51,7 @@ static std::vector<std::wstring> Walk(TextFile& f) {
 }
 
 int wmain() {
+    TestPattern();
     CHECK(M(L"", L"a") && M(L"REP", L"my report.docx") && !M(L"x", L"abc"));
     CHECK(M(L"doc my", L"my report.docx") && !M(L"doc you", L"my report.docx"));
     CHECK(M(L"*.txt", L"A.TXT") && !M(L"*.txt", L"a.txt.bak") && M(L"a?c*", L"abcd") && !M(L"?", L"ab"));

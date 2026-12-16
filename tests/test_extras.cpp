@@ -251,6 +251,11 @@ static void TestUsage() {
     MeasureUsage(d, q);
     UsageProgress z;
     CHECK(MeasureUsage(d + L"\\none", z).unreadable == 1);
+
+    UsageProgress f;
+    FolderTotal t = MeasureFolder(d + L"\\a", f);
+    CHECK(!t.error && t.size == 6000 && t.files == 2 && !t.unreadable);
+    CHECK(MeasureFolder(d + L"\\none", f).error != 0 && MeasureFolder(d, q).error == ERROR_CANCELLED);
 }
 
 static std::string Tints(const wchar_t* file, const wstring& line, int& state) {

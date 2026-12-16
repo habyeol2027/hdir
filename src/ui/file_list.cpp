@@ -33,6 +33,20 @@ void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusNam
         std::unordered_set<std::wstring> marks;
         for (auto& e : items_) if (e.marked) marks.insert(e.name);
         if (!marks.empty()) for (auto& e : v) e.marked = marks.count(e.name) != 0;
+        // Folder sizes stay as well, unless the folder itself has changed. A change further down
+        // does not show here; Space counts again.
+        std::unordered_map<std::wstring, const core::Entry*> sized;
+        for (auto* old : {&items_, &hidden_})
+            for (auto& e : *old) if (e.sizing != core::Entry::Unknown) sized[e.name] = &e;
+        if (!sized.empty())
+            for (auto& e : v) {
+                auto i = sized.find(e.name);
+                if (i == sized.end() || !e.isDir()) continue;
+                const auto& o = *i->second;
+                if (o.sizing == core::Entry::Known && CompareFileTime(&o.mtime, &e.mtime)) continue;
+                e.sizing = o.sizing;
+                e.size = o.size;
+            }
     }
     EndRename(false);
     int oldCursor = cursor_, oldTop = top_;
@@ -179,6 +193,29 @@ std::vector<std::wstring> FileList::Selected() const {
     return v;
 }
 
+int FileList::MarkMatching(const core::NamePattern& p, bool mark, bool folders) {
+    int n = 0;
+    for (auto& e : items_) {
+        if (e.isParent() || (e.isDir() && !folders) || e.marked == mark || !p.Match(e.name)) continue;
+        e.marked = mark;
+        ++n;
+    }
+    Changed();
+    return n;
+}
+
+void FileList::InvertMarks() {
+    for (int i = 0; i < (int)items_.size(); ++i) Toggle(i);
+    Changed();
+}
+
+void FileList::SetSizing(const std::wstring& folder, core::Entry::Sizing s, unsigned long long size) {
+    for (auto* v : {&items_, &hidden_})
+        for (auto& e : *v)
+            if (e.isDir() && e.name == folder) { e.sizing = s; e.size = size; }
+    Changed();
+}
+
 void FileList::BeginRename() {
     if (edit_ || items_.empty() || items_[cursor_].isParent()) return;
     MoveCursor(cursor_, false);  // scroll it into view
@@ -289,7 +326,8 @@ void FileList::Paint() {
         }
         Text(p.dc, e.name, {pad + iw + S(8), y, nameEnd, y + rh}, c, e.marked ? g.bold : g.font);
         if (e.isParent()) continue;
-        if (cs && !e.isDir()) Text(p.dc, core::FormatSize(e.size), {xSize, y, xDate - pad, y + rh}, t.dim, g.font, DT_RIGHT);
+        if (cs && e.sizing == core::Entry::Counting) Text(p.dc, L"…", {xSize, y, xDate - pad, y + rh}, t.dim, g.font, DT_RIGHT);
+        else if (cs && (!e.isDir() || e.sizing == core::Entry::Known)) Text(p.dc, core::FormatSize(e.size), {xSize, y, xDate - pad, y + rh}, t.dim, g.font, DT_RIGHT);
         if (cd) Text(p.dc, DateText(e.mtime), {xDate, y, w - pad, y + rh}, t.dim, g.font);
     }
 }
@@ -449,7 +487,13 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 case VK_HOME: MoveCursor(0, shift); return 0;
                 case VK_END: MoveCursor((int)items_.size() - 1, shift); return 0;
                 case VK_INSERT: Toggle(cursor_); MoveCursor(cursor_ + 1, false); return 0;
-                case VK_SPACE: Toggle(cursor_); Changed(); return 0;
+                case VK_SPACE: {
+                    Toggle(cursor_);
+                    Changed();
+                    const auto& e = items_[cursor_];
+                    if (e.marked && e.isDir() && onMeasure) onMeasure({e.name});
+                    return 0;
+                }
                 case VK_RETURN: if (onOpen) onOpen(cursor_); return 0;
                 case 'A':
                     if (!ctrl) break;

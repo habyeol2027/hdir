@@ -88,6 +88,7 @@ struct SyncOp {
 };
 OpResult SyncItems(const std::vector<SyncOp>& ops, Hooks& h, Progress& p);
 OpResult MakeFolder(const std::wstring& dir, const std::wstring& name, Hooks& h);
+OpResult MakeFile(const std::wstring& dir, const std::wstring& name, Hooks& h);  // an empty one
 OpResult Undo(const UndoRecord& r, Hooks& h, Progress& p);
 
 // Empty when the name is valid, otherwise the reason in Korean.

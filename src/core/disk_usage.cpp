@@ -5,6 +5,7 @@
 #include <thread>
 
 #include "core/path_util.h"
+#include "core/zip.h"
 
 namespace core {
 
@@ -90,6 +91,30 @@ Usage MeasureUsage(const std::wstring& folder, UsageProgress& p) {
         up.dirs += u.dirs[i].dirs + 1;
     }
     return u;
+}
+
+FolderTotal MeasureFolder(const std::wstring& path, UsageProgress& p) {
+    FolderTotal t;
+    std::wstring zip, inner;
+    if (SplitArchive(path, zip, inner)) {
+        auto z = OpenZip(zip, &t.error);
+        if (!z) return t;
+        for (auto& e : z->entries) {
+            if (e.dir || (!inner.empty() && (e.path.size() <= inner.size() || e.path[inner.size()] != L'\\' ||
+                                             !SamePath(e.path.substr(0, inner.size()), inner))))
+                continue;
+            t.size += e.size;
+            ++t.files;
+        }
+        return t;
+    }
+    Usage u = MeasureUsage(path, p);
+    if (p.cancel) t.error = ERROR_CANCELLED;
+    else if (u.dirs[0].unreadable) t.error = ERROR_ACCESS_DENIED;
+    t.size = u.dirs[0].size;
+    t.files = u.dirs[0].files;
+    t.unreadable = u.unreadable;
+    return t;
 }
 
 }  // namespace core

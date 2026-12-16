@@ -28,6 +28,7 @@ struct App {
     bool showHidden = false, compact = false, git = true;
     HWND main = nullptr;
     std::vector<Favourite> favs;
+    std::vector<std::wstring> recent;  // folders opened in either panel, the latest first
 };
 extern App g;
 

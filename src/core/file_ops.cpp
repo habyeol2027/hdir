@@ -555,6 +555,30 @@ OpResult MakeFolder(const std::wstring& dir, const std::wstring& name, Hooks& h)
     return x.Finish();
 }
 
+OpResult MakeFile(const std::wstring& dir, const std::wstring& name, Hooks& h) {
+    Progress p;
+    Runner x(h, p);
+    x.r.undo.title = L"새 파일: " + name;
+    x.r.note = CheckName(name);
+    if (!x.r.note.empty()) { x.r.skipped = 1; return x.Finish(); }
+    std::wstring path = JoinPath(dir, name);
+    for (;;) {
+        // CREATE_NEW: a file that is already there is never emptied.
+        HANDLE f = CreateFileW(ToApiPath(path).c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f != INVALID_HANDLE_VALUE) { CloseHandle(f); break; }
+        DWORD e = GetLastError();
+        if (e == ERROR_FILE_EXISTS || Stat(path).exists()) {
+            x.r.skipped = 1;
+            x.r.note = L"같은 이름이 이미 있습니다: " + name;
+            return x.Finish();
+        }
+        if (!x.Retry(path, e)) return x.Finish();
+    }
+    x.Record(UndoStep::CreatedTree, path);
+    x.r.done = 1;
+    return x.Finish();
+}
+
 OpResult Undo(const UndoRecord& rec, Hooks& h, Progress& p) {
     Runner x(h, p);
     p.totalItems = (int)rec.steps.size();

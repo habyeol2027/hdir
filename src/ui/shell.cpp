@@ -69,7 +69,7 @@ std::wstring VerbOf(IContextMenu* cm, UINT id) {
     return v;
 }
 
-constexpr UINT FIRST = 1, LAST = 0x6FFF, OWN_PASTE = 0x7001, OWN_NEW = 0x7002, OWN_REFRESH = 0x7003;
+constexpr UINT FIRST = 1, LAST = 0x6FFF, OWN_PASTE = 0x7001, OWN_NEW = 0x7002, OWN_REFRESH = 0x7003, OWN_FILE = 0x7004;
 
 UINT Track(HWND hwnd, IContextMenu* cm, HMENU menu, POINT p) {
     SetWindowSubclass(hwnd, MenuProc, 77, (DWORD_PTR)cm);
@@ -145,13 +145,14 @@ MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT p) {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING | (ClipboardHasFiles() ? 0 : MF_GRAYED), OWN_PASTE, L"붙여넣기\tCtrl+V");
     AppendMenuW(menu, MF_STRING, OWN_NEW, L"새 폴더\tF7");
+    AppendMenuW(menu, MF_STRING, OWN_FILE, L"새 파일\tShift+F4");
     AppendMenuW(menu, MF_STRING, OWN_REFRESH, L"새로 고침\tCtrl+R");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     UINT id = 0;
     if (SUCCEEDED(BindFolder(dir, &f.p)) && SUCCEEDED(f->CreateViewObject(hwnd, IID_IContextMenu, cm.out())) &&
-        SUCCEEDED(cm->QueryContextMenu(menu, 4, FIRST, LAST, CMF_NORMAL))) {
+        SUCCEEDED(cm->QueryContextMenu(menu, 5, FIRST, LAST, CMF_NORMAL))) {
         // Ours replaces the shell's paste, which would bypass undo.
-        for (int i = GetMenuItemCount(menu) - 1; i >= 4; --i) {
+        for (int i = GetMenuItemCount(menu) - 1; i >= 5; --i) {
             UINT m = GetMenuItemID(menu, i);
             if (m < FIRST || m > LAST) continue;
             std::wstring v = VerbOf(cm.p, m - FIRST);
@@ -165,7 +166,8 @@ MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT p) {
         id = (UINT)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd, nullptr);
     }
     DestroyMenu(menu);
-    return id == OWN_PASTE ? MenuResult::Paste : id == OWN_NEW ? MenuResult::NewFolder : id == OWN_REFRESH ? MenuResult::Refresh : MenuResult::None;
+    return id == OWN_PASTE ? MenuResult::Paste : id == OWN_NEW ? MenuResult::NewFolder : id == OWN_FILE ? MenuResult::NewFile
+           : id == OWN_REFRESH ? MenuResult::Refresh : MenuResult::None;
 }
 
 bool CopyToClipboard(HWND hwnd, const std::wstring& dir, const Names& names, bool cut) {
@@ -180,6 +182,42 @@ bool CopyToClipboard(HWND hwnd, const std::wstring& dir, const Names& names, boo
     HRESULT hr = cm->InvokeCommand(&c);
     DestroyMenu(menu);
     return SUCCEEDED(hr);
+}
+
+bool CopyText(HWND hwnd, const std::wstring& s) {
+    if (!OpenClipboard(hwnd)) return false;
+    EmptyClipboard();
+    bool ok = false;
+    if (HGLOBAL m = GlobalAlloc(GMEM_MOVEABLE, (s.size() + 1) * sizeof(wchar_t))) {
+        memcpy(GlobalLock(m), s.c_str(), (s.size() + 1) * sizeof(wchar_t));
+        GlobalUnlock(m);
+        ok = SetClipboardData(CF_UNICODETEXT, m) != nullptr;
+        if (!ok) GlobalFree(m);
+    }
+    CloseClipboard();
+    return ok;
+}
+
+// Full paths to the programs: a bare name could start one that lies in the folder. The folder is
+// passed as the current one, as Windows Terminal would take a ; in an argument for a new command.
+bool OpenTerminal(HWND hwnd, const std::wstring& dir) {
+    auto run = [&](const std::wstring& exe, const wchar_t* args) {
+        if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
+        SHELLEXECUTEINFOW x{};
+        x.cbSize = sizeof x;
+        x.fMask = SEE_MASK_FLAG_NO_UI;
+        x.hwnd = hwnd;
+        x.lpFile = exe.c_str();
+        x.lpParameters = args;
+        x.lpDirectory = dir.c_str();
+        x.nShow = SW_SHOWNORMAL;
+        return ShellExecuteExW(&x) != 0;
+    };
+    wchar_t local[MAX_PATH], sys[MAX_PATH];
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local)) &&
+        run(std::wstring(local) + L"\\Microsoft\\WindowsApps\\wt.exe", L"-d ."))
+        return true;
+    return GetSystemDirectoryW(sys, MAX_PATH) && run(std::wstring(sys) + L"\\WindowsPowerShell\\v1.0\\powershell.exe", nullptr);
 }
 
 bool ClipboardHasFiles() { return IsClipboardFormatAvailable(CF_HDROP) != 0; }

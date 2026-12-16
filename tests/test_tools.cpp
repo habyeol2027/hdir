@@ -11,6 +11,7 @@
 #include "core/multi_rename.h"
 #include "core/path_util.h"
 #include "core/search.h"
+#include "core/disk_usage.h"
 #include "core/zip.h"
 
 using namespace core;
@@ -262,6 +263,10 @@ static void TestZip() {
     CHECK(f && !e && f->entries.size() == 5);
     CHECK(f && ListZip(*f, L"", {}).entries.size() == 2 && ListZip(*f, L"폴더", {}).entries.size() == 3);
     CHECK(f && ListZip(*f, L"폴더\\빈 폴더", {}).error == 0 && ListZip(*f, L"없음", {}).error == ERROR_PATH_NOT_FOUND);
+    UsageProgress up;
+    FolderTotal all = MeasureFolder(zip, up), sub = MeasureFolder(zip + L"\\폴더", up);
+    CHECK(!all.error && all.files == 3 && all.size == 200004 && !sub.error && sub.files == 2 && sub.size == 200000);
+    CHECK(MeasureFolder(zip + L"\\폴더\\빈 폴더", up).files == 0);
 
     Progress p2;
     r = ExtractItems(zip, {L"폴더", L"evilname.txt"}, P(L"out"), h, p2);

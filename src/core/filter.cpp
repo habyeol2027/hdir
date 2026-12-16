@@ -30,11 +30,11 @@ static bool Contains(const std::wstring& name, const std::wstring& w) {
     return false;
 }
 
-static bool Wild(const std::wstring& n, const std::wstring& p) {
+static bool Wild(const std::wstring& n, const std::wstring& p, bool exact = false) {
     size_t i = 0, j = 0, star = std::wstring::npos, mark = 0;
     while (i < n.size()) {
         if (j < p.size() && p[j] == L'*') { star = j++; mark = i; }
-        else if (j < p.size() && (p[j] == L'?' || SameChar(p[j], n[i]))) { ++i; ++j; }
+        else if (j < p.size() && (p[j] == L'?' || (exact ? p[j] == n[i] : SameChar(p[j], n[i])))) { ++i; ++j; }
         else if (star != std::wstring::npos) { j = star + 1; i = ++mark; }
         else return false;
     }
@@ -55,6 +55,37 @@ bool NameFilter::Match(const std::wstring& name) const {
     for (auto& w : words_)
         if (w.find_first_of(L"*?") != std::wstring::npos ? !Wild(n, w) : !Contains(n, w)) return false;
     return true;
+}
+
+NamePattern::NamePattern(const std::wstring& query) {
+    std::wstring w;
+    auto* to = &take_;
+    auto add = [&] {
+        size_t a = w.find_first_not_of(L" \t"), b = w.find_last_not_of(L" \t");
+        if (a != std::wstring::npos) {
+            w = w.substr(a, b - a + 1);
+            if (w == L"*.*") w = L"*";  // names without an extension too, as everywhere in Windows
+            if (w.find_first_of(L"*?") == std::wstring::npos) w = L"*" + w + L"*";
+            to->push_back(w);
+        }
+        w.clear();
+    };
+    for (wchar_t c : Lower(query)) {
+        if (c != L';' && c != L'|') { w += c; continue; }
+        add();
+        if (c == L'|') to = &leave_;
+    }
+    add();
+}
+
+bool NamePattern::Match(const std::wstring& name) const {
+    if (empty()) return false;
+    std::wstring n = Lower(name);
+    auto any = [&](auto& v) {
+        for (auto& p : v) if (Wild(n, p, true)) return true;
+        return false;
+    };
+    return (take_.empty() || any(take_)) && !any(leave_);
 }
 
 }  // namespace core

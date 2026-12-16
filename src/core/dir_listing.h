@@ -14,6 +14,8 @@ struct Entry {
     FILETIME mtime{};
     DWORD attr = 0;
     bool marked = false;
+    enum Sizing : unsigned char { Unknown, Counting, Known } sizing = Unknown;  // of a folder: whether size holds
+                                                                               // all that is in it
 
     bool isDir() const { return (attr & FILE_ATTRIBUTE_DIRECTORY) != 0; }
     bool isParent() const { return name == L".."; }

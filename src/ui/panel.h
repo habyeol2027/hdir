@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/disk_usage.h"
 #include "core/git_status.h"
 #include "core/path_util.h"
 #include "core/settings.h"
@@ -60,6 +61,9 @@ public:
     void EditPath();
     void DriveMenu();
     void FavouritesMenu();
+    void RecentMenu();
+    void MeasureFolders(const std::vector<std::wstring>& names);  // sizes appear in the list as they are found
+    void MeasureAllFolders();
     void ToggleFavourite(const std::wstring& path);
     void FavouritesChanged();
     void OpenFilter();
@@ -83,6 +87,7 @@ private:
     struct Loaded;
     struct TreeLoaded;
     struct GitDone;
+    struct Measured;
 
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);
     static LRESULT CALLBACK TreeProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
@@ -98,6 +103,8 @@ private:
     void SwitchTab(int i);
     void Leave();  // another tab is being opened: its path must never meet the old list
     void EndEdit(bool go);
+    void MeasureNext();
+    void StopMeasuring();
     Tab& tab() { return tabs_[tab_]; }
     const Tab& tab() const { return tabs_[tab_]; }
     int TabsH() const { return tabs_.size() > 1 ? S(32) : 0; }
@@ -134,6 +141,9 @@ private:
     std::shared_ptr<std::atomic<bool>> cancel_, gitCancel_;
     core::GitInfo git_;
     unsigned gitGen_ = 0;
+    std::vector<std::wstring> toMeasure_;  // the first one is being counted
+    std::shared_ptr<core::UsageProgress> measuring_;
+    unsigned measureGen_ = 0;
     unsigned gen_ = 0, nextNode_ = 0;
     std::unordered_map<unsigned, HTREEITEM> nodes_;
 };

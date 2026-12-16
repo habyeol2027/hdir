@@ -15,6 +15,9 @@ std::wstring JoinPath(const std::wstring& dir, const std::wstring& name);
 std::wstring ToApiPath(const std::wstring& path);      // adds \\?\ for long paths
 bool SamePath(const std::wstring& a, const std::wstring& b);
 
+// Puts a folder at the front of a list of recent ones, where each appears once.
+void PushRecent(std::vector<std::wstring>& list, const std::wstring& path, size_t max);
+
 struct Crumb { std::wstring label, path; };
 std::vector<Crumb> Breadcrumbs(const std::wstring& path);
 

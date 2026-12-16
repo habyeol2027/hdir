@@ -41,6 +41,10 @@ private:
     void Paste();
     void View();
     void EditFile();
+    void RunEditor(const std::wstring& path);
+    void StartNewFile();
+    void SelectPattern(bool mark);
+    void CopyNames(bool paths);
     void ChooseEditor();
     void Search();
     void CommandPalette();
@@ -72,7 +76,8 @@ private:
     bool sizing_ = false, ready_ = false;
     ButtonRow btns_;
     RECT search_{}, status_{};
-    std::wstring message_;
+    std::wstring message_, pattern_ = L"*.*";
+    bool patternDirs_ = false;
     StartOptions opt_;
     core::Settings set_;
     JobQueue jobs_;

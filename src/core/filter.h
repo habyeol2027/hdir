@@ -19,4 +19,19 @@ private:
     std::vector<std::wstring> words_;
 };
 
+// Picks names to select. Unlike the quick filter it takes the letters literally, as a file
+// chosen by accident could be deleted.
+//   *.jpg;*.png   several patterns, separated by semicolons
+//   report        without * and ?: part of the name
+//   *.* | *.bak   everything except what follows the bar
+class NamePattern {
+public:
+    explicit NamePattern(const std::wstring& query);
+    bool empty() const { return take_.empty() && leave_.empty(); }
+    bool Match(const std::wstring& name) const;
+
+private:
+    std::vector<std::wstring> take_, leave_;
+};
+
 }  // namespace core

@@ -28,7 +28,8 @@ enum Cmd {
     C_RENAME, C_DELETE_FOREVER, C_UNDO, C_CANCEL_JOBS,
     C_FAVS, C_FILTER, C_CLIP_COPY, C_CLIP_CUT, C_PASTE, C_EDITOR,
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
-    C_PALETTE, C_USAGE, C_SPACES, C_SPACE_SAVE, C_QUICK, C_GIT
+    C_PALETTE, C_USAGE, C_SPACES, C_SPACE_SAVE, C_QUICK, C_GIT,
+    C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT
 };
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK };
 
@@ -48,6 +49,15 @@ static const struct { int id; const wchar_t *title, *keys, *find; } kCommands[] 
     {C_COPY, L"반대쪽으로 복사", L"F5", L"copy"},
     {C_MOVE, L"반대쪽으로 이동", L"F6", L"move"},
     {C_NEWDIR, L"새 폴더 만들기", L"F7", L"new folder"},
+    {C_NEWFILE, L"새 파일 만들기", L"Shift+F4", L"new file"},
+    {C_SELECT, L"패턴으로 선택", L"숫자패드 +", L"select mask"},
+    {C_DESELECT, L"패턴으로 선택 해제", L"숫자패드 -", L"deselect mask"},
+    {C_INVERT, L"선택 반전", L"숫자패드 *", L"invert selection"},
+    {C_DIR_SIZES, L"모든 폴더의 크기 계산", L"Alt+Shift+Enter", L"용량 size"},
+    {C_COPY_PATH, L"전체 경로 복사", L"Ctrl+Shift+C", L"copy path 클립보드"},
+    {C_COPY_NAME, L"이름만 복사", L"Alt+Shift+C", L"copy name 클립보드"},
+    {C_TERMINAL, L"여기서 터미널 열기", L"Ctrl+`", L"terminal powershell cmd 명령 프롬프트"},
+    {C_RECENT, L"최근 폴더", L"Alt+↓", L"recent history 기록"},
     {C_RENAME, L"이름 변경", L"F2", L"rename"},
     {C_DELETE, L"삭제 (휴지통으로)", L"F8", L"delete"},
     {C_DELETE_FOREVER, L"완전히 삭제", L"Shift+F8", L"delete"},
@@ -100,6 +110,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
         std::wstring path = set_.Get(k);
         if (!path.empty()) g.favs.push_back({set_.Get(k + ".label", LeafName(path)), path});
     }
+    for (int i = std::clamp(set_.GetInt("recents", 0), 0, 30); i-- > 0;) PushRecent(g.recent, set_.Get("recent" + std::to_string(i)), 30);
     if (favs < 0) {  // first start
         const struct { const KNOWNFOLDERID* id; const wchar_t* label; } known[] = {
             {&FOLDERID_Desktop, L"바탕 화면"}, {&FOLDERID_Downloads, L"다운로드"}, {&FOLDERID_Documents, L"문서"}};
@@ -218,6 +229,8 @@ void MainWindow::Save() {
         s.Set(k, g.favs[i].path);
         s.Set(k + ".label", g.favs[i].label);
     }
+    s.SetInt("recents", (int)g.recent.size());
+    for (size_t i = 0; i < g.recent.size(); ++i) s.Set("recent" + std::to_string(i), g.recent[i]);
     p_[0]->SaveSettings(s, "left.");
     p_[1]->SaveSettings(s, "right.");
     s.Save(opt_.config);
@@ -285,17 +298,19 @@ std::wstring MainWindow::StatusText() {
         if (i.changed) git += L", 변경 " + std::to_wstring(i.changed) + L"개";
         git += L"   ·   ";
     }
-    int marked = 0, dirs = 0, files = 0;
+    int marked = 0, dirs = 0, files = 0, counting = 0, unknown = 0;
     unsigned long long size = 0;
     for (auto& e : cur().list().items()) {
         if (e.isParent()) continue;
         ++(e.isDir() ? dirs : files);
         if (e.marked) {
             ++marked;
-            if (!e.isDir()) size += e.size;
+            if (!e.isDir() || e.sizing == Entry::Known) size += e.size;
+            else ++(e.sizing == Entry::Counting ? counting : unknown);
         }
     }
-    if (marked) return git + std::to_wstring(marked) + L"개 선택, " + FormatSize(size);
+    if (marked) return git + std::to_wstring(marked) + L"개 선택, " + FormatSize(size) +
+                       (counting ? L" (폴더 크기 계산 중…)" : unknown ? L" (폴더 " + std::to_wstring(unknown) + L"개는 빼고)" : L"");
     return git + L"폴더 " + std::to_wstring(dirs) + L"개, 파일 " + std::to_wstring(files) + L"개";
 }
 
@@ -381,6 +396,9 @@ void MainWindow::SettingsMenu() {
     add(C_PALETTE, L"명령 팔레트…\tCtrl+Shift+P", false);
     add(C_QUICK, L"빠른 보기 (반대쪽 패널)\tCtrl+Q", quick_ != nullptr);
     add(C_SPACES, L"작업 공간…\tCtrl+Shift+W", false);
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    add(C_RECENT, L"최근 폴더…\tAlt+↓", false);
+    add(C_TERMINAL, L"여기서 터미널 열기\tCtrl+`", false);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     add(C_SEARCH, L"파일 검색…\tAlt+F7", false);
     add(C_MULTI_RENAME, L"여러 파일 이름 바꾸기…\tCtrl+M", false);
@@ -477,7 +495,18 @@ void MainWindow::Command(int id) {
         case C_EDIT: EditFile(); break;
         case C_EDITOR: ChooseEditor(); break;
         case C_FAVS: p.FavouritesMenu(); break;
+        case C_RECENT: p.RecentMenu(); break;
         case C_FILTER: p.OpenFilter(); break;
+        case C_SELECT: SelectPattern(true); break;
+        case C_DESELECT: SelectPattern(false); break;
+        case C_INVERT: p.list().InvertMarks(); break;
+        case C_DIR_SIZES: p.MeasureAllFolders(); break;
+        case C_COPY_PATH: CopyNames(true); break;
+        case C_COPY_NAME: CopyNames(false); break;
+        case C_TERMINAL:
+            if (!OpenTerminal(hwnd_, p.inArchive() ? ParentPath(p.archive()) : p.path())) ShowStatus(L"터미널을 열지 못했습니다.");
+            break;
+        case C_NEWFILE: StartNewFile(); break;
         case C_CLIP_COPY:
         case C_CLIP_CUT: {
             if (ReadOnly(p)) break;
@@ -635,6 +664,7 @@ void MainWindow::ItemMenu(POINT pt, bool background) {
         case MenuResult::Rename: p.list().BeginRename(); break;
         case MenuResult::Paste: Paste(); break;
         case MenuResult::NewFolder: StartNewFolder(); break;
+        case MenuResult::NewFile: StartNewFile(); break;
         case MenuResult::Refresh: p.Refresh(); break;
     }
 }
@@ -658,8 +688,12 @@ void MainWindow::EditFile() {
     if (ReadOnly(cur())) return;
     auto& list = cur().list();
     if (list.items().empty() || list.items()[list.cursor()].isDir()) return ShowStatus(L"편집할 파일을 선택하세요.");
-    std::wstring file = L"\"" + JoinPath(cur().path(), list.items()[list.cursor()].name) + L"\"";
-    std::wstring editor = editor_.empty() ? L"notepad.exe" : editor_, dir = cur().path();
+    RunEditor(JoinPath(cur().path(), list.items()[list.cursor()].name));
+}
+
+void MainWindow::RunEditor(const std::wstring& path) {
+    std::wstring file = L"\"" + path + L"\"";
+    std::wstring editor = editor_.empty() ? L"notepad.exe" : editor_, dir = ParentPath(path);
     if ((INT_PTR)ShellExecuteW(hwnd_, nullptr, editor.c_str(), file.c_str(), dir.c_str(), SW_SHOWNORMAL) <= 32)
         ShowStatus(L"편집기를 실행하지 못했습니다: " + editor);
 }
@@ -711,6 +745,58 @@ void MainWindow::StartNewFolder() {
     std::wstring name = d.input;
     jobs_.Quick({L"새 폴더", [=](Hooks& h, Progress&) { return MakeFolder(dir, name, h); },
                  [=, this](const OpResult& r) { Finished(L"새 폴더", r, SamePath(p->path(), dir) ? p : nullptr, name); }});
+}
+
+void MainWindow::StartNewFile() {
+    if (ReadOnly(cur())) return;
+    Panel* p = &cur();
+    std::wstring dir = p->path();
+    Dialog d;
+    d.title = L"새 파일";
+    d.text = L"만들 파일의 이름을 확장자까지 입력하세요.";
+    d.hasInput = true;
+    d.input = L"새 파일.txt";
+    d.check = L"만든 뒤 편집기로 열기";
+    d.checked = true;
+    d.buttons = {{IDOK, L"만들기"}, {IDCANCEL, L"취소"}};
+    d.validate = CheckName;
+    if (RunDialog(hwnd_, d) != IDOK) return;
+    std::wstring name = d.input;
+    jobs_.Quick({L"새 파일", [=](Hooks& h, Progress&) { return MakeFile(dir, name, h); },
+                 [=, this, edit = d.checked](const OpResult& r) {
+                     Finished(L"새 파일", r, SamePath(p->path(), dir) ? p : nullptr, name);
+                     if (edit && r.done) RunEditor(JoinPath(dir, name));
+                 }});
+}
+
+void MainWindow::SelectPattern(bool mark) {
+    Dialog d;
+    d.title = mark ? L"패턴으로 선택" : L"패턴으로 선택 해제";
+    d.text = L"이름 일부나 *와 ?를 쓴 패턴을 입력하세요.\n"
+             L"여러 개는 ;로 나누고, 뺄 것은 | 뒤에 적습니다.\n\n"
+             L"예: *.jpg;*.png     예: *.* | *.bak";
+    d.hasInput = true;
+    d.input = pattern_;
+    d.check = L"폴더도 포함";
+    d.checked = patternDirs_;
+    d.buttons = {{IDOK, mark ? L"선택" : L"선택 해제"}, {IDCANCEL, L"취소"}};
+    d.validate = [](const std::wstring& s) { return NamePattern(s).empty() ? L"패턴을 입력하세요." : L""; };
+    if (RunDialog(hwnd_, d) != IDOK) return;
+    pattern_ = d.input;
+    patternDirs_ = d.checked;
+    if (!cur().list().MarkMatching(NamePattern(pattern_), mark, patternDirs_))
+        ShowStatus(mark ? L"패턴에 맞는 항목이 없습니다: " + pattern_ : L"패턴에 맞는 선택 항목이 없습니다: " + pattern_);
+}
+
+// One per line. On ".." it is the open folder itself.
+void MainWindow::CopyNames(bool paths) {
+    Panel& p = cur();
+    auto names = p.list().Selected();
+    std::wstring s;
+    for (auto& n : names) s += (s.empty() ? L"" : L"\r\n") + (paths ? JoinPath(p.path(), n) : n);
+    if (names.empty()) s = paths ? p.path() : LeafName(p.path());
+    if (!CopyText(hwnd_, s)) return ShowStatus(L"클립보드에 복사하지 못했습니다.");
+    ShowStatus((paths ? L"경로를 복사했습니다: " : L"이름을 복사했습니다: ") + (names.size() > 1 ? std::to_wstring(names.size()) + L"개" : s));
 }
 
 void MainWindow::StartRename(Panel& panel, const std::wstring& from, const std::wstring& to) {
@@ -768,6 +854,8 @@ void MainWindow::CommandPalette() {
     for (size_t i = 0; i < spaces_.size(); ++i)
         v.push_back({L"작업 공간", spaces_[i].name, L"", [this, i] { OpenSpace(i); }});
     for (auto& f : g.favs) v.push_back({L"즐겨찾기", f.label, f.path, [this, p = f.path] { cur().Go(p); }});
+    for (auto& f : g.recent)
+        if (!SamePath(f, cur().path())) v.push_back({L"최근 폴더", LeafName(f), f, [this, f] { cur().Go(f); }, true});
     for (auto& c : kCommands) v.push_back({L"명령", c.title, c.keys, [this, id = c.id] { Command(id); }, false, c.find});
     std::wstring here = cur().path();
     for (auto& e : cur().list().items()) {
@@ -1076,6 +1164,8 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_TAB, 0, C_SWITCH}, {VK_TAB, 1, C_TAB_NEXT}, {VK_TAB, 3, C_TAB_PREV},
         {VK_F3, 0, C_VIEW}, {VK_F4, 0, C_EDIT}, {VK_F5, 0, C_COPY}, {VK_F6, 0, C_MOVE},
         {VK_F7, 0, C_NEWDIR}, {VK_F8, 0, C_DELETE}, {VK_DELETE, 0, C_DELETE}, {VK_F9, 0, C_SIDEBAR},
+        {VK_ADD, 0, C_SELECT}, {VK_SUBTRACT, 0, C_DESELECT}, {VK_MULTIPLY, 0, C_INVERT}, {VK_RETURN, 6, C_DIR_SIZES},
+        {VK_F4, 2, C_NEWFILE}, {'C', 3, C_COPY_PATH}, {'C', 6, C_COPY_NAME}, {VK_OEM_3, 1, C_TERMINAL}, {VK_DOWN, 4, C_RECENT},
         {VK_F8, 2, C_DELETE_FOREVER}, {VK_DELETE, 2, C_DELETE_FOREVER}, {VK_F2, 0, C_RENAME}, {VK_F6, 2, C_RENAME},
         {'Z', 1, C_UNDO}, {'D', 1, C_FAVS}, {'S', 1, C_FILTER}, {'C', 1, C_CLIP_COPY}, {'X', 1, C_CLIP_CUT}, {'V', 1, C_PASTE},
         {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},

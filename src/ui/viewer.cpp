@@ -19,6 +19,7 @@
 #include "core/text_file.h"
 #include "ui/dialog.h"
 #include "ui/pdf.h"
+#include "ui/shell.h"
 #include "ui/widgets.h"
 
 namespace ui {
@@ -884,14 +885,7 @@ void Viewer::Copy() {
     } else {
         s = file_.Decode(a, z);
     }
-    if (!OpenClipboard(hwnd_)) return;
-    EmptyClipboard();
-    if (HGLOBAL m = GlobalAlloc(GMEM_MOVEABLE, (s.size() + 1) * sizeof(wchar_t))) {
-        memcpy(GlobalLock(m), s.c_str(), (s.size() + 1) * sizeof(wchar_t));
-        GlobalUnlock(m);
-        if (!SetClipboardData(CF_UNICODETEXT, m)) GlobalFree(m);
-    }
-    CloseClipboard();
+    CopyText(hwnd_, s);
 }
 
 void Viewer::Find(bool ask) {

@@ -38,6 +38,14 @@ int wmain() {
     CHECK(FormatSize(1023) == L"1023 B");
     CHECK(FormatSize(1536 * 1024) == L"1.5 MB");
 
+    std::vector<std::wstring> v;
+    for (auto p : {L"C:\\a", L"C:\\b", L"c:\\A", L"C:\\c", L"C:\\d"}) PushRecent(v, p, 3);
+    CHECK((v == std::vector<std::wstring>{L"C:\\d", L"C:\\c", L"c:\\A"}));
+    PushRecent(v, v[2], 3);  // an element of the list itself
+    CHECK(v.size() == 3 && v[0] == L"c:\\A" && v[1] == L"C:\\d");
+    PushRecent(v, L"", 3);
+    CHECK(v.size() == 3 && v[0] == L"c:\\A");
+
     // A real folder, with Korean names and a path over 260 characters
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);

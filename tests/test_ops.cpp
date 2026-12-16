@@ -301,6 +301,16 @@ static void TestNames() {
     CHECK(Undone(made, h).skipped == 1 && Has(P(L"새 폴더\\x")));
     DeleteFileW(P(L"새 폴더\\x").c_str());
     CHECK(Undone(made, h).done == 1 && !Has(P(L"새 폴더")));
+
+    r = MakeFile(root, L"새 파일.txt", h);
+    CHECK(r.done == 1 && Has(P(L"새 파일.txt")) && Stat(P(L"새 파일.txt")).size == 0);
+    made = r.undo;
+    Put(P(L"새 파일.txt"), "keep");
+    CHECK(MakeFile(root, L"새 파일.txt", h).skipped == 1 && Stat(P(L"새 파일.txt")).size == 4);
+    Dir(P(L"이름"));
+    CHECK(MakeFile(root, L"이름", h).skipped == 1 && Stat(P(L"이름")).isDir());
+    CHECK(MakeFile(root, L"a?b", h).skipped == 1 && MakeFile(root, L"NUL.txt", h).skipped == 1);
+    CHECK(Undone(made, h).done == 1 && !Has(P(L"새 파일.txt")));  // into the Recycle Bin, with its text
 }
 
 int wmain() {

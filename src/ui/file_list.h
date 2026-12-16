@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/filter.h"
 #include "ui/app.h"
 
 namespace ui {
@@ -18,6 +19,7 @@ public:
     std::function<void(const std::wstring& from, const std::wstring& to)> onRename;
     std::function<void(POINT screen, bool background)> onMenu;
     std::function<void()> onDrag, onEscape;
+    std::function<void(const std::vector<std::wstring>&)> onMeasure;  // Space on a folder: its size is wanted
 
     void Create(HWND parent);
     HWND hwnd() const { return hwnd_; }
@@ -29,6 +31,9 @@ public:
     void MetricsChanged();
     std::vector<std::wstring> Selected() const;  // marked names, or else the one under the cursor
     void Unmark() { ClearMarks(); Changed(); }
+    int MarkMatching(const core::NamePattern& p, bool mark, bool folders);  // how many rows changed
+    void InvertMarks();
+    void SetSizing(const std::wstring& folder, core::Entry::Sizing s, unsigned long long size = 0);
     void BeginRename();
     bool editing() const { return edit_ != nullptr; }
 

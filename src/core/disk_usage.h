@@ -30,4 +30,12 @@ struct UsageProgress {
 // Adds up the files below a folder, with several threads. Folder links are not followed.
 Usage MeasureUsage(const std::wstring& folder, UsageProgress& p);
 
+struct FolderTotal {
+    DWORD error = 0;  // ERROR_CANCELLED when cancelled
+    unsigned long long size = 0, files = 0;
+    int unreadable = 0;  // folders below that are missing from the sum
+};
+// The size of one folder, which may also be inside a ZIP file. Blocking.
+FolderTotal MeasureFolder(const std::wstring& path, UsageProgress& p);
+
 }  // namespace core
