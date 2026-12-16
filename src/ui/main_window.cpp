@@ -161,6 +161,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     UpdateTheme();
 
     WNDCLASSW wc{};
+    wc.style = CS_DBLCLKS;
     wc.lpfnWndProc = Proc;
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
@@ -1609,6 +1610,13 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_LBUTTONUP: if (sizing_) ReleaseCapture(); else toolbar_.Up(pt); return 0;
         case WM_CAPTURECHANGED: sizing_ = false; toolbar_.Cancel(); return 0;
         case WM_RBUTTONUP: if (pt.y < TopH()) toolbar_.Menu(pt); return 0;
+        case WM_LBUTTONDBLCLK:
+            if (OnSplitter(pt)) {
+                split_ = 500;  // both panels the same width
+                Layout();
+                return 0;
+            }
+            [[fallthrough]];  // elsewhere, two quick clicks are just two clicks
         case WM_LBUTTONDOWN:
             if (const Button* b = btns_.Hit(pt)) {
                 if (b->enabled) Command(b->id);
