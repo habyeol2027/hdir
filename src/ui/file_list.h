@@ -85,6 +85,7 @@ private:
     core::Grid Cells() const { return {Cols(), (int)items_.size()}; }
     RECT CellRect(int i) const;
     int HeadH() const { return S(26); }
+    static int HeadGap() { return S(5); }  // the line between two headings is that far before the text of the second
     int Visible() const;
     int HitRow(int x, int y) const;
     bool OnName(int i, POINT p) const;  // on the letters, not just in the row

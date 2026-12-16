@@ -450,6 +450,9 @@ void FileList::Paint() {
     if (cs) head(Tr(L"Size"), {xSize, 0, xDate - pad, hh}, SortBy::Size, DT_RIGHT);
     if (cd) head(Tr(L"Date modified"), {xDate, 0, w - pad, hh}, SortBy::Date, DT_LEFT);
     Fill(p.dc, {0, hh - 1, w, hh}, t.border);
+    auto line = [&](int x) { Fill(p.dc, {x - HeadGap(), S(5), x - HeadGap() + std::max(1, S(1)), hh - S(5)}, t.border); };
+    if (cs) line(xSize);
+    if (cd) line(xDate);
 
     if (items_.empty()) {
         if (blank && !loading) return;
@@ -610,7 +613,8 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 GetClientRect(hwnd_, &r);
                 int cs, cd;
                 Columns(r.right, cs, cd);
-                onSort(x >= r.right - cd ? SortBy::Date : x >= r.right - cd - cs ? SortBy::Size : SortBy::Name);
+                x += HeadGap();
+                onSort(cd && x >= r.right - cd ? SortBy::Date : cs && x >= r.right - cd - cs ? SortBy::Size : SortBy::Name);
                 return 0;
             }
             int i = HitRow(x, y);
