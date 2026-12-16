@@ -131,6 +131,7 @@ private:
     void SyncTree();
 
     HWND hwnd_ = nullptr, tree_ = nullptr, edit_ = nullptr, filter_ = nullptr;
+    UINT treeDpi_ = 0;  // the one that the font and the indent of the tree are for
     DropTarget listDrop_, treeDrop_;
     ULONG watch_ = 0;
     std::wstring archive_, inner_;
