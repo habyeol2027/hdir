@@ -1287,12 +1287,12 @@ void MainWindow::Pack() {
         if (dot != std::wstring::npos && dot > 0 && !dir) stem.resize(dot);
     }
     while (!stem.empty() && (stem.back() == L':' || stem.back() == L'.')) stem.pop_back();
-    std::wstring base = p->path(), other = p_[!active_]->inArchive() ? base : p_[!active_]->path();
+    std::wstring base = p->path();
     Dialog d;
     d.title = L"ZIP으로 압축";
     d.text = std::to_wstring(names.size()) + L"개 항목을 다음 ZIP 파일로 압축합니다." + Listing(names);
     d.hasInput = true;
-    d.input = JoinPath(other, stem + L".zip");
+    d.input = JoinPath(base, stem + L".zip");  // next to what goes into it
     d.buttons = {{IDOK, L"압축"}, {IDCANCEL, L"취소"}};
     d.validate = [=](const std::wstring& s) {
         std::wstring f = NormalizePath(s, base);
