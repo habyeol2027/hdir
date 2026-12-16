@@ -138,12 +138,13 @@ int FileList::Cols() const {
     if (!thumb_) return 1;
     RECT r;
     GetClientRect(hwnd_, &r);
-    return std::max(1, ((int)r.right - S(8)) / std::max(S(84), S(thumb_) + S(16)));
+    return std::max(1, ((int)r.right - S(4)) / CellW());
 }
 RECT FileList::CellRect(int i) const {  // relative to the window, also when scrolled out of it
     RECT r;
     GetClientRect(hwnd_, &r);
-    int n = Cols(), w = std::max(1, ((int)r.right - S(8)) / n), x = S(4) + i % n * w, y = HeadH() + (i / n - top_) * RowH();
+    if (!thumb_) return {S(4), HeadH() + (i - top_) * RowH(), r.right - S(4), HeadH() + (i - top_ + 1) * RowH()};
+    int n = Cols(), w = CellW(), x = S(2) + i % n * w, y = HeadH() + (i / n - top_) * RowH();
     return {x, y, x + w, y + RowH()};
 }
 int FileList::HitRow(int x, int y) const {
@@ -260,7 +261,7 @@ void FileList::BeginRename() {
     if (thumb_) {
         at = CellRect(cursor_);
         h = S(23);
-        at.top += S(thumb_) + S(12);
+        at.top += S(thumb_) + S(5);
         InflateRect(&at, std::max(-S(2), (S(180) - (int)(at.right - at.left)) / 2), 0);  // room to type in a narrow cell
         int dx = at.left < S(4) ? S(4) - at.left : std::min(0, (int)(r.right - S(4) - at.right));
         OffsetRect(&at, dx, 0);
@@ -345,12 +346,12 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
     for (int i = first; i < last; ++i) {
         const auto& e = items_[i];
         RECT c = CellRect(i);
-        InflateRect(&c, -S(2), -S(2));
+        InflateRect(&c, -S(1), -S(1));
         COLORREF bg = i == drop_ ? t.accentBg : e.marked ? (active_ ? t.accentBg : t.inactiveBg) : i == hot_ ? t.hover : t.surface;
         if (i == cursor_) Round(dc, c, bg, active_ ? t.accent : t.border, 3);
         else if (bg != t.surface) Fill(dc, c, bg);
 
-        int mid = (c.left + c.right) / 2, y = c.top + S(5);
+        int mid = (c.left + c.right) / 2, y = c.top + S(3);
         const Thumb* th = at[i - first] < 0 ? nullptr : thumbs[at[i - first]];
         if (th && th->bmp) {
             int w = th->w, h = th->h;
@@ -375,7 +376,7 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
             Round(dc, m, t.surface, t.surface, 3);
             Text(dc, std::wstring(1, mark), m, k, mark == L'●' ? g.font : g.bold, DT_CENTER);
         }
-        RECT r{c.left + S(4), y + side + S(4), c.right - S(4), c.bottom - S(1)};
+        RECT r{c.left + S(2), y + side + S(2), c.right - S(2), c.bottom};
         HGDIOBJ f = SelectObject(dc, e.marked ? g.bold : g.font);
         SetTextColor(dc, e.marked ? t.accent : e.isHidden() ? t.dim : t.text);
         DrawTextW(dc, e.name.c_str(), (int)e.name.size(), &r, DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS | DT_NOPREFIX);
