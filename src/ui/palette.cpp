@@ -93,7 +93,8 @@ private:
         }
         shown_.insert(shown_.end(), rest.begin(), rest.end());
         for (size_t i = own; i < exact.size(); ++i) shown_.push_back(exact[i]);
-        cursor_ = top_ = 0;
+        cursor_ = top_ = wheel_ = 0;
+        if (GetCapture() == hwnd_) ReleaseCapture();
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 
@@ -103,6 +104,32 @@ private:
         cursor_ = std::clamp(cursor_ + d, 0, n - 1);
         top_ = std::clamp(top_, cursor_ - kRows + 1, cursor_);
         InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+
+    // ---- Scrolling ----
+
+    int MaxTop() const { return std::max(0, (int)shown_.size() - kRows); }
+    int BarW() const { return MaxTop() ? S(14) : 0; }  // what the mouse can take hold of; drawn narrower
+    void Thumb(int& y, int& h) const {
+        int all = kRows * RowH();
+        h = std::max(S(28), MulDiv(all, kRows, (int)shown_.size()));
+        y = EditH() + S(3) + MulDiv(all - h, top_, std::max(1, MaxTop()));
+    }
+    bool OnBar(POINT p) const {
+        RECT r;
+        GetClientRect(hwnd_, &r);
+        return p.x >= r.right - BarW() && p.y >= EditH();
+    }
+    void ScrollTo(int top) {
+        top_ = std::clamp(top, 0, MaxTop());
+        cursor_ = std::clamp(cursor_, top_, top_ + kRows - 1);  // Enter must not run what is out of sight
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+    void DragTo(int mouseY) {
+        int y, h;
+        Thumb(y, h);
+        int room = std::max(1, kRows * RowH() - h);
+        ScrollTo(MulDiv(mouseY - grab_ - EditH() - S(3), MaxTop(), room));
     }
 
     void Run(int i) {
@@ -123,7 +150,7 @@ private:
         if (shown_.empty()) Text(p.dc, L"맞는 항목이 없습니다.", {S(16), EditH() + S(8), p.rc.right, EditH() + S(36)}, t.dim, g.font);
         for (int i = top_; i < (int)shown_.size() && i < top_ + kRows; ++i) {
             auto& x = shown_[i];
-            RECT r{S(5), EditH() + S(3) + (i - top_) * RowH(), p.rc.right - S(5), 0};
+            RECT r{S(5), EditH() + S(3) + (i - top_) * RowH(), p.rc.right - std::max(S(5), BarW()), 0};
             r.bottom = r.top + RowH();
             if (i == cursor_) Round(p.dc, r, t.accentBg, t.accentBg, 3);
             bool head = i == top_ || shown_[i - 1].group != x.group;
@@ -133,9 +160,12 @@ private:
             Text(p.dc, x.title, {left, r.top, right - dw - S(12), r.bottom}, t.text, g.font);
             if (dw) Text(p.dc, x.detail, {right - dw, r.top, right, r.bottom}, t.dim, g.font, DT_RIGHT);
         }
-        if ((int)shown_.size() > kRows) {  // a thin position mark instead of a scroll bar
-            int h = kRows * RowH(), n = (int)shown_.size(), y = EditH() + S(3) + MulDiv(h, top_, n);
-            Fill(p.dc, {p.rc.right - S(4), y, p.rc.right - S(2), y + std::max(S(16), MulDiv(h, kRows, n))}, t.border);
+        if (MaxTop()) {
+            int y, h;
+            Thumb(y, h);
+            bool held = grab_ >= 0;
+            int w = held || overBar_ ? S(8) : S(6), x = p.rc.right - S(3) - w;
+            Round(p.dc, {x, y, x + w, y + h}, held ? t.accent : overBar_ ? t.dim : t.border, held ? t.accent : overBar_ ? t.dim : t.border, 2);
         }
     }
 
@@ -150,10 +180,23 @@ private:
                 return (LRESULT)GetStockObject(DC_BRUSH);
             case WM_COMMAND: if (HIWORD(w) == EN_CHANGE) Filter(); return 0;
             case WM_MOUSEWHEEL:
-                top_ = std::clamp(top_ - GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA * 3, 0, std::max(0, (int)shown_.size() - kRows));
-                InvalidateRect(hwnd_, nullptr, FALSE);
+                wheel_ += GET_WHEEL_DELTA_WPARAM(w) * 3;  // touchpads send small steps
+                if (int n = wheel_ / WHEEL_DELTA) { wheel_ -= n * WHEEL_DELTA; ScrollTo(top_ - n); }
                 return 0;
+            case WM_LBUTTONUP: if (GetCapture() == hwnd_) ReleaseCapture(); return 0;
+            case WM_CAPTURECHANGED: grab_ = -1; InvalidateRect(hwnd_, nullptr, FALSE); return 0;
+            case WM_MOUSELEAVE: overBar_ = false; InvalidateRect(hwnd_, nullptr, FALSE); return 0;
             case WM_LBUTTONDOWN: {
+                if (POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)}; OnBar(pt)) {
+                    int ty, h;
+                    Thumb(ty, h);
+                    bool on = pt.y >= ty && pt.y < ty + h;
+                    grab_ = on ? pt.y - ty : h / 2;  // beside it: it jumps there and can be dragged on
+                    SetCapture(hwnd_);
+                    if (!on) DragTo(pt.y);
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return 0;
+                }
                 int y = GET_Y_LPARAM(l) - EditH() - S(3);
                 if (y >= 0) Run(top_ + y / RowH());
                 return 0;
@@ -162,6 +205,14 @@ private:
                 POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
                 bool moved = last_.x != -1 && (pt.x != last_.x || pt.y != last_.y);  // not just because the list appeared below it
                 last_ = pt;
+                if (grab_ >= 0) { DragTo(pt.y); return 0; }
+                if (bool over = OnBar(pt); over != overBar_) {
+                    overBar_ = over;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    TRACKMOUSEEVENT tm{sizeof tm, TME_LEAVE, hwnd_, 0};
+                    TrackMouseEvent(&tm);
+                }
+                if (overBar_) return 0;
                 int y = pt.y - EditH() - S(3), i = top_ + y / RowH();
                 if (moved && y >= 0 && i < (int)shown_.size() && i != cursor_) { cursor_ = i; InvalidateRect(hwnd_, nullptr, FALSE); }
                 return 0;
@@ -180,7 +231,9 @@ private:
     HWND hwnd_ = nullptr, edit_ = nullptr;
     std::vector<PaletteItem> items_, shown_;
     std::function<std::vector<PaletteItem>(const std::wstring&)> dynamic_;
-    int cursor_ = 0, top_ = 0;
+    int cursor_ = 0, top_ = 0, wheel_ = 0;
+    int grab_ = -1;  // while the scroll bar is held: how far down on it
+    bool overBar_ = false;
     POINT last_{-1, -1};
     bool closing_ = false;
 };
