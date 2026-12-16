@@ -3,7 +3,9 @@
 #include <commctrl.h>
 #include <shellapi.h>
 
+#include <initializer_list>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/dir_listing.h"
@@ -46,6 +48,10 @@ void ApplyTitleBar(HWND top);
 int IconFor(const core::Entry& e);
 int StockIcon(SHSTOCKICONID id);
 std::wstring ErrorText(DWORD err);
+
+inline std::wstring Keyed(const std::wstring& text, const wchar_t* keys) { return text + L"\t" + keys; }        // in a menu
+inline std::wstring Tip(const std::wstring& text, const wchar_t* keys) { return text + L" (" + keys + L")"; }
+std::wstring FileTypes(std::initializer_list<std::pair<std::wstring, const wchar_t*>> types);  // for lpstrFilter: name and pattern
 
 // Posted to the main window; LPARAM is a new std::wstring.
 constexpr UINT WM_APP_MESSAGE = WM_APP + 1;

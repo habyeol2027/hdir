@@ -6,6 +6,7 @@
 #include <cstring>
 #include <vector>
 
+#include "core/i18n.h"
 #include "core/path_util.h"
 
 namespace core {
@@ -222,13 +223,13 @@ GitInfo ReadGit(const std::wstring& dir, const std::atomic<bool>& cancel) {
 
     if (dir.size() >= git.size() && SamePath(dir.substr(0, git.size()), git)) return g;  // inside .git itself
     std::wstring exe = FindGit();
-    if (exe.empty()) { g.note = L"Git이 설치되어 있지 않아 파일 상태는 표시하지 않음"; return g; }
-    if (MayRunPrograms(git, common)) { g.note = L"저장소 설정에 외부 프로그램이 있어 파일 상태는 표시하지 않음"; return g; }
+    if (exe.empty()) { g.note = Tr(L"no file status, as Git is not installed"); return g; }
+    if (MayRunPrograms(git, common)) { g.note = Tr(L"no file status, as the settings of the repository name external programs"); return g; }
     std::string out;
     if (!Run(exe, L"-c core.fsmonitor=false -c core.hooksPath=NUL -c core.quotePath=false status --porcelain=v1 -z --branch "
                   L"--no-renames --ignore-submodules=all --untracked-files=normal",
              root, out, cancel)) {
-        g.note = L"Git이 파일 상태를 알려 주지 않음";
+        g.note = Tr(L"Git does not report the file status");
         return g;
     }
     std::wstring rel = dir.size() > root.size() ? dir.substr(root.size() + (root.back() != L'\\')) : L"";

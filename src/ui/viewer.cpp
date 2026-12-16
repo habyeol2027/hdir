@@ -15,6 +15,7 @@
 
 #include "core/document.h"
 #include "core/highlight.h"
+#include "core/i18n.h"
 #include "core/path_util.h"
 #include "core/text_file.h"
 #include "ui/dialog.h"
@@ -147,11 +148,13 @@ public:
     void Show(const std::wstring& path, const std::wstring& message);
     HWND hwnd() const { return hwnd_; }
     void Restyle(UINT oldDpi);
+    void Relabel();  // the language changed
 
 private:
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);
     LRESULT Handle(UINT, WPARAM, LPARAM);
     void MakeFonts();
+    void SetButtons();
     void Load();
     void StartImage();
     void StartDocument();
@@ -252,6 +255,24 @@ void Viewer::Restyle(UINT oldDpi) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+void Viewer::SetButtons() {
+    btns_.items = {{V_DOC, 0, Tr(L"Document"), Tip(Tr(L"Show the text of the document"), L"4")},
+                   {V_PAGES, 0, Tr(L"Pages"), Tip(Tr(L"Show the pages as they look"), L"4")},
+                   {V_TEXT, 0, Tr(L"Text"), Tip(Tr(L"Show as text"), L"1")},
+                   {V_HEX, 0, Tr(L"Hex"), Tip(Tr(L"Show as hexadecimal"), L"2")},
+                   {V_IMAGE, 0, Tr(L"Image"), Tip(Tr(L"Show as an image"), L"3")},
+                   {V_WRAP, 0, Tr(L"Wrap"), Tip(Tr(L"Wrap lines at the width of the window"), L"W")},
+                   {V_ENC, 0, L"", Tip(Tr(L"Choose the encoding"), L"E")},
+                   {V_FIND, 0xE721, L"", Tip(Tr(L"Find"), L"Ctrl+F") + L", " + Tip(Tr(L"Find next"), L"F3")},
+                   {V_PREV, 0xE72B, L"", Tip(Tr(L"Previous file"), L"P")},
+                   {V_NEXT, 0xE72A, L"", Tip(Tr(L"Next file"), L"N")}};
+}
+
+void Viewer::Relabel() {
+    SetButtons();
+    Layout();
+}
+
 void Viewer::Create(HWND parent, std::function<void()> leave) {
     embedded_ = parent != nullptr;
     leave_ = std::move(leave);
@@ -274,11 +295,7 @@ void Viewer::Create(HWND parent, std::function<void()> leave) {
     if (!embedded_) { ApplyTitleBar(hwnd_); open.push_back(this); }
     MakeFonts();
     btns_.Attach(hwnd_);
-    btns_.items = {{V_DOC, 0, L"문서", L"문서의 글자 보기 (4)"}, {V_PAGES, 0, L"쪽", L"쪽 모양 그대로 보기 (4)"},
-                   {V_TEXT, 0, L"텍스트", L"텍스트로 보기 (1)"}, {V_HEX, 0, L"16진수", L"16진수로 보기 (2)"},
-                   {V_IMAGE, 0, L"이미지", L"이미지로 보기 (3)"}, {V_WRAP, 0, L"줄 바꿈", L"창 폭에 맞춰 줄 바꿈 (W)"},
-                   {V_ENC, 0, L"인코딩", L"인코딩 선택 (E)"},     {V_FIND, 0xE721, L"", L"찾기 (Ctrl+F), 다음 찾기 (F3)"},
-                   {V_PREV, 0xE72B, L"", L"이전 파일 (P)"},       {V_NEXT, 0xE72A, L"", L"다음 파일 (N)"}};
+    SetButtons();
     Load();
     ShowWindow(hwnd_, embedded_ ? SW_SHOWNA : SW_SHOW);
     if (!embedded_) SetForegroundWindow(hwnd_);
@@ -419,7 +436,7 @@ void Viewer::Zoom(double f, int y) {
 
 void Viewer::PaintPages(HDC dc, const RECT& b) {
     if (!pdfError_.empty() || pages_.empty()) {
-        Text(dc, pdfError_.empty() ? L"읽는 중…" : pdfError_, b, g.th.dim, g.font, DT_CENTER);
+        Text(dc, pdfError_.empty() ? Tr(L"Reading…") : pdfError_, b, g.th.dim, g.font, DT_CENTER);
         return;
     }
     Fill(dc, b, g.th.window);
@@ -444,7 +461,7 @@ void Viewer::PaintPages(HDC dc, const RECT& b) {
             SelectObject(m, o);
             DeleteDC(m);
         } else if (d != drawn_.end()) {
-            Text(dc, L"이 쪽은 표시할 수 없습니다.", r, RGB(120, 120, 120), g.font, DT_CENTER);
+            Text(dc, Tr(L"This page cannot be shown."), r, RGB(120, 120, 120), g.font, DT_CENTER);
         }
         if (d == drawn_.end() || d->second.width != w) want.push_back(i);
     }
@@ -483,7 +500,7 @@ void Viewer::SetMode(int m) {
         selA_ = selB_ = 0;
         if (m != V_DOC) { DWORD e = file_.Open(files_[index_]); error_ = e ? ErrorText(e) : L""; }
         else {
-            if (!doc_) { StartDocument(); docNote_ = L"읽는 중…"; }
+            if (!doc_) { StartDocument(); docNote_ = Tr(L"Reading…"); }
             file_.OpenMemory(doc_ ? doc_ : std::make_shared<const std::string>());
         }
         top_ = file_.begin();
@@ -509,7 +526,7 @@ void Viewer::Layout() {
     RECT c;
     GetClientRect(hwnd_, &c);
     int x = S(8), y = S(6), h = S(30);
-    static const wchar_t* enc[] = {L"UTF-8", L"UTF-16 LE", L"UTF-16 BE", L"한국어 (CP949)"};
+    const wchar_t* enc[] = {L"UTF-8", L"UTF-16 LE", L"UTF-16 BE", Tr(L"Korean (CP949)")};
     HDC dc = GetDC(hwnd_);
     for (auto& b : btns_.items) {
         const std::wstring& path = files_[index_];
@@ -822,7 +839,7 @@ void Viewer::PaintHex(HDC dc, const RECT& b) {
 
 void Viewer::PaintImage(HDC dc, const RECT& b) {
     if (!image_ || !image_->bmp) {
-        Text(dc, image_ ? L"이 파일은 이미지로 볼 수 없습니다." : L"읽는 중…", b, g.th.dim, g.font, DT_CENTER);
+        Text(dc, image_ ? Tr(L"This file cannot be shown as an image.") : Tr(L"Reading…"), b, g.th.dim, g.font, DT_CENTER);
         return;
     }
     int W = b.right - b.left, H = b.bottom - b.top, w = image_->w, h = image_->h;
@@ -847,7 +864,7 @@ void Viewer::PaintImage(HDC dc, const RECT& b) {
 std::wstring Viewer::Status() {
     if (!note_.empty()) return note_;
     if (!error_.empty()) return L"";
-    std::wstring s = mode_ == V_DOC ? L"HWP 문서의 글자만 표시" : FormatSize(file_.size());
+    std::wstring s = mode_ == V_DOC ? Tr(L"Only the text of the HWP document") : FormatSize(file_.size());
     if (mode_ == V_DOC && file_.size() && !docNote_.empty()) s = docNote_;
     if (files_.size() > 1) s = std::to_wstring(index_ + 1) + L" / " + std::to_wstring(files_.size()) + L"   ·   " + s;
     if (mode_ == V_PAGES) {
@@ -855,15 +872,15 @@ std::wstring Viewer::Status() {
         RECT b = Body();
         int at = (int)pageY_ + (b.bottom - b.top) / 3;
         int i = std::clamp((int)(std::upper_bound(pageTop_.begin(), pageTop_.end(), at) - pageTop_.begin()), 1, (int)pages_.size());
-        return s + L"   ·   " + std::to_wstring(i) + L" / " + std::to_wstring(pages_.size()) + L"쪽   ·   " +
-               std::to_wstring((int)(scale_ * 9600 / g.dpi + 0.5)) + L"% (Ctrl+휠로 확대)";
+        return s + L"   ·   " + Tr(L"Page {0} of {1}", i, pages_.size()) + L"   ·   " +
+               Tr(L"{0}% (zoom: Ctrl+wheel)", (int)(scale_ * 9600 / g.dpi + 0.5));
     }
     if (mode_ == V_IMAGE) {
         if (image_ && image_->bmp)
-            s += L"   ·   " + std::to_wstring(image_->w) + L" × " + std::to_wstring(image_->h) + L"   ·   " + (actual_ ? L"실제 크기" : L"창에 맞춤") + L" (클릭하여 전환)";
+            s += L"   ·   " + std::to_wstring(image_->w) + L" × " + std::to_wstring(image_->h) + L"   ·   " + (actual_ ? Tr(L"Actual size (click to change)") : Tr(L"Fitted to the window (click to change)"));
     } else if (file_.size()) {
         s += L"   ·   " + std::to_wstring((int)((double)top_ / (double)file_.size() * 100)) + L"%";
-        if (selA_ != selB_) s += L"   ·   " + FormatSize(selA_ < selB_ ? selB_ - selA_ : selA_ - selB_) + L" 선택";
+        if (selA_ != selB_) s += L"   ·   " + Tr(L"{0} selected", FormatSize(selA_ < selB_ ? selB_ - selA_ : selA_ - selB_));
     }
     return s;
 }
@@ -895,7 +912,7 @@ void Viewer::Copy() {
     ull a = std::min(selA_, selB_), z = std::max(selA_, selB_);
     if (a == z) return;
     const ull limit = 64ull << 20;
-    if (z - a > limit) { note_ = L"한 번에 64 MB까지만 복사할 수 있습니다."; InvalidateRect(hwnd_, nullptr, FALSE); return; }
+    if (z - a > limit) { note_ = Tr(L"No more than 64 MB can be copied at once."); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     std::wstring s;
     if (mode_ == V_HEX) {
         if (z - a > (4u << 20)) z = a + (4u << 20);
@@ -916,19 +933,19 @@ void Viewer::Find(bool ask) {
     if (mode_ == V_IMAGE || mode_ == V_PAGES || searching_) return;
     if (ask || query_.empty()) {
         Dialog d;
-        d.title = L"찾기";
-        d.text = L"찾을 내용을 입력하세요. 영문 대소문자는 구분하지 않습니다.";
+        d.title = Tr(L"Find");
+        d.text = Tr(L"Enter the text to find. Upper and lower case are the same.");
         d.hasInput = true;
         d.input = query_;
-        d.buttons = {{IDOK, L"찾기"}, {IDCANCEL, L"취소"}};
-        d.validate = [](const std::wstring& s) { return s.empty() ? std::wstring(L"찾을 내용을 입력하세요.") : std::wstring(); };
+        d.buttons = {{IDOK, Tr(L"Find")}, {IDCANCEL, Tr(L"Cancel")}};
+        d.validate = [](const std::wstring& s) { return s.empty() ? std::wstring(Tr(L"Enter the text to find.")) : std::wstring(); };
         if (RunDialog(hwnd_, d) != IDOK) return;
         query_ = d.input;
     }
     std::string bytes = file_.Encode(query_);
     ull from = selA_ != selB_ ? std::min(selA_, selB_) + 1 : top_;
     searching_ = true;
-    note_ = L"찾는 중… (Esc로 중단)";
+    note_ = Tr(L"Searching… (Esc to stop)");
     InvalidateRect(hwnd_, nullptr, FALSE);
     unsigned gen = gen_;
     HWND h = hwnd_;
@@ -965,7 +982,7 @@ void Viewer::Command(int id) {
             break;
         case V_ENC: {
             HMENU m = CreatePopupMenu();
-            const wchar_t* n[] = {L"UTF-8", L"UTF-16 LE", L"UTF-16 BE", L"한국어 (CP949)"};
+            const wchar_t* n[] = {L"UTF-8", L"UTF-16 LE", L"UTF-16 BE", Tr(L"Korean (CP949)")};
             for (int i = 0; i < 4; ++i) AppendMenuW(m, MF_STRING | ((int)file_.enc == i ? MF_CHECKED : 0), i + 1, n[i]);
             RECT r = btns_.Find(V_ENC)->rc;
             POINT p{r.left, r.bottom + S(2)};
@@ -1095,7 +1112,7 @@ LRESULT Viewer::Handle(UINT m, WPARAM w, LPARAM l) {
             searching_ = false;
             bool stopped = *stop_;
             *stop_ = false;
-            if (f->at == TextFile::npos) note_ = stopped ? L"찾기를 중단했습니다." : L"더 이상 찾을 수 없습니다: " + query_;
+            if (f->at == TextFile::npos) note_ = stopped ? Tr(L"The search was stopped.") : Tr(L"Not found any more: {0}", query_);
             else {
                 note_.clear();
                 selA_ = f->at;
@@ -1219,6 +1236,10 @@ void OpenViewer(std::vector<std::wstring> files, size_t index) {
 
 void RestyleViewers(UINT oldDpi) {
     for (Viewer* v : open) v->Restyle(oldDpi);
+}
+
+void RelabelViewers() {
+    for (Viewer* v : open) v->Relabel();
 }
 
 HWND CreatePreview(HWND parent, std::function<void()> leave) {

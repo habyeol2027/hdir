@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/compare.h"
+#include "core/i18n.h"
 #include "core/multi_rename.h"
 #include "core/path_util.h"
 #include "core/search.h"
@@ -744,6 +745,7 @@ static void TestZipEdit() {
 }
 
 int wmain() {
+    SetLanguage(L"ko");  // the notes are looked at below
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);

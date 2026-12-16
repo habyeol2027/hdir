@@ -7,6 +7,8 @@
 #include <iterator>
 #include <map>
 
+#include "core/i18n.h"
+
 namespace ui {
 
 App g;
@@ -147,10 +149,18 @@ int StockIcon(SHSTOCKICONID id) {
 
 std::wstring ErrorText(DWORD err) {
     wchar_t buf[512];
-    DWORD n = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, err, 0, buf, 512, nullptr);
+    const DWORD from = FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS;
+    DWORD n = FormatMessageW(from, nullptr, err, core::CurrentLanguage().windows, buf, 512, nullptr);
+    if (!n) n = FormatMessageW(from, nullptr, err, 0, buf, 512, nullptr);  // Windows has only the languages installed
     std::wstring s(buf, n);
     s.erase(std::find_if(s.begin(), s.end(), [](wchar_t c) { return c == L'\r' || c == L'\n'; }), s.end());
-    return s.empty() ? L"오류 " + std::to_wstring(err) : s;
+    return s.empty() ? core::Tr(L"Error {0}", err) : s;
+}
+
+std::wstring FileTypes(std::initializer_list<std::pair<std::wstring, const wchar_t*>> types) {
+    std::wstring s;
+    for (auto& [name, pattern] : types) s += name + L" (" + pattern + L")" + L'\0' + pattern + L'\0';
+    return s + L'\0';
 }
 
 void ShowStatus(const std::wstring& t) {

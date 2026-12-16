@@ -5,9 +5,13 @@
 #include <algorithm>
 
 #include "core/filter.h"
+#include "core/i18n.h"
 #include "ui/widgets.h"
 
 namespace ui {
+
+using core::Tr;
+
 namespace {
 
 class Palette {
@@ -31,7 +35,7 @@ public:
         edit_ = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, S(38), S(11), w - S(50), S(20), hwnd_, nullptr,
                                 GetModuleHandleW(nullptr), nullptr);
         SendMessageW(edit_, WM_SETFONT, (WPARAM)g.font, 0);
-        SendMessageW(edit_, EM_SETCUEBANNER, TRUE, (LPARAM)L"명령, 파일, 즐겨찾기, 폴더 경로 — 초성도 됩니다 (ㄷㅅㅋ → 디스크 사용량)");
+        SendMessageW(edit_, EM_SETCUEBANNER, TRUE, (LPARAM)Tr(L"Commands, files, favorites, folder paths"));
         ApplyThemeTo(edit_);
         SetWindowSubclass(edit_, EditProc, 1, (DWORD_PTR)this);
         Filter();
@@ -147,15 +151,17 @@ private:
         Round(p.dc, p.rc, t.surface, t.accent);
         Text(p.dc, L"\xE721", {S(14), 0, S(36), EditH()}, t.dim, g.glyph);
         Fill(p.dc, {1, EditH() - 1, p.rc.right - 1, EditH()}, t.border);
-        if (shown_.empty()) Text(p.dc, L"맞는 항목이 없습니다.", {S(16), EditH() + S(8), p.rc.right, EditH() + S(36)}, t.dim, g.font);
+        if (shown_.empty()) Text(p.dc, Tr(L"Nothing matches."), {S(16), EditH() + S(8), p.rc.right, EditH() + S(36)}, t.dim, g.font);
+        int groups = S(86);  // the column of the groups
+        for (int i = top_; i < (int)shown_.size() && i < top_ + kRows; ++i) groups = std::max(groups, TextWidth(p.dc, shown_[i].group, g.font));
         for (int i = top_; i < (int)shown_.size() && i < top_ + kRows; ++i) {
             auto& x = shown_[i];
             RECT r{S(5), EditH() + S(3) + (i - top_) * RowH(), p.rc.right - std::max(S(5), BarW()), 0};
             r.bottom = r.top + RowH();
             if (i == cursor_) Round(p.dc, r, t.accentBg, t.accentBg, 3);
             bool head = i == top_ || shown_[i - 1].group != x.group;
-            if (head) Text(p.dc, x.group, {r.left + S(10), r.top, r.left + S(96), r.bottom}, t.dim, g.font);
-            int right = r.right - S(10), left = r.left + S(100);
+            if (head) Text(p.dc, x.group, {r.left + S(10), r.top, r.left + S(10) + groups, r.bottom}, t.dim, g.font);
+            int right = r.right - S(10), left = r.left + groups + S(14);
             int dw = x.detail.empty() ? 0 : std::min(TextWidth(p.dc, x.detail, g.font), (right - left) / 2);
             Text(p.dc, x.title, {left, r.top, right - dw - S(12), r.bottom}, t.text, g.font);
             if (dw) Text(p.dc, x.detail, {right - dw, r.top, right, r.bottom}, t.dim, g.font, DT_RIGHT);

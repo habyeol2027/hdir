@@ -6,6 +6,7 @@
 #include <set>
 
 #include "core/file_ops.h"
+#include "core/i18n.h"
 
 namespace core {
 
@@ -74,7 +75,7 @@ RenamePreview PreviewRename(const std::vector<RenameItemIn>& items, const Rename
         try {
             re.assign(r.find, std::regex::ECMAScript | std::regex::icase);
         } catch (const std::regex_error&) {
-            p.problem = L"정규식이 올바르지 않습니다.";
+            p.problem = Tr(L"The regular expression is not valid.");
         }
     }
     long long count = r.start;
@@ -92,7 +93,7 @@ RenamePreview PreviewRename(const std::vector<RenameItemIn>& items, const Rename
                 try {
                     n = std::regex_replace(n, re, r.replace);
                 } catch (const std::regex_error&) {
-                    p.problem = L"정규식이 너무 복잡합니다.";
+                    p.problem = Tr(L"The regular expression is too complex.");
                 }
             }
         }
@@ -108,7 +109,7 @@ RenamePreview PreviewRename(const std::vector<RenameItemIn>& items, const Rename
         }
         o.name = x.empty() ? n : n + L"." + x;
         o.changed = o.name != i.name;
-        if (o.changed) o.problem = n.empty() ? L"이름이 비어 있습니다." : CheckName(o.name);
+        if (o.changed) o.problem = n.empty() ? Tr(L"The name is empty.") : CheckName(o.name);
         p.items.push_back(std::move(o));
     }
 
@@ -127,8 +128,8 @@ RenamePreview PreviewRename(const std::vector<RenameItemIn>& items, const Rename
     for (auto& o : p.items) {
         if (!o.changed) continue;
         std::wstring l = Lower(o.name);
-        if (o.problem.empty() && target[l] > 1) o.problem = L"새 이름이 서로 겹칩니다.";
-        if (o.problem.empty() && staying.count(l)) o.problem = L"같은 이름이 이미 있습니다.";
+        if (o.problem.empty() && target[l] > 1) o.problem = Tr(L"Several files would get this name.");
+        if (o.problem.empty() && staying.count(l)) o.problem = Tr(L"This name already exists.");
         ++(o.problem.empty() ? p.changed : p.bad);
     }
     return p;

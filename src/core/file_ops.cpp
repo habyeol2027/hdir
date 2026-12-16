@@ -4,6 +4,7 @@
 #include <cstring>
 #include <set>
 
+#include "core/i18n.h"
 #include "core/path_util.h"
 
 namespace core {
@@ -101,16 +102,16 @@ std::wstring UniquePath(const std::wstring& path) {
 }
 
 std::wstring CheckName(const std::wstring& n) {
-    if (n.empty() || n == L"." || n == L"..") return L"이름을 입력하세요.";
-    if (n.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos) return L"이름에 \\ / : * ? \" < > | 문자는 쓸 수 없습니다.";
-    for (wchar_t c : n) if (c < 32) return L"이름에 쓸 수 없는 문자가 있습니다.";
-    if (n.back() == L' ' || n.back() == L'.') return L"이름은 공백이나 마침표로 끝날 수 없습니다.";
-    if (n.size() > 255) return L"이름이 너무 깁니다.";
+    if (n.empty() || n == L"." || n == L"..") return Tr(L"Enter a name.");
+    if (n.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos) return Tr(L"A name cannot contain \\ / : * ? \" < > |");
+    for (wchar_t c : n) if (c < 32) return Tr(L"The name contains a character that is not allowed.");
+    if (n.back() == L' ' || n.back() == L'.') return Tr(L"A name cannot end with a space or a period.");
+    if (n.size() > 255) return Tr(L"The name is too long.");
     std::wstring stem = n.substr(0, n.find(L'.'));
-    for (auto r : {L"CON", L"PRN", L"AUX", L"NUL"}) if (!_wcsicmp(stem.c_str(), r)) return L"Windows에서 예약된 이름입니다.";
+    for (auto r : {L"CON", L"PRN", L"AUX", L"NUL"}) if (!_wcsicmp(stem.c_str(), r)) return Tr(L"Windows reserves this name.");
     if (stem.size() == 4 && (!_wcsnicmp(stem.c_str(), L"COM", 3) || !_wcsnicmp(stem.c_str(), L"LPT", 3)) &&
         stem[3] >= L'1' && stem[3] <= L'9')
-        return L"Windows에서 예약된 이름입니다.";
+        return Tr(L"Windows reserves this name.");
     return L"";
 }
 
@@ -228,7 +229,7 @@ public:
             if (d.exists()) {
                 if (SameFile(src, dst)) {
                     // Overwriting or "moving" a file onto itself would destroy it.
-                    if (move && !(SamePath(src, dst) && src != dst)) { ++r.skipped; Note(L"원본과 대상이 같습니다."); return false; }
+                    if (move && !(SamePath(src, dst) && src != dst)) { ++r.skipped; Note(Tr(L"Source and destination are the same.")); return false; }
                     if (!move) dst = UniquePath(dst);
                 } else if (s.isDir() && d.isDir() && !s.link && !d.link) {
                     merge = true;
@@ -263,7 +264,7 @@ public:
             }
             if (s.isDir() && s.link) {
                 ++r.skipped;
-                Note(L"링크 폴더는 건너뛰었습니다: " + LeafName(src));
+                Note(Tr(L"Skipped a linked folder: {0}", LeafName(src)));
                 return false;
             }
             return s.isDir() ? Dir(src, dst, move, record, merge) : File(src, dst, s, move, record, overwrite);
@@ -304,7 +305,7 @@ public:
             if (s.attr & FILE_ATTRIBUTE_READONLY) SetFileAttributesW(a.c_str(), s.attr);
             if (Retry(src, e)) continue;
             if (!overwrite) Record(UndoStep::CreatedTree, dst);
-            Note(L"복사했지만 원본을 지우지 못했습니다: " + LeafName(src));
+            Note(Tr(L"Copied, but the original could not be deleted: {0}", LeafName(src)));
             return false;
         }
         Record(UndoStep::Moved, src, dst);
@@ -380,7 +381,7 @@ public:
             FileInfo i = Stat(s);
             if (i.isDir() && !i.link && IsInside(destFinal, FinalPath(s))) {
                 ++r.skipped;
-                Note(L"폴더를 자기 자신 안으로 " + std::wstring(move ? L"이동" : L"복사") + L"할 수 없습니다: " + LeafName(s));
+                Note(move ? Tr(L"A folder cannot be moved into itself: {0}", LeafName(s)) : Tr(L"A folder cannot be copied into itself: {0}", LeafName(s)));
             } else {
                 ok.push_back(s);
             }
@@ -405,34 +406,33 @@ private:
     int temp_ = 0;
 };
 
-std::wstring Title(const wchar_t* verb, const std::vector<std::wstring>& v) {
-    if (v.empty()) return verb;
-    return std::wstring(verb) + L": " + LeafName(v[0]) +
-           (v.size() > 1 ? L" 외 " + std::to_wstring(v.size() - 1) + L"개" : L"");
+std::wstring Short(const std::vector<std::wstring>& v) {
+    if (v.empty()) return L"";
+    return v.size() > 1 ? Tr(L"{0} and {1} more", LeafName(v[0]), v.size() - 1) : LeafName(v[0]);
 }
 
 }  // namespace
 
 OpResult CopyItems(const std::vector<std::wstring>& src, const std::wstring& dest, Hooks& h, Progress& p) {
     Runner x(h, p);
-    x.r.undo.title = Title(L"복사", src);
+    x.r.undo.title = Tr(L"Copy: {0}", Short(src));
     return x.Transfer(src, dest, false);
 }
 OpResult MoveItems(const std::vector<std::wstring>& src, const std::wstring& dest, Hooks& h, Progress& p) {
     Runner x(h, p);
-    x.r.undo.title = Title(L"이동", src);
+    x.r.undo.title = Tr(L"Move: {0}", Short(src));
     return x.Transfer(src, dest, true);
 }
 
 OpResult DeleteItems(const std::vector<std::wstring>& src, bool permanent, Hooks& h, Progress& p) {
     OpResult r;
-    r.undo.title = Title(L"삭제", src);
+    r.undo.title = Tr(L"Delete: {0}", Short(src));
     p.totalItems = (int)src.size();
     HRESULT hr = ShellDelete(src, permanent, h.owner, p, r.undo.steps);
     for (auto& s : src) ++(Stat(s).exists() ? r.skipped : r.done);  // trust the disk, not the return code
     r.cancelled = p.cancel;
     if (r.skipped && !r.cancelled)
-        r.note = L"삭제하지 못한 항목이 있습니다. 사용 중이거나 권한이 없을 수 있습니다." +
+        r.note = Tr(L"Some items could not be deleted. They may be in use, or you may lack permission.") +
                  (FAILED(hr) ? L" (0x" + [&] { wchar_t b[16]; swprintf(b, 16, L"%08lX", (unsigned long)hr); return std::wstring(b); }() + L")" : L"");
     return r;
 }
@@ -440,11 +440,11 @@ OpResult DeleteItems(const std::vector<std::wstring>& src, bool permanent, Hooks
 OpResult RenameItem(const std::wstring& path, const std::wstring& name, Hooks& h) {
     Progress p;
     Runner x(h, p);
-    x.r.undo.title = L"이름 변경: " + LeafName(path);
+    x.r.undo.title = Tr(L"Rename: {0}", LeafName(path));
     std::wstring dst = JoinPath(ParentPath(path), name);
     if (dst == path) return x.Finish();
     x.r.note = CheckName(name);
-    if (x.r.note.empty() && Stat(dst).exists() && !SamePath(path, dst)) x.r.note = L"같은 이름이 이미 있습니다: " + name;
+    if (x.r.note.empty() && Stat(dst).exists() && !SamePath(path, dst)) x.r.note = Tr(L"This name already exists: {0}", name);
     if (!x.r.note.empty()) { x.r.skipped = 1; return x.Finish(); }
     while (!MoveFileExW(ToApiPath(path).c_str(), ToApiPath(dst).c_str(), 0))
         if (!x.Retry(path, GetLastError())) return x.Finish();
@@ -455,7 +455,7 @@ OpResult RenameItem(const std::wstring& path, const std::wstring& name, Hooks& h
 
 OpResult RenameMany(const std::wstring& dir, const std::vector<std::pair<std::wstring, std::wstring>>& names, Hooks& h, Progress& p) {
     Runner x(h, p);
-    x.r.undo.title = L"일괄 이름 변경: " + std::to_wstring(names.size()) + L"개";
+    x.r.undo.title = Tr(L"Rename {0} {0:file|files}", names.size());
     p.totalItems = (int)names.size();
     auto lower = [](std::wstring s) { CharLowerBuffW(s.data(), (DWORD)s.size()); return s; };
     auto move = [](const std::wstring& a, const std::wstring& b) {
@@ -494,19 +494,19 @@ OpResult RenameMany(const std::wstring& dir, const std::vector<std::pair<std::ws
     for (size_t i : stuck) {  // back to the old name, or close to it if another file has that name now
         std::wstring b = UniquePath(JoinPath(dir, names[i].first));
         if (!move(now[i], b)) x.Record(UndoStep::Moved, now[i], b);
-        else x.Note(L"임시 이름으로 남은 파일이 있습니다: " + LeafName(now[i]));
+        else x.Note(Tr(L"A file was left with a temporary name: {0}", LeafName(now[i])));
     }
     return x.Finish();
 }
 
 OpResult SyncItems(const std::vector<SyncOp>& ops, Hooks& h, Progress& p) {
     Runner x(h, p);
-    x.r.undo.title = L"폴더 동기화";
+    x.r.undo.title = Tr(L"Synchronize folders");
     auto unchanged = [&](const SyncOp& o) {
         FileInfo n = Stat(o.dst);
         bool same = n.exists() == o.expect.exists() && (!n.exists() || (n.isDir() == o.expect.isDir() && n.link == o.expect.link &&
                     (n.isDir() || (n.size == o.expect.size && !CompareFileTime(&n.mtime, &o.expect.mtime)))));
-        if (!same) { ++x.r.skipped; x.Note(L"비교한 뒤에 바뀐 항목은 건너뛰었습니다: " + LeafName(o.dst)); }
+        if (!same) { ++x.r.skipped; x.Note(Tr(L"Skipped an item that changed after the comparison: {0}", LeafName(o.dst))); }
         return same;
     };
     std::vector<std::wstring> gone;
@@ -534,7 +534,7 @@ OpResult SyncItems(const std::vector<SyncOp>& ops, Hooks& h, Progress& p) {
         for (auto& s : bin) x.r.undo.steps.push_back(s);
         for (auto& g : gone) {
             if (!Stat(g).exists()) x.Done();
-            else { ++x.r.skipped; x.Note(L"삭제하지 못했습니다: " + LeafName(g)); }
+            else { ++x.r.skipped; x.Note(Tr(L"Could not delete: {0}", LeafName(g))); }
         }
     }
     return x.Finish();
@@ -543,10 +543,10 @@ OpResult SyncItems(const std::vector<SyncOp>& ops, Hooks& h, Progress& p) {
 OpResult MakeFolder(const std::wstring& dir, const std::wstring& name, Hooks& h) {
     Progress p;
     Runner x(h, p);
-    x.r.undo.title = L"새 폴더: " + name;
+    x.r.undo.title = Tr(L"New folder: {0}", name);
     x.r.note = CheckName(name);
     std::wstring path = JoinPath(dir, name);
-    if (x.r.note.empty() && Stat(path).exists()) x.r.note = L"같은 이름이 이미 있습니다: " + name;
+    if (x.r.note.empty() && Stat(path).exists()) x.r.note = Tr(L"This name already exists: {0}", name);
     if (!x.r.note.empty()) { x.r.skipped = 1; return x.Finish(); }
     while (!CreateDirectoryW(ToApiPath(path).c_str(), nullptr))
         if (!x.Retry(path, GetLastError())) return x.Finish();
@@ -558,7 +558,7 @@ OpResult MakeFolder(const std::wstring& dir, const std::wstring& name, Hooks& h)
 OpResult MakeFile(const std::wstring& dir, const std::wstring& name, Hooks& h) {
     Progress p;
     Runner x(h, p);
-    x.r.undo.title = L"새 파일: " + name;
+    x.r.undo.title = Tr(L"New file: {0}", name);
     x.r.note = CheckName(name);
     if (!x.r.note.empty()) { x.r.skipped = 1; return x.Finish(); }
     std::wstring path = JoinPath(dir, name);
@@ -569,7 +569,7 @@ OpResult MakeFile(const std::wstring& dir, const std::wstring& name, Hooks& h) {
         DWORD e = GetLastError();
         if (e == ERROR_FILE_EXISTS || Stat(path).exists()) {
             x.r.skipped = 1;
-            x.r.note = L"같은 이름이 이미 있습니다: " + name;
+            x.r.note = Tr(L"This name already exists: {0}", name);
             return x.Finish();
         }
         if (!x.Retry(path, e)) return x.Finish();
@@ -599,7 +599,7 @@ OpResult Undo(const UndoRecord& rec, Hooks& h, Progress& p) {
                 std::vector<UndoStep> gone;
                 ShellDelete(run, false, h.owner, p, gone);
                 for (auto& f : run) {
-                    if (Stat(f).exists()) { ++x.r.skipped; x.Note(L"되돌리지 못했습니다: " + LeafName(f)); }
+                    if (Stat(f).exists()) { ++x.r.skipped; x.Note(Tr(L"Could not undo: {0}", LeafName(f))); }
                     else ++x.r.done;
                 }
                 break;
@@ -607,17 +607,17 @@ OpResult Undo(const UndoRecord& rec, Hooks& h, Progress& p) {
             case UndoStep::CreatedDir:
                 SetFileAttributesW(ToApiPath(s.a).c_str(), FILE_ATTRIBUTE_NORMAL);
                 if (RemoveDirectoryW(ToApiPath(s.a).c_str()) || !Stat(s.a).exists()) ++x.r.done;
-                else { ++x.r.skipped; x.Note(L"비어 있지 않은 폴더는 남겨 두었습니다: " + LeafName(s.a)); }
+                else { ++x.r.skipped; x.Note(Tr(L"Kept a folder that is not empty: {0}", LeafName(s.a))); }
                 break;
             case UndoStep::RemovedDir:
                 if (Stat(s.a).isDir() || CreateDirectoryW(ToApiPath(s.a).c_str(), nullptr)) ++x.r.done;
-                else { ++x.r.skipped; x.Note(L"폴더를 다시 만들지 못했습니다: " + LeafName(s.a)); }
+                else { ++x.r.skipped; x.Note(Tr(L"Could not create the folder again: {0}", LeafName(s.a))); }
                 break;
             case UndoStep::Moved: x.Entry(s.b, s.a, true, true); break;
             case UndoStep::Recycled: {
                 HRESULT hr = ShellRestore(s.b, UniquePath(s.a));
                 if (SUCCEEDED(hr)) ++x.r.done;
-                else { ++x.r.skipped; x.Note(L"휴지통에서 복원하지 못했습니다: " + LeafName(s.a)); }
+                else { ++x.r.skipped; x.Note(Tr(L"Could not restore from the Recycle Bin: {0}", LeafName(s.a))); }
                 break;
             }
         }

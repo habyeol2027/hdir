@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <thread>
 
+#include "core/i18n.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
 #include "ui/scrollbars.h"
@@ -58,9 +59,9 @@ void Panel::Create(HWND parent) {
     CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 0, 0, parent, nullptr,
                     GetModuleHandleW(nullptr), this);
     btns_.Attach(hwnd_);
-    btns_.items = {{ID_SIDE, 0xE90C, L"", L"사이드바 (F9)"}, {ID_DRIVE, 0, L"C:", L"드라이브 선택"},
-                   {ID_VIEW, 0xE8A9, L"", L"썸네일뷰 (Ctrl+Shift+F1)"},
-                   {ID_FILTER, 0xE71C, L"", L"빠른 필터 (Ctrl+S)"}, {ID_STAR, 0xE734, L"", L"즐겨찾기에 추가"}};
+    btns_.items = {{ID_SIDE, 0xE90C, L"", L""}, {ID_DRIVE, 0, L"C:", L""}, {ID_VIEW, 0xE8A9, L"", L""},
+                   {ID_FILTER, 0xE71C, L"", L""}, {ID_STAR, 0xE734, L"", L""}};
+    Tips();
     list_.onOpen = [this](int i) { OpenItem(i); };
     list_.onFocus = [this] { if (onFocus) onFocus(); };
     list_.onChange = [this] { if (onChange) onChange(); };
@@ -79,6 +80,32 @@ void Panel::Create(HWND parent) {
     listDrop_.leave = [this] { list_.ShowDrop(FileList::DropNone); };
     listDrop_.drop = [this](const Names& f, const std::wstring& d, bool m) { if (onDrop) onDrop(f, d, m); };
     listDrop_.Register(list_.hwnd());
+}
+
+void Panel::Tips() {  // that of the star depends on the folder: see Layout
+    btns_.Find(ID_SIDE)->tip = Tip(Tr(L"Sidebar"), L"F9");
+    btns_.Find(ID_DRIVE)->tip = Tr(L"Choose a drive");
+    btns_.Find(ID_VIEW)->tip = Tip(Tr(L"Thumbnails"), L"Ctrl+Shift+F1");
+    btns_.Find(ID_FILTER)->tip = Tip(Tr(L"Quick filter"), L"Ctrl+S");
+}
+
+static void SetFilterCue(HWND filter) { SendMessageW(filter, EM_SETCUEBANNER, TRUE, (LPARAM)Tr(L"Part of the name, *.txt")); }
+
+void Panel::LanguageChanged() {
+    Tips();
+    if (filter_) SetFilterCue(filter_);
+    if (tree_) {
+        HTREEITEM fav = TreeView_GetRoot(tree_), pc = fav ? TreeView_GetNextSibling(tree_, fav) : nullptr;
+        for (auto& [item, text] : {std::pair{fav, Tr(L"Favorites")}, {pc, Tr(L"This PC")}}) {
+            TVITEMW t{};
+            t.mask = TVIF_TEXT;
+            t.hItem = item;
+            t.pszText = const_cast<wchar_t*>(text);
+            if (item) TreeView_SetItem(tree_, &t);
+        }
+    }
+    FavouritesChanged();
+    StartGit();  // its note
 }
 
 void Panel::LoadSettings(const Settings& s, const std::string& p, const std::wstring& start) {
@@ -170,7 +197,7 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     }
     if (r->r.error) {
         InvalidateRect(list_.hwnd(), nullptr, FALSE);
-        if (r->r.error == ERROR_FILE_CORRUPT) ShowStatus(LeafName(r->zip) + L" — 손상되었거나 ZIP 형식이 아닌 파일입니다.");
+        if (r->r.error == ERROR_FILE_CORRUPT) ShowStatus(LeafName(r->zip) + L" — " + Tr(L"The file is damaged or not a ZIP file."));
         else ShowStatus(r->path + L" — " + ErrorText(r->r.error));
         if (onChange) onChange();
         // A saved folder that no longer exists must not leave the panel empty.
@@ -232,7 +259,7 @@ void Panel::MeasureFolders(const std::vector<std::wstring>& names) {
 void Panel::MeasureAllFolders() {
     std::vector<std::wstring> v;
     for (auto& e : list_.items()) if (e.isDir() && !e.isParent()) v.push_back(e.name);
-    if (v.empty()) ShowStatus(L"크기를 계산할 폴더가 없습니다.");
+    if (v.empty()) ShowStatus(Tr(L"There are no folders to measure."));
     else MeasureFolders(v);
 }
 
@@ -438,7 +465,7 @@ void Panel::OpenFilter() {
         filter_ = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 0, 0, hwnd_, nullptr,
                                   GetModuleHandleW(nullptr), nullptr);
         SendMessageW(filter_, WM_SETFONT, (WPARAM)g.font, 0);
-        SendMessageW(filter_, EM_SETCUEBANNER, TRUE, (LPARAM)L"이름 일부, *.txt, 초성(ㅎㄱ)");
+        SetFilterCue(filter_);
         SetWindowSubclass(filter_, FilterProc, 1, (DWORD_PTR)this);
         Layout();
     }
@@ -486,11 +513,11 @@ LRESULT CALLBACK Panel::TreeProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, D
 void Panel::ToggleFavourite(const std::wstring& p) {
     auto i = std::find_if(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, p); });
     if (i != g.favs.end()) {
-        ShowStatus(L"즐겨찾기에서 제거했습니다: " + i->label);
+        ShowStatus(Tr(L"Removed from the favorites: {0}", i->label));
         g.favs.erase(i);
     } else {
         g.favs.push_back({LeafName(p), p});
-        ShowStatus(L"즐겨찾기에 추가했습니다: " + LeafName(p));
+        ShowStatus(Tr(L"Added to the favorites: {0}", LeafName(p)));
     }
     if (onFavourites) onFavourites();
 }
@@ -523,7 +550,7 @@ void Panel::FavouritesMenu() {
         AppendMenuW(m, MF_STRING, i + 1, ((i < 9 ? L"&" + std::to_wstring(i + 1) + L"  " : L"    ") + MenuText(g.favs[i].label) + L"\t" + MenuText(ShortPath(g.favs[i].path))).c_str());
     if (!g.favs.empty()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
-    AppendMenuW(m, MF_STRING, 1000, fav ? L"현재 폴더를 즐겨찾기에서 제거(&D)" : L"현재 폴더를 즐겨찾기에 추가(&A)");
+    AppendMenuW(m, MF_STRING, 1000, fav ? Tr(L"&Remove the open folder from the favorites") : Tr(L"&Add the open folder to the favorites"));
     POINT p{S(5), HeadH()};
     ClientToScreen(hwnd_, &p);
     int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
@@ -541,9 +568,9 @@ void Panel::RecentMenu() {
         ++n;
         AppendMenuW(m, MF_STRING, i + 1, ((n <= 9 ? L"&" + std::to_wstring(n) + L"  " : L"    ") + MenuText(LeafName(g.recent[i])) + L"\t" + MenuText(ShortPath(g.recent[i]))).c_str());
     }
-    if (!n) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, L"최근에 연 다른 폴더가 없습니다");
+    if (!n) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, Tr(L"No other folders opened lately"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING, 1000, L"최근 폴더 기록 지우기(&D)");
+    AppendMenuW(m, MF_STRING, 1000, Tr(L"&Clear the recent folders"));
     POINT p{S(5), HeadH()};
     ClientToScreen(hwnd_, &p);
     int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
@@ -551,7 +578,7 @@ void Panel::RecentMenu() {
     SetFocus(list_.hwnd());
     if (id == 1000) {
         g.recent.clear();
-        ShowStatus(L"최근 폴더 기록을 지웠습니다.");
+        ShowStatus(Tr(L"The recent folders were cleared."));
     } else if (id) Go(std::wstring(g.recent[id - 1]));
 }
 
@@ -571,16 +598,16 @@ void Panel::TreeMenu() {
         for (size_t i = 0; i < g.favs.size(); ++i) if (SamePath(g.favs[i].path, target)) at = (int)i;
     enum { OPEN = 1, ADD, RENAME, UP, DOWN, REMOVE };
     HMENU m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING, OPEN, L"열기");
+    AppendMenuW(m, MF_STRING, OPEN, Tr(L"Open"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     if (at < 0) {
         bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, target); });
-        AppendMenuW(m, MF_STRING, ADD, fav ? L"즐겨찾기에서 제거" : L"즐겨찾기에 추가");
+        AppendMenuW(m, MF_STRING, ADD, fav ? Tr(L"Remove from the favorites") : Tr(L"Add to the favorites"));
     } else {
-        AppendMenuW(m, MF_STRING, RENAME, L"표시 이름 바꾸기");
-        AppendMenuW(m, MF_STRING | (at ? 0 : MF_GRAYED), UP, L"위로 이동");
-        AppendMenuW(m, MF_STRING | (at + 1 < (int)g.favs.size() ? 0 : MF_GRAYED), DOWN, L"아래로 이동");
-        AppendMenuW(m, MF_STRING, REMOVE, L"즐겨찾기에서 제거");
+        AppendMenuW(m, MF_STRING, RENAME, Tr(L"Change the name shown"));
+        AppendMenuW(m, MF_STRING | (at ? 0 : MF_GRAYED), UP, Tr(L"Move up"));
+        AppendMenuW(m, MF_STRING | (at + 1 < (int)g.favs.size() ? 0 : MF_GRAYED), DOWN, Tr(L"Move down"));
+        AppendMenuW(m, MF_STRING, REMOVE, Tr(L"Remove from the favorites"));
     }
     int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
@@ -592,12 +619,12 @@ void Panel::TreeMenu() {
         case DOWN: std::swap(g.favs[at], g.favs[at + 1]); break;
         case RENAME: {
             Dialog d;
-            d.title = L"즐겨찾기";
-            d.text = L"사이드바에 표시할 이름입니다. 실제 폴더 이름은 바뀌지 않습니다.";
+            d.title = Tr(L"Favorites");
+            d.text = Tr(L"The name shown in the sidebar. The folder itself keeps its name.");
             d.hasInput = true;
             d.input = g.favs[at].label;
-            d.buttons = {{IDOK, L"확인"}, {IDCANCEL, L"취소"}};
-            d.validate = [](const std::wstring& s) { return s.find_first_not_of(L' ') == std::wstring::npos ? std::wstring(L"이름을 입력하세요.") : std::wstring(); };
+            d.buttons = {{IDOK, Tr(L"OK")}, {IDCANCEL, Tr(L"Cancel")}};
+            d.validate = [](const std::wstring& s) { return s.find_first_not_of(L' ') == std::wstring::npos ? std::wstring(Tr(L"Enter a name.")) : std::wstring(); };
             if (RunDialog(g.main, d) != IDOK) return;
             g.favs[at].label = d.input;
             break;
@@ -619,13 +646,13 @@ void Panel::DriveMenu() {
                 wchar_t vol[64] = L"";
                 ULARGE_INTEGER avail{};
                 GetVolumeInformationW(root.c_str(), vol, 64, nullptr, nullptr, nullptr, nullptr, 0);
-                label += std::wstring(L"  ") + (*vol ? vol : L"로컬 디스크");
+                label += std::wstring(L"  ") + (*vol ? vol : Tr(L"Local disk"));
                 if (GetDiskFreeSpaceExW(root.c_str(), &avail, nullptr, nullptr))
-                    label += L"\t" + FormatSize(avail.QuadPart) + L" 여유";
+                    label += L"\t" + Tr(L"{0} free", FormatSize(avail.QuadPart));
                 break;
             }
-            case DRIVE_REMOTE: label += L"  네트워크"; break;
-            case DRIVE_REMOVABLE: label += L"  이동식"; break;
+            case DRIVE_REMOTE: label += std::wstring(L"  ") + Tr(L"Network"); break;
+            case DRIVE_REMOVABLE: label += std::wstring(L"  ") + Tr(L"Removable"); break;
             case DRIVE_CDROM: label += L"  CD/DVD"; break;
         }
         bool cur = !path().empty() && path()[0] == root[0];
@@ -686,7 +713,7 @@ void Panel::Layout() {
     view->checked = thumbs();
     bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
     star->glyph = fav ? 0xE735 : 0xE734;
-    star->tip = fav ? L"즐겨찾기에서 제거" : L"즐겨찾기에 추가";
+    star->tip = fav ? Tr(L"Remove from the favorites") : Tr(L"Add to the favorites");
     btns_.UpdateTips();
     LayoutCrumbs();
 
@@ -809,9 +836,9 @@ void Panel::FillTree() {
     folder.attr = FILE_ATTRIBUTE_DIRECTORY;
     int fi = IconFor(folder);
     TreeView_SetImageList(tree_, g.icons, TVSIL_NORMAL);
-    HTREEITEM fav = AddNode(TVI_ROOT, L"즐겨찾기", L"", fi, true);
+    HTREEITEM fav = AddNode(TVI_ROOT, Tr(L"Favorites"), L"", fi, true);
     FillFavourites(fav);
-    HTREEITEM pc = AddNode(TVI_ROOT, L"내 PC", L"", StockIcon(SIID_DESKTOPPC), true);
+    HTREEITEM pc = AddNode(TVI_ROOT, Tr(L"This PC"), L"", StockIcon(SIID_DESKTOPPC), true);
     DWORD mask = GetLogicalDrives();
     for (int i = 0; i < 26; ++i) {
         if (!(mask & (1u << i))) continue;
@@ -1082,8 +1109,8 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             std::wstring name = toMeasure_[0];
             toMeasure_.erase(toMeasure_.begin());
             list_.SetSizing(name, d->t.error ? Entry::Unknown : Entry::Known, d->t.size);
-            if (d->t.error) ShowStatus(name + L" — 폴더 크기를 계산할 수 없습니다.");
-            else if (d->t.unreadable) ShowStatus(name + L" — 읽을 수 없는 폴더 " + std::to_wstring(d->t.unreadable) + L"개는 크기에서 빠졌습니다.");
+            if (d->t.error) ShowStatus(name + L" — " + Tr(L"The size of the folder could not be calculated."));
+            else if (d->t.unreadable) ShowStatus(name + L" — " + Tr(L"The size is without {0} {0:folder|folders} that could not be read.", d->t.unreadable));
             MeasureNext();
             return 0;
         }
@@ -1098,7 +1125,7 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             }
             KillTimer(hwnd_, w);
             list_.loading = true;
-            ShowStatus(L"읽는 중…");
+            ShowStatus(Tr(L"Reading…"));
             InvalidateRect(list_.hwnd(), nullptr, FALSE);
             return 0;
         case WM_CTLCOLOREDIT:

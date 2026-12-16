@@ -29,6 +29,8 @@ private:
     void Activate(int i);
     void SettingsMenu();
     void Restyle(UINT oldDpi);  // after the theme or g.dpi changed
+    void Tips();                // of the buttons, in the current language
+    void ChangeLanguage(const std::wstring& code);
     void Save();
     void CheckMeasure();
     void StartTransfer(bool move);
@@ -54,7 +56,7 @@ private:
     void ChooseEditor();
     void Search(const std::wstring& name = L"");
     bool RunFound(HWND owner, FoundAction a, const std::vector<std::wstring>& found, SearchHost::Done done);
-    bool AskFolder(HWND owner, const std::wstring& verb, const std::wstring& does, const std::vector<std::wstring>& names, std::wstring& dest);
+    bool AskFolder(HWND owner, const std::wstring& verb, const std::wstring& question, const std::vector<std::wstring>& names, std::wstring& dest);
     void CommandPalette();
     void Usage();
     void SpacesMenu();
@@ -100,6 +102,7 @@ private:
     HWND quick_ = nullptr;       // covers the panel that is not active
     std::wstring quickPath_;
     bool closing_ = false, dragging_ = false;
+    std::wstring language_;       // the code chosen in the menu; empty: as Windows
     std::wstring editor_, temp_;  // temp_: copies of files opened from inside archives
     int tempCount_ = 0;
 };

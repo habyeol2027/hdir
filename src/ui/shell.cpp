@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "core/i18n.h"
 #include "core/path_util.h"
 #include "core/zip.h"
 #include "ui/app.h"
@@ -91,7 +92,7 @@ void Invoke(HWND hwnd, IContextMenu* cm, UINT id, const std::wstring& dir, POINT
     c.nShow = SW_SHOWNORMAL;
     c.ptInvoke = p;
     HRESULT hr = cm->InvokeCommand((CMINVOKECOMMANDINFO*)&c);
-    if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_CANCELLED)) ShowStatus(L"명령을 실행하지 못했습니다.");
+    if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_CANCELLED)) ShowStatus(Tr(L"The command could not be run."));
 }
 
 CLIPFORMAT PreferredEffect() {
@@ -120,7 +121,7 @@ Names FilesOf(IDataObject* d) {
 MenuResult ShowItemMenu(HWND hwnd, const std::wstring& dir, const Names& names, POINT p) {
     Com<IContextMenu> cm;
     if (FAILED(GetItems(hwnd, dir, names, IID_IContextMenu, cm.out()))) {
-        ShowStatus(L"메뉴를 열 수 없습니다.");
+        ShowStatus(Tr(L"The menu cannot be opened."));
         return MenuResult::None;
     }
     HMENU menu = CreatePopupMenu();
@@ -144,10 +145,10 @@ MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT p) {
     Com<IShellFolder> f;
     Com<IContextMenu> cm;
     HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING | (ClipboardHasFiles() ? 0 : MF_GRAYED), OWN_PASTE, L"붙여넣기\tCtrl+V");
-    AppendMenuW(menu, MF_STRING, OWN_NEW, L"새 폴더\tF7");
-    AppendMenuW(menu, MF_STRING, OWN_FILE, L"새 파일\tShift+F4");
-    AppendMenuW(menu, MF_STRING, OWN_REFRESH, L"새로 고침\tCtrl+R");
+    AppendMenuW(menu, MF_STRING | (ClipboardHasFiles() ? 0 : MF_GRAYED), OWN_PASTE, Keyed(Tr(L"Paste"), L"Ctrl+V").c_str());
+    AppendMenuW(menu, MF_STRING, OWN_NEW, Keyed(Tr(L"New folder"), L"F7").c_str());
+    AppendMenuW(menu, MF_STRING, OWN_FILE, Keyed(Tr(L"New file"), L"Shift+F4").c_str());
+    AppendMenuW(menu, MF_STRING, OWN_REFRESH, Keyed(Tr(L"Refresh"), L"Ctrl+R").c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     UINT id = 0;
     if (SUCCEEDED(BindFolder(dir, &f.p)) && SUCCEEDED(f->CreateViewObject(hwnd, IID_IContextMenu, cm.out())) &&

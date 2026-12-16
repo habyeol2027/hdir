@@ -94,7 +94,7 @@ OpResult MakeFolder(const std::wstring& dir, const std::wstring& name, Hooks& h)
 OpResult MakeFile(const std::wstring& dir, const std::wstring& name, Hooks& h);  // an empty one
 OpResult Undo(const UndoRecord& r, Hooks& h, Progress& p);
 
-// Empty when the name is valid, otherwise the reason in Korean.
+// Empty when the name is valid, otherwise the reason, for the user.
 std::wstring CheckName(const std::wstring& name);
 std::wstring UniquePath(const std::wstring& path);  // "a.txt" -> "a (2).txt"
 

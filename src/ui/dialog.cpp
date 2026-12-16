@@ -2,9 +2,12 @@
 
 #include <algorithm>
 
+#include "core/i18n.h"
 #include "ui/widgets.h"
 
 namespace ui {
+
+using core::Tr;
 
 enum { ID_INPUT = 900, ID_CHECK, ID_CHECK_TEXT, ID_PROBLEM };
 constexpr wchar_t kDot = L'●';
@@ -86,7 +89,7 @@ int RunDialog(HWND mainWindow, Dialog& d) {
         wc.lpszClassName = L"HDirDialog";
         return RegisterClassW(&wc);
     }();
-    if (d.secret) d.check = L"암호 표시";
+    if (d.secret) d.check = Tr(L"Show the password");
     HWND owner = GetLastActivePopup(mainWindow);  // a question can arrive while another one is open
     HINSTANCE inst = GetModuleHandleW(nullptr);
     State s{d};

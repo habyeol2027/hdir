@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "core/i18n.h"
 #include "ui/app.h"
 
 namespace ui {
@@ -10,7 +11,7 @@ namespace ui {
 // A list with columns that asks for the text of visible rows only.
 class Grid {
 public:
-    struct Column { std::wstring title; int width; UINT align; };  // width in 96-DPI pixels; 0 takes what is left
+    struct Column { core::Msg title; int width; UINT align; };  // width in 96-DPI pixels, at least that of the title; 0 takes what is left
     std::vector<Column> columns;
     std::function<std::wstring(int row, int col)> text;
     std::function<COLORREF(int row, int col)> color;  // optional
@@ -25,7 +26,8 @@ public:
     std::function<void(int row, bool on)> mark;
     std::function<void()> onMarks;                    // after a change
     std::function<void(POINT screen)> onMenu;         // for the marked rows, or the one at the cursor
-    std::wstring empty;                               // shown when there are no rows
+    core::Msg empty;                                  // shown when there are no rows
+    std::wstring problem;                             // shown instead, when there is one
 
     HWND Create(HWND parent);
     HWND hwnd() const { return hwnd_; }
@@ -63,27 +65,37 @@ public:
     // Tab, Enter and Esc for all tool windows. true: the message has been dealt with.
     static bool Translate(MSG* m);
     static void RestyleAll(UINT oldDpi);  // the theme or g.dpi changed
+    static void RelabelAll();             // the language changed
 
 protected:
-    void Create(const std::wstring& title, int w, int h);  // calls Build
+    void Create(int w, int h);               // calls Build
+    virtual std::wstring Title() const = 0;  // without the name of the program
+    void UpdateTitle();
     virtual void Build() = 0;
+    virtual void Relabel() {}                // after the language changed: what SetLabel does not know of
     virtual HWND Body() const { return grid_.hwnd(); }  // the framed part, which gets the keyboard at first
     virtual void Layout(int w, int h) = 0;
     virtual void Command(int id) = 0;        // a button, IDOK for Enter, IDCANCEL for Esc
     virtual void Edited(int id) { (void)id; }
     virtual void Message(UINT m, WPARAM w, LPARAM l) { (void)m; (void)w; (void)l; }  // WM_APP.. and WM_TIMER
 
-    HWND Label(const std::wstring& text);
-    HWND Edit(int id, const std::wstring& text, const wchar_t* cue = L"");
-    HWND Button(int id, const std::wstring& text, bool main = false);
+    HWND Label(core::Msg text);
+    HWND Edit(int id, const std::wstring& text, core::Msg cue = {});
+    HWND Button(int id, core::Msg text, bool main = false);
     struct Check { HWND box, label; };
-    Check AddCheck(int id, const std::wstring& text, bool on);  // Command(id) when it changes
+    Check AddCheck(int id, core::Msg text, bool on);  // Command(id) when it changes
+    void SetLabel(HWND h, core::Msg text, const wchar_t* after = L"");  // follows the language from then on
+    // Widths for Layout, which depend on the language. others: what else the button may say.
+    static int LabelW(HWND h, int least);
+    static int ButtonWidth(HWND h, int least, const std::vector<core::Msg>& others = {}, const wchar_t* after = L"");
     static void Place(HWND h, int x, int y, int w, int hgt);
+    static int CheckW(const Check& c);                          // what PlaceCheck adds to x
     static int PlaceCheck(const Check& c, int x, int y);        // returns the x after it
     static bool IsOn(const Check& c) { return SendMessageW(c.box, BM_GETCHECK, 0, 0) == BST_CHECKED; }
     static std::wstring TextOf(HWND h);
     static int NumberOf(HWND h, int fallback);
     int PopupUnder(HWND button, const std::vector<std::wstring>& items, int current);  // -1: none chosen
+    int PopupUnder(HWND button, const std::vector<core::Msg>& items, int current);
     void Status(const std::wstring& s, bool problem = false);
     static std::wstring Date(const FILETIME& f);
 
@@ -95,6 +107,9 @@ private:
     LRESULT Handle(UINT, WPARAM, LPARAM);
     HWND Add(const wchar_t* cls, const std::wstring& text, DWORD style, int id);
 
+    struct Wording { HWND h; core::Msg text; const wchar_t* after; bool cue; };
+    void Put(const Wording& w);
+    std::vector<Wording> words_;
     std::wstring status_;
     bool problem_ = false, built_ = false;
     int defId_ = IDOK;

@@ -30,7 +30,8 @@ add_library(hdir_core STATIC
   src/core/filter.cpp src/core/text_file.cpp
   src/core/search.cpp src/core/multi_rename.cpp src/core/compare.cpp src/core/zip.cpp src/core/zip_crypto.cpp src/core/inflate64.cpp
   src/core/git_status.cpp src/core/document.cpp src/core/disk_usage.cpp src/core/highlight.cpp
-  src/core/text_diff.cpp src/core/checksum.cpp src/core/toolbar.cpp src/core/icon_art.cpp)
+  src/core/text_diff.cpp src/core/checksum.cpp src/core/toolbar.cpp src/core/icon_art.cpp
+  src/core/i18n.cpp src/core/lang/ko.cpp)
 target_link_libraries(hdir_core PUBLIC zlib_static shell32 ole32 uuid bcrypt)
 target_include_directories(hdir_core PUBLIC src)
 
@@ -81,6 +82,12 @@ add_executable(hdir_test_toolbar tests/test_toolbar.cpp)
 target_link_libraries(hdir_test_toolbar PRIVATE hdir_core)
 add_test(NAME toolbar COMMAND hdir_test_toolbar)
 
+# Reads the source as well, to find texts without a translation.
+add_executable(hdir_test_i18n tests/test_i18n.cpp)
+target_link_libraries(hdir_test_i18n PRIVATE hdir_core)
+target_compile_definitions(hdir_test_i18n PRIVATE HDIR_SRC="${CMAKE_SOURCE_DIR}/src")
+add_test(NAME i18n COMMAND hdir_test_i18n)
+
 # With only Windows itself in the path, a DLL of the toolchain that slipped in makes the tests fail.
 if(WIN32)
   set(test_path "$ENV{SystemRoot}/System32")
@@ -88,7 +95,7 @@ if(WIN32)
   if(GIT_CMD)
     string(APPEND test_path "\\;$ENV{ProgramFiles}/Git/cmd")
   endif()
-  set_tests_properties(core ops text drop tools extras compare thumbs toolbar PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
+  set_tests_properties(core ops text drop tools extras compare thumbs toolbar i18n PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
 endif()
 
 # cpack --config build/CPackConfig.cmake: the ZIP to give away. The notices must go along with the program.

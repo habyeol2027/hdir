@@ -35,7 +35,7 @@ const Toolbar::Offer* Toolbar::OfferOf(const ToolItem& t) const {
 
 std::wstring Toolbar::NameOf(const ToolItem& t) const {
     if (!t.label.empty()) return t.label;
-    if (const Offer* o = OfferOf(t)) return o->title;
+    if (const Offer* o = OfferOf(t)) return Tr(o->title);
     std::wstring s = LeafName(t.target);
     size_t dot = s.rfind(L'.');
     return t.kind == ToolItem::Program && dot != std::wstring::npos && dot > 0 ? s.substr(0, dot) : s;
@@ -74,14 +74,14 @@ int Toolbar::Layout(int x, int y, int h, int right) {
         if (t.kind == ToolItem::Separator) continue;
         Button b{(int)i, 0, t.showName ? NameOf(t) : L"", NameOf(t), rects_[i]};
         if (const Offer* o = OfferOf(t)) {
-            if (!o->keys.empty()) b.tip += L" (" + o->keys + L")";
+            if (!o->keys.empty()) b.tip = Tip(b.tip, Tr(o->keys));
         } else {
             b.tip += L" — " + t.target;
         }
         row_.items.push_back(std::move(b));
     }
     if (more) {
-        row_.items.push_back({kMore, 0xE712, L"", L"나머지 도구", {x, y, x + S(34), y + h}});
+        row_.items.push_back({kMore, 0xE712, L"", Tr(L"More tools"), {x, y, x + S(34), y + h}});
         x += S(36);
     }
     area_.right = x;
@@ -231,7 +231,7 @@ void Toolbar::Overflow() {
         }
         any = true;
         AppendMenuW(m, MF_STRING | (o && isOn(o->id) ? MF_CHECKED : 0), i + 1,
-                    (Escaped(NameOf(items[i])) + (o && !o->keys.empty() ? L"\t" + o->keys : L"")).c_str());
+                    (o && !o->keys.empty() ? Keyed(Escaped(NameOf(items[i])), Tr(o->keys)) : Escaped(NameOf(items[i]))).c_str());
     }
     POINT p{area_.right - S(2), area_.bottom + S(2)};
     ClientToScreen(hwnd_, &p);
@@ -264,29 +264,29 @@ void Toolbar::Drop(const Names& files) {
     }
     if (!n) return;
     onEdit();
-    ShowStatus(n == 1 ? L"툴바에 추가했습니다: " + NameOf(items[at]) : L"툴바에 " + std::to_wstring(n) + L"개를 추가했습니다.");
+    ShowStatus(n == 1 ? Tr(L"Added to the toolbar: {0}", NameOf(items[at])) : Tr(L"Added {0} {0:item|items} to the toolbar.", n));
 }
 
 // ---- Editing ----
 
 void Toolbar::Insert(size_t at, ToolItem t) {
-    if (items.size() >= kMaxTools) return ShowStatus(L"툴바에는 100개까지 둘 수 있습니다.");
+    if (items.size() >= kMaxTools) return ShowStatus(Tr(L"The toolbar cannot hold more than 100 items."));
     items.insert(items.begin() + (ptrdiff_t)std::min(at, items.size()), std::move(t));
     onEdit();
 }
 
 void Toolbar::EditText(size_t i, bool args) {
     Dialog d;
-    d.title = args ? L"실행 인수" : L"버튼 이름";
-    d.text = args ? L"프로그램에 넘길 인수입니다. 비워 두어도 됩니다.\n\n{files}  선택한 파일이 들어갈 자리 (없으면 맨 뒤)\n{folder}  현재 폴더"
-                  : L"비워 두면 원래 이름을 씁니다.\n" + items[i].target;
+    d.title = args ? Tr(L"Arguments") : Tr(L"Name of the button");
+    d.text = args ? Tr(L"Arguments for the program. They may be empty.\n\n{files}  the selected files go here (or else at the end)\n{folder}  the open folder")
+                  : Tr(L"Leave it empty for the original name.") + (L"\n" + items[i].target);
     d.hasInput = true;
     d.input = args ? items[i].args : NameOf(items[i]);
     if (args) {
-        d.check = L"선택한 파일 넘기기";
+        d.check = Tr(L"Pass the selected files");
         d.checked = items[i].pass;
     }
-    d.buttons = {{IDOK, L"확인"}, {IDCANCEL, L"취소"}};
+    d.buttons = {{IDOK, Tr(L"OK")}, {IDCANCEL, Tr(L"Cancel")}};
     if (RunDialog(hwnd_, d) != IDOK) return;
     std::wstring s = d.input;
     s.erase(0, s.find_first_not_of(L' '));
@@ -307,10 +307,11 @@ void Toolbar::PickProgram(size_t at) {
     OPENFILENAMEW o{};
     o.lStructSize = sizeof o;
     o.hwndOwner = hwnd_;
-    o.lpstrFilter = L"프로그램\0*.exe;*.com;*.bat;*.cmd;*.lnk\0모든 파일\0*.*\0";
+    std::wstring types = FileTypes({{Tr(L"Programs"), L"*.exe;*.com;*.bat;*.cmd;*.lnk"}, {Tr(L"All files"), L"*.*"}});
+    o.lpstrFilter = types.c_str();
     o.lpstrFile = file.data();
     o.nMaxFile = (DWORD)file.size();
-    o.lpstrTitle = L"툴바에 추가할 프로그램 선택";
+    o.lpstrTitle = Tr(L"Choose a program for the toolbar");
     o.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_NODEREFERENCELINKS;
     if (GetOpenFileNameW(&o)) Insert(at, ToolFor(file.c_str(), false));
 }
@@ -325,14 +326,14 @@ void Toolbar::Menu(POINT p) {
     if (i >= 0) {
         const ToolItem& t = items[(size_t)i];
         if (t.kind != ToolItem::Separator) {
-            put(SHOWNAME, L"아이콘 옆에 이름 표시", t.showName);
-            put(NAME, L"이름 바꾸기…");
+            put(SHOWNAME, Tr(L"Show the name beside the icon"), t.showName);
+            put(NAME, std::wstring(Tr(L"Change the name")) + L"…");
         }
         if (t.kind == ToolItem::Program) {
-            put(PASS, L"선택한 파일 넘기기", t.pass);
-            put(ARGS, L"실행 인수…");
+            put(PASS, Tr(L"Pass the selected files"), t.pass);
+            put(ARGS, std::wstring(Tr(L"Arguments")) + L"…");
         }
-        put(REMOVE, t.kind == ToolItem::Separator ? L"구분선 제거" : L"툴바에서 제거");
+        put(REMOVE, t.kind == ToolItem::Separator ? Tr(L"Remove the separator") : Tr(L"Remove from the toolbar"));
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     }
     std::wstring here = folder();
@@ -341,19 +342,19 @@ void Toolbar::Menu(POINT p) {
         for (size_t k = 0; k < offers.size(); ++k) {
             const Offer& o = offers[k];
             if (std::any_of(items.begin(), items.end(), [&](auto& t) { return OfferOf(t) == &o; })) continue;
-            AppendMenuW(add, MF_STRING, OFFER + k, (o.title + (o.keys.empty() ? L"" : L"\t" + o.keys)).c_str());
+            AppendMenuW(add, MF_STRING, OFFER + k, (o.keys.empty() ? std::wstring(Tr(o.title)) : Keyed(Tr(o.title), Tr(o.keys))).c_str());
             ++n;
         }
-        AppendMenuW(m, MF_POPUP | (n ? 0 : MF_GRAYED), (UINT_PTR)add, L"명령 추가");
-        if (!here.empty()) put(FOLDER, L"현재 폴더 추가: " + Escaped(LeafName(here)));
-        put(PROGRAM, L"프로그램 추가…");
-        put(SEPARATOR, L"구분선 추가");
+        AppendMenuW(m, MF_POPUP | (n ? 0 : MF_GRAYED), (UINT_PTR)add, Tr(L"Add a command"));
+        if (!here.empty()) put(FOLDER, Tr(L"Add the open folder: {0}", Escaped(LeafName(here))));
+        put(PROGRAM, std::wstring(Tr(L"Add a program")) + L"…");
+        put(SEPARATOR, Tr(L"Add a separator"));
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        put(RESET, L"기본값으로 되돌리기…");
+        put(RESET, std::wstring(Tr(L"Reset the toolbar")) + L"…");
     } else {
         DestroyMenu(add);
     }
-    put(VISIBLE, L"툴바 표시", visible);
+    put(VISIBLE, Tr(L"Show the toolbar"), visible);
     ClientToScreen(hwnd_, &p);
     int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
@@ -369,9 +370,9 @@ void Toolbar::Menu(POINT p) {
         case SEPARATOR: return Insert(at, {});
         case RESET: {
             Dialog d;
-            d.title = L"툴바 기본값";
-            d.text = L"툴바를 처음 상태로 되돌립니다. 추가한 버튼과 바꾼 순서가 사라집니다.\n폴더와 프로그램 자체는 그대로 남습니다.";
-            d.buttons = {{IDOK, L"되돌리기"}, {IDCANCEL, L"취소"}};
+            d.title = Tr(L"Toolbar");
+            d.text = Tr(L"Puts the toolbar back to its first state. Buttons you added and the order you chose are lost.\nThe folders and programs themselves stay as they are.");
+            d.buttons = {{IDOK, Tr(L"Reset")}, {IDCANCEL, Tr(L"Cancel")}};
             d.defaultId = IDCANCEL;
             if (RunDialog(hwnd_, d) != IDOK) return;
             items = DefaultTools();

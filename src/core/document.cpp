@@ -9,6 +9,7 @@
 #include <cstring>
 #include <vector>
 
+#include "core/i18n.h"
 #include "core/path_util.h"
 #include "core/zip.h"
 
@@ -157,11 +158,11 @@ DocumentText ReadHwp5(const std::wstring& path) {
     if (FAILED(StgOpenStorageEx(ToApiPath(path).c_str(), STGM_READ | STGM_TRANSACTED | STGM_SHARE_DENY_NONE, STGFMT_STORAGE, 0, nullptr, nullptr,
                                 __uuidof(IStorage), (void**)&root.p)) ||
         !ReadStream(root.p, L"FileHeader", head) || head.size() < 40 || head.compare(0, 17, "HWP Document File")) {
-        r.error = L"한글(HWP) 5.0 이상의 문서가 아니거나 손상된 파일입니다.";
+        r.error = Tr(L"The file is damaged or not a Hangul document (HWP 5.0 or later).");
         return r;
     }
     unsigned flags = U4(head.data() + 36);
-    if (flags & 2) { r.error = L"암호가 걸린 문서는 볼 수 없습니다."; return r; }
+    if (flags & 2) { r.error = Tr(L"Documents with a password cannot be shown."); return r; }
     if (flags & 4) {  // a protected "distribution" document: only its preview is readable
         std::string p;
         if (ReadStream(root.p, L"PrvText", p)) {
@@ -169,7 +170,7 @@ DocumentText ReadHwp5(const std::wstring& path) {
             memcpy(w.data(), p.data(), w.size() * 2);
             Put(r.text, w);
         }
-        r.note = L"배포용 문서라 앞부분의 미리보기만 표시합니다";
+        r.note = Tr(L"A protected document: only the preview of its beginning is shown");
     } else if (SUCCEEDED(root->OpenStorage(L"BodyText", nullptr, STGM_READ | STGM_SHARE_EXCLUSIVE, nullptr, 0, &body.p))) {
         Writer w;
         for (int i = 0; w.out.size() < kMaxText; ++i) {
@@ -181,7 +182,7 @@ DocumentText ReadHwp5(const std::wstring& path) {
         }
         r.text = std::move(w.out);
     }
-    if (Blank(r.text)) r.error = L"문서에 표시할 글자가 없습니다.";
+    if (Blank(r.text)) r.error = Tr(L"There is no text in the document.");
     return r;
 }
 
@@ -244,7 +245,7 @@ DocumentText ReadHwpx(const std::wstring& path) {
     DocumentText r;
     std::string s;
     if (!ReadZipFile(path, L"META-INF\\manifest.xml", kMaxPart, s) && s.find("encryption-data") != std::string::npos) {
-        r.error = L"암호가 걸린 문서는 볼 수 없습니다.";
+        r.error = Tr(L"Documents with a password cannot be shown.");
         return r;
     }
     Writer w;
@@ -255,8 +256,8 @@ DocumentText ReadHwpx(const std::wstring& path) {
         SectionXml(s, w);
     }
     r.text = std::move(w.out);
-    if (!n) r.error = L"HWPX 문서가 아니거나 손상된 파일입니다.";
-    else if (Blank(r.text)) r.error = L"문서에 표시할 글자가 없습니다.";
+    if (!n) r.error = Tr(L"The file is damaged or not an HWPX document.");
+    else if (Blank(r.text)) r.error = Tr(L"There is no text in the document.");
     return r;
 }
 
@@ -273,7 +274,7 @@ DocumentText ReadHwp(const std::wstring& path) {
     char sig[4] = {};  // some files carry the wrong one of the two extensions
     HANDLE h = CreateFileW(ToApiPath(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                            OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return {"", L"파일을 열 수 없습니다.", L""};
+    if (h == INVALID_HANDLE_VALUE) return {"", Tr(L"The file cannot be opened."), L""};
     DWORD n;
     ReadFile(h, sig, 4, &n, nullptr);
     CloseHandle(h);

@@ -74,6 +74,7 @@ public:
     void ToggleThumbs();  // of the open tab
     bool thumbs() const { return tab().thumb != 0; }
     void SetActive(bool a);
+    void LanguageChanged();  // the window is drawn anew afterwards
     void Restyle();  // theme, fonts, density, or DPI changed
 
 private:
@@ -107,6 +108,7 @@ private:
     void SwitchTab(int i);
     void ZoomThumbs(int step);
     void SetThumbs(int size);
+    void Tips();
     void Leave();  // another tab is being opened: its path must never meet the old list
     void EndEdit(bool go);
     void MeasureNext();

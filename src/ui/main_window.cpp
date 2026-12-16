@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <memory>
 
+#include "core/i18n.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
 #include "ui/palette.h"
@@ -26,6 +27,7 @@ enum Cmd {
     C_TAB_NEW, C_TAB_CLOSE, C_TAB_NEXT, C_TAB_PREV, C_DRIVE_L, C_DRIVE_R,
     C_SORT_NAME, C_SORT_EXT, C_SORT_DATE, C_SORT_SIZE,
     C_THEME_SYS, C_THEME_LAST = C_THEME_SYS + kThemes - 1,  // in the order of ThemeMode
+    C_LANG_SYS, C_LANG_LAST = C_LANG_SYS + 30,  // as Windows, then in the order of UiLanguages()
     C_RENAME, C_DELETE_FOREVER, C_UNDO, C_CANCEL_JOBS,
     C_FAVS, C_FILTER, C_CLIP_COPY, C_CLIP_CUT, C_PASTE, C_EDITOR,
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
@@ -36,66 +38,66 @@ enum Cmd {
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
 
 // What the command palette offers. find: further words people may look for.
-static const struct { int id; const wchar_t *title, *keys, *find; } kCommands[] = {
-    {C_SEARCH, L"파일 검색", L"Alt+F7", L"찾기 find search"},
-    {C_QUICK, L"빠른 보기: 반대쪽 패널에 미리보기", L"Ctrl+Q", L"quick view preview"},
-    {C_MULTI_RENAME, L"여러 파일 이름 바꾸기", L"Ctrl+M", L"일괄 rename"},
-    {C_COMPARE, L"좌우 폴더 비교와 동기화", L"Shift+F2", L"compare sync"},
-    {C_DIFF, L"두 파일의 글 비교", L"Ctrl+F2", L"텍스트 비교 diff compare text 차이"},
-    {C_HASH, L"체크섬 계산과 확인", L"Ctrl+Shift+K", L"checksum hash sha256 md5 crc 해시 무결성"},
-    {C_USAGE, L"디스크 사용량", L"Ctrl+Shift+D", L"용량 크기 폴더 size disk"},
-    {C_PACK, L"ZIP으로 압축", L"Alt+F5", L"zip pack"},
-    {C_UNPACK, L"ZIP 압축 풀기", L"Alt+F9", L"unzip 해제"},
-    {C_SPACES, L"작업 공간 열기", L"Ctrl+Shift+W", L"workspace"},
-    {C_SPACE_SAVE, L"현재 탭들을 작업 공간으로 저장", L"", L"workspace"},
-    {C_VIEW, L"보기", L"F3", L"view"},
-    {C_EDIT, L"편집", L"F4", L"edit"},
-    {C_COPY, L"반대쪽으로 복사", L"F5", L"copy"},
-    {C_MOVE, L"반대쪽으로 이동", L"F6", L"move"},
-    {C_NEWDIR, L"새 폴더 만들기", L"F7", L"new folder"},
-    {C_NEWFILE, L"새 파일 만들기", L"Shift+F4", L"new file"},
-    {C_SELECT, L"패턴으로 선택", L"숫자패드 +", L"select mask"},
-    {C_DESELECT, L"패턴으로 선택 해제", L"숫자패드 -", L"deselect mask"},
-    {C_INVERT, L"선택 반전", L"숫자패드 *", L"invert selection"},
-    {C_DIR_SIZES, L"모든 폴더의 크기 계산", L"Alt+Shift+Enter", L"용량 size"},
-    {C_COPY_PATH, L"전체 경로 복사", L"Ctrl+Shift+C", L"copy path 클립보드"},
-    {C_COPY_NAME, L"이름만 복사", L"Alt+Shift+C", L"copy name 클립보드"},
-    {C_TERMINAL, L"여기서 터미널 열기", L"Ctrl+`", L"terminal powershell cmd 명령 프롬프트"},
-    {C_RECENT, L"최근 폴더", L"Alt+↓", L"recent history 기록"},
-    {C_RENAME, L"이름 변경", L"F2", L"rename"},
-    {C_DELETE, L"삭제 (휴지통으로)", L"F8", L"delete"},
-    {C_DELETE_FOREVER, L"완전히 삭제", L"Shift+F8", L"delete"},
-    {C_UNDO, L"실행 취소", L"Ctrl+Z", L"undo 되돌리기"},
-    {C_CLIP_COPY, L"클립보드에 복사", L"Ctrl+C", L"copy"},
-    {C_CLIP_CUT, L"잘라내기", L"Ctrl+X", L"cut"},
-    {C_PASTE, L"붙여넣기", L"Ctrl+V", L"paste"},
-    {C_FAVS, L"즐겨찾기", L"Ctrl+D", L"favourites"},
-    {C_FILTER, L"빠른 필터", L"Ctrl+S", L"filter"},
-    {C_PATH, L"경로 입력", L"Ctrl+L", L"path"},
-    {C_SIDEBAR, L"사이드바 켜기/끄기", L"F9", L"폴더 트리 tree"},
-    {C_TAB_NEW, L"새 탭", L"Ctrl+T", L"tab"},
-    {C_TAB_CLOSE, L"탭 닫기", L"Ctrl+W", L"tab"},
-    {C_SWAP, L"좌우 패널 바꾸기", L"Ctrl+U", L"swap"},
-    {C_REFRESH, L"새로 고침", L"Ctrl+R", L"refresh"},
-    {C_SORT_NAME, L"이름순 정렬", L"Ctrl+F3", L"sort"},
-    {C_SORT_EXT, L"확장자순 정렬", L"Ctrl+F4", L"sort"},
-    {C_SORT_DATE, L"날짜순 정렬", L"Ctrl+F5", L"sort"},
-    {C_SORT_SIZE, L"크기순 정렬", L"Ctrl+F6", L"sort"},
-    {C_THUMBS, L"썸네일뷰 켜기/끄기", L"Ctrl+Shift+F1", L"미리보기 사진 이미지 아이콘 thumbnail grid"},
-    {C_HIDDEN, L"숨김 파일 표시/숨기기", L"Ctrl+H", L"hidden"},
-    {C_GIT, L"Git 상태 표시/숨기기", L"", L"git"},
-    {C_COMPACT, L"목록 촘촘하게/넓게", L"", L"compact"},
-    {C_THEME_SYS, L"Windows 테마 따르기", L"", L"theme"},
-    {C_THEME_SYS + 1, L"밝은 테마", L"", L"theme light"},
-    {C_THEME_SYS + 2, L"어두운 테마", L"", L"theme dark 다크"},
-    {C_THEME_SYS + 3, L"딥 블루 테마", L"", L"theme dark blue 파랑 남색 색"},
-    {C_THEME_SYS + 4, L"노르드 테마", L"", L"theme dark nord 청회색 색"},
-    {C_THEME_SYS + 5, L"포레스트 테마", L"", L"theme dark forest green 초록 녹색 색"},
-    {C_THEME_SYS + 6, L"퍼플 나이트 테마", L"", L"theme dark purple 보라 색"},
-    {C_THEME_SYS + 7, L"세피아 테마", L"", L"theme light sepia 베이지 갈색 색"},
-    {C_THEME_SYS + 8, L"스카이 테마", L"", L"theme light sky blue 하늘 색"},
-    {C_TOOLBAR, L"툴바 표시/숨기기", L"", L"toolbar 도구 모음"},
-    {C_EDITOR, L"F4 편집기 선택", L"", L"editor"},
+static const struct { int id; Msg title, keys, find; } kCommands[] = {
+    {C_SEARCH, Mark(L"Search for files"), L"Alt+F7", Mark(L"find locate")},
+    {C_QUICK, Mark(L"Quick view: preview in the other panel"), L"Ctrl+Q", L""},
+    {C_MULTI_RENAME, Mark(L"Rename multiple files"), L"Ctrl+M", Mark(L"batch bulk many")},
+    {C_COMPARE, Mark(L"Compare and synchronize the two folders"), L"Shift+F2", Mark(L"sync mirror")},
+    {C_DIFF, Mark(L"Compare the text of two files"), L"Ctrl+F2", Mark(L"diff differences")},
+    {C_HASH, Mark(L"Calculate and check checksums"), L"Ctrl+Shift+K", Mark(L"hash sha256 md5 crc integrity")},
+    {C_USAGE, Mark(L"Disk usage"), L"Ctrl+Shift+D", Mark(L"size space folder")},
+    {C_PACK, Mark(L"Compress to ZIP"), L"Alt+F5", L"pack archive"},
+    {C_UNPACK, Mark(L"Extract ZIP files"), L"Alt+F9", Mark(L"unzip unpack")},
+    {C_SPACES, Mark(L"Open a workspace"), L"Ctrl+Shift+W", L""},
+    {C_SPACE_SAVE, Mark(L"Save the open tabs as a workspace"), L"", L""},
+    {C_VIEW, Mark(L"View"), L"F3", L""},
+    {C_EDIT, Mark(L"Edit"), L"F4", L""},
+    {C_COPY, Mark(L"Copy to the other panel"), L"F5", L""},
+    {C_MOVE, Mark(L"Move to the other panel"), L"F6", L""},
+    {C_NEWDIR, Mark(L"Create a new folder"), L"F7", Mark(L"directory mkdir")},
+    {C_NEWFILE, Mark(L"Create a new file"), L"Shift+F4", L""},
+    {C_SELECT, Mark(L"Select by pattern"), Mark(L"Num +"), Mark(L"mask wildcard")},
+    {C_DESELECT, Mark(L"Deselect by pattern"), Mark(L"Num -"), Mark(L"unselect mask")},
+    {C_INVERT, Mark(L"Invert the selection"), Mark(L"Num *"), L""},
+    {C_DIR_SIZES, Mark(L"Calculate the size of all folders"), L"Alt+Shift+Enter", Mark(L"measure space")},
+    {C_COPY_PATH, Mark(L"Copy the full path"), L"Ctrl+Shift+C", Mark(L"clipboard")},
+    {C_COPY_NAME, Mark(L"Copy the name only"), L"Alt+Shift+C", Mark(L"clipboard")},
+    {C_TERMINAL, Mark(L"Open a terminal here"), L"Ctrl+`", Mark(L"powershell cmd command prompt")},
+    {C_RECENT, Mark(L"Recent folders"), L"Alt+↓", Mark(L"history")},
+    {C_RENAME, Mark(L"Rename"), L"F2", L""},
+    {C_DELETE, Mark(L"Delete (to the Recycle Bin)"), L"F8", Mark(L"remove trash")},
+    {C_DELETE_FOREVER, Mark(L"Delete permanently"), L"Shift+F8", Mark(L"remove erase")},
+    {C_UNDO, Mark(L"Undo"), L"Ctrl+Z", Mark(L"revert")},
+    {C_CLIP_COPY, Mark(L"Copy to the clipboard"), L"Ctrl+C", L""},
+    {C_CLIP_CUT, Mark(L"Cut"), L"Ctrl+X", L""},
+    {C_PASTE, Mark(L"Paste"), L"Ctrl+V", L""},
+    {C_FAVS, Mark(L"Favorites"), L"Ctrl+D", Mark(L"favourites bookmarks")},
+    {C_FILTER, Mark(L"Quick filter"), L"Ctrl+S", L""},
+    {C_PATH, Mark(L"Enter a path"), L"Ctrl+L", Mark(L"address go to")},
+    {C_SIDEBAR, Mark(L"Sidebar on/off"), L"F9", Mark(L"folder tree")},
+    {C_TAB_NEW, Mark(L"New tab"), L"Ctrl+T", L""},
+    {C_TAB_CLOSE, Mark(L"Close the tab"), L"Ctrl+W", L""},
+    {C_SWAP, Mark(L"Swap the two panels"), L"Ctrl+U", L""},
+    {C_REFRESH, Mark(L"Refresh"), L"Ctrl+R", L"reload"},
+    {C_SORT_NAME, Mark(L"Sort by name"), L"Ctrl+F3", L""},
+    {C_SORT_EXT, Mark(L"Sort by extension"), L"Ctrl+F4", L""},
+    {C_SORT_DATE, Mark(L"Sort by date"), L"Ctrl+F5", L""},
+    {C_SORT_SIZE, Mark(L"Sort by size"), L"Ctrl+F6", L""},
+    {C_THUMBS, Mark(L"Thumbnails on/off"), L"Ctrl+Shift+F1", Mark(L"preview pictures images icons grid")},
+    {C_HIDDEN, Mark(L"Show/hide hidden files"), L"Ctrl+H", L""},
+    {C_GIT, Mark(L"Show/hide the Git status"), L"", L""},
+    {C_COMPACT, Mark(L"Dense/roomy list"), L"", L"compact"},
+    {C_THEME_SYS, Mark(L"Follow the Windows theme"), L"", L""},
+    {C_THEME_SYS + 1, Mark(L"Light theme"), L"", L""},
+    {C_THEME_SYS + 2, Mark(L"Dark theme"), L"", Mark(L"night")},
+    {C_THEME_SYS + 3, Mark(L"Deep Blue theme"), L"", Mark(L"dark navy color")},
+    {C_THEME_SYS + 4, Mark(L"Nord theme"), L"", Mark(L"dark blue gray color")},
+    {C_THEME_SYS + 5, Mark(L"Forest theme"), L"", Mark(L"dark green color")},
+    {C_THEME_SYS + 6, Mark(L"Purple Night theme"), L"", Mark(L"dark violet color")},
+    {C_THEME_SYS + 7, Mark(L"Sepia theme"), L"", Mark(L"light beige brown color")},
+    {C_THEME_SYS + 8, Mark(L"Sky theme"), L"", Mark(L"light blue color")},
+    {C_TOOLBAR, Mark(L"Show/hide the toolbar"), L"", Mark(L"button bar")},
+    {C_EDITOR, Mark(L"Choose the editor for F4"), L"", L""},
 };
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
 // core/icon_art.cpp has an icon for each.
@@ -113,12 +115,18 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_TAB_NEW, L"newtab"}, {C_SWAP, L"swap"}, {C_HIDDEN, L"hidden"},
     {C_GIT, L"git"},
 };
+// The favorites of the first start. They change their names with the language, unless the user gave them others.
+static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
+    {&FOLDERID_Desktop, Mark(L"Desktop")}, {&FOLDERID_Downloads, Mark(L"Downloads")}, {&FOLDERID_Documents, Mark(L"Documents")}};
+
 static int TopH() { return S(48); }
 static int BottomH() { return S(44); }
 
 bool MainWindow::Create(const StartOptions& o, int show) {
     opt_ = o;
     set_.Load(o.config);
+    language_ = set_.Get("language");
+    SetLanguage(language_);
     g.mode = (ThemeMode)std::clamp(set_.GetInt("theme", 0), 0, kThemes - 1);
     g.showHidden = set_.GetInt("showHidden", 0) != 0;
     g.compact = set_.GetInt("compact", 0) != 0;
@@ -143,11 +151,9 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     }
     for (int i = std::clamp(set_.GetInt("recents", 0), 0, 30); i-- > 0;) PushRecent(g.recent, set_.Get("recent" + std::to_string(i)), 30);
     if (favs < 0) {  // first start
-        const struct { const KNOWNFOLDERID* id; const wchar_t* label; } known[] = {
-            {&FOLDERID_Desktop, L"바탕 화면"}, {&FOLDERID_Downloads, L"다운로드"}, {&FOLDERID_Documents, L"문서"}};
-        for (auto& k : known) {
+        for (auto& k : kKnown) {
             PWSTR p = nullptr;
-            if (SUCCEEDED(SHGetKnownFolderPath(*k.id, 0, nullptr, &p))) g.favs.push_back({k.label, p});
+            if (SUCCEEDED(SHGetKnownFolderPath(*k.id, 0, nullptr, &p))) g.favs.push_back({Tr(k.label), p});
             CoTaskMemFree(p);
         }
     }
@@ -170,13 +176,11 @@ bool MainWindow::Create(const StartOptions& o, int show) {
 
     jobs_.Init(hwnd_);
     btns_.Attach(hwnd_);
-    btns_.items = {
-        {C_BACK, 0xE72B, L"", L"뒤로 (Alt+←)"},          {C_FWD, 0xE72A, L"", L"앞으로 (Alt+→)"},
-        {C_REFRESH, 0xE72C, L"", L"새로 고침 (Ctrl+R)"}, {C_SETTINGS, 0xE713, L"", L"설정"},
-        {C_VIEW, 0xE890, L"F3", L"보기 (F3)"},           {C_EDIT, 0xE70F, L"F4", L"편집 (F4)"},
-        {C_COPY, 0xE8C8, L"F5", L"복사 (F5)"},           {C_MOVE, 0xE72A, L"F6", L"이동 (F6)"},
-        {C_NEWDIR, 0xE8F4, L"F7", L"새 폴더 (F7)"},      {C_DELETE, 0xE74D, L"F8", L"삭제 (F8)"},
-        {C_CANCEL_JOBS, 0xE711, L"", L"작업 취소"}};
+    btns_.items = {{C_BACK, 0xE72B, L"", L""},     {C_FWD, 0xE72A, L"", L""},   {C_REFRESH, 0xE72C, L"", L""},
+                   {C_SETTINGS, 0xE713, L"", L""}, {C_VIEW, 0xE890, L"F3", L""}, {C_EDIT, 0xE70F, L"F4", L""},
+                   {C_COPY, 0xE8C8, L"F5", L""},   {C_MOVE, 0xE72A, L"F6", L""}, {C_NEWDIR, 0xE8F4, L"F7", L""},
+                   {C_DELETE, 0xE74D, L"F8", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}};
+    Tips();
     InitToolbar();
 
     for (Panel& panel : panels_) {
@@ -188,7 +192,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
         p->onArchiveFile = [this](const std::wstring& inner) {
             WithTempCopy(inner, [](const std::wstring& f) {
                 OpenWithShell(f);
-                ShowStatus(L"임시 복사본을 열었습니다. 고쳐도 ZIP 파일에는 저장되지 않습니다.");
+                ShowStatus(Tr(L"This is a temporary copy. Changes to it are not saved in the ZIP file."));
             });
         };
         p->list().onDrag = [this, p] {
@@ -230,6 +234,36 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     return true;
 }
 
+// Those of the copy and move buttons depend on the active panel: see UpdateButtons.
+void MainWindow::Tips() {
+    const struct { int id; std::wstring tip; } tips[] = {
+        {C_BACK, Tip(Tr(L"Back"), L"Alt+←")},        {C_FWD, Tip(Tr(L"Forward"), L"Alt+→")},
+        {C_REFRESH, Tip(Tr(L"Refresh"), L"Ctrl+R")}, {C_SETTINGS, Tr(L"Settings")},
+        {C_VIEW, Tip(Tr(L"View"), L"F3")},           {C_EDIT, Tip(Tr(L"Edit"), L"F4")},
+        {C_NEWDIR, Tip(Tr(L"New folder"), L"F7")},   {C_DELETE, Tip(Tr(L"Delete"), L"F8")},
+        {C_CANCEL_JOBS, Tr(L"Cancel the operation")}};
+    for (auto& t : tips) btns_.Find(t.id)->tip = t.tip;
+}
+
+// code: empty to follow Windows
+void MainWindow::ChangeLanguage(const std::wstring& code) {
+    std::vector<std::pair<size_t, Msg>> known;
+    for (size_t i = 0; i < g.favs.size(); ++i)
+        for (auto& k : kKnown) if (g.favs[i].label == Tr(k.label)) known.push_back({i, k.label});
+    language_ = code;
+    SetLanguage(code);
+    for (auto& [i, label] : known) g.favs[i].label = Tr(label);
+    Tips();
+    for (Panel* p : p_) p->LanguageChanged();
+    ToolWindow::RelabelAll();
+    RelabelViewers();
+    if (quick_) { QuickView(); QuickView(); }  // made anew in the new language
+    UpdateButtons();
+    Layout();
+    RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    Save();
+}
+
 void MainWindow::Save() {
     if (!opt_.measure.empty()) return;
     Settings s;
@@ -243,6 +277,7 @@ void MainWindow::Save() {
     s.SetInt("height", r.bottom - r.top);
     s.SetInt("maximized", wp.showCmd == SW_SHOWMAXIMIZED);
     s.SetInt("theme", (int)g.mode);
+    if (!language_.empty()) s.Set("language", language_);
     s.SetInt("showHidden", g.showHidden);
     s.SetInt("compact", g.compact);
     s.SetInt("thumb", g.thumb);
@@ -309,11 +344,10 @@ void MainWindow::UpdateButtons() {
     Button* m = btns_.Find(C_MOVE);
     m->glyph = active_ ? 0xE72B : 0xE72A;
     m->bar = active_ ? -1 : 1;
-    std::wstring dir = active_ ? L"왼쪽으로 " : L"오른쪽으로 ";
-    std::wstring tip = dir + L"이동 (F6)";
+    std::wstring tip = Tip(active_ ? Tr(L"Move to the left") : Tr(L"Move to the right"), L"F6");
     if (m->tip != tip) {
         m->tip = tip;
-        btns_.Find(C_COPY)->tip = dir + L"복사 (F5)";
+        btns_.Find(C_COPY)->tip = Tip(active_ ? Tr(L"Copy to the left") : Tr(L"Copy to the right"), L"F5");
         btns_.UpdateTips();
     }
     std::wstring title = LeafName(cur().path()) + L" - HDir";
@@ -331,7 +365,7 @@ std::wstring MainWindow::StatusText() {
         git = L"Git " + i.branch;
         if (i.ahead) git += L" ↑" + std::to_wstring(i.ahead);
         if (i.behind) git += L" ↓" + std::to_wstring(i.behind);
-        if (i.changed) git += L", 변경 " + std::to_wstring(i.changed) + L"개";
+        if (i.changed) git = Tr(L"{0}, {1} changed", git, i.changed);
         git += L"   ·   ";
     }
     int marked = 0, dirs = 0, files = 0, counting = 0, unknown = 0;
@@ -345,9 +379,10 @@ std::wstring MainWindow::StatusText() {
             else ++(e.sizing == Entry::Counting ? counting : unknown);
         }
     }
-    if (marked) return git + std::to_wstring(marked) + L"개 선택, " + FormatSize(size) +
-                       (counting ? L" (폴더 크기 계산 중…)" : unknown ? L" (폴더 " + std::to_wstring(unknown) + L"개는 빼고)" : L"");
-    return git + L"폴더 " + std::to_wstring(dirs) + L"개, 파일 " + std::to_wstring(files) + L"개";
+    if (!marked) return git + Tr(L"{0} {0:folder|folders}, {1} {1:file|files}", dirs, files);
+    return git + (counting  ? Tr(L"{0} selected, {1} (measuring folders…)", marked, FormatSize(size))
+                  : unknown ? Tr(L"{0} selected, {1} (without {2} {2:folder|folders})", marked, FormatSize(size), unknown)
+                            : Tr(L"{0} selected, {1}", marked, FormatSize(size)));
 }
 
 void MainWindow::Layout() {
@@ -401,7 +436,7 @@ void MainWindow::Paint() {
     r.left += S(10);
     Text(p.dc, L"\xE721", r, t.dim, g.glyph);
     r.left += S(26);
-    Text(p.dc, L"명령, 파일, 폴더 찾기 (Ctrl+Shift+P)", r, t.dim, g.font);
+    Text(p.dc, Tip(Tr(L"Find commands, files, folders"), L"Ctrl+Shift+P"), r, t.dim, g.font);
     btns_.Paint(p.dc);
     toolbar_.Paint(p.dc);
     if (toolbar_.visible) {
@@ -436,44 +471,52 @@ void MainWindow::Restyle(UINT oldDpi) {
 
 void MainWindow::SettingsMenu() {
     HMENU m = CreatePopupMenu();
-    auto add = [&](int id, const wchar_t* s, bool on) { AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), id, s); };
-    add(C_PALETTE, L"명령 팔레트…\tCtrl+Shift+P", false);
-    add(C_QUICK, L"빠른 보기 (반대쪽 패널)\tCtrl+Q", quick_ != nullptr);
-    add(C_SPACES, L"작업 공간…\tCtrl+Shift+W", false);
+    auto add = [&](int id, const std::wstring& s, bool on) { AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s.c_str()); };
+    add(C_PALETTE, Keyed(std::wstring(Tr(L"Command palette")) + L"…", L"Ctrl+Shift+P"), false);
+    add(C_QUICK, Keyed(Tr(L"Quick view (other panel)"), L"Ctrl+Q"), quick_ != nullptr);
+    add(C_SPACES, Keyed(std::wstring(Tr(L"Workspace")) + L"…", L"Ctrl+Shift+W"), false);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    add(C_RECENT, L"최근 폴더…\tAlt+↓", false);
-    add(C_TERMINAL, L"여기서 터미널 열기\tCtrl+`", false);
+    add(C_RECENT, Keyed(std::wstring(Tr(L"Recent folders")) + L"…", L"Alt+↓"), false);
+    add(C_TERMINAL, Keyed(Tr(L"Open a terminal here"), L"Ctrl+`"), false);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    add(C_SEARCH, L"파일 검색…\tAlt+F7", false);
-    add(C_MULTI_RENAME, L"여러 파일 이름 바꾸기…\tCtrl+M", false);
-    add(C_COMPARE, L"좌우 폴더 비교와 동기화…\tShift+F2", false);
-    add(C_DIFF, L"두 파일의 글 비교…\tCtrl+F2", false);
-    add(C_HASH, L"체크섬 계산과 확인…\tCtrl+Shift+K", false);
-    add(C_USAGE, L"디스크 사용량…\tCtrl+Shift+D", false);
-    add(C_PACK, L"ZIP으로 압축…\tAlt+F5", false);
-    add(C_UNPACK, L"ZIP 압축 풀기…\tAlt+F9", false);
+    add(C_SEARCH, Keyed(std::wstring(Tr(L"Search for files")) + L"…", L"Alt+F7"), false);
+    add(C_MULTI_RENAME, Keyed(std::wstring(Tr(L"Rename multiple files")) + L"…", L"Ctrl+M"), false);
+    add(C_COMPARE, Keyed(std::wstring(Tr(L"Compare and synchronize the two folders")) + L"…", L"Shift+F2"), false);
+    add(C_DIFF, Keyed(std::wstring(Tr(L"Compare the text of two files")) + L"…", L"Ctrl+F2"), false);
+    add(C_HASH, Keyed(std::wstring(Tr(L"Calculate and check checksums")) + L"…", L"Ctrl+Shift+K"), false);
+    add(C_USAGE, Keyed(std::wstring(Tr(L"Disk usage")) + L"…", L"Ctrl+Shift+D"), false);
+    add(C_PACK, Keyed(std::wstring(Tr(L"Compress to ZIP")) + L"…", L"Alt+F5"), false);
+    add(C_UNPACK, Keyed(std::wstring(Tr(L"Extract ZIP files")) + L"…", L"Alt+F9"), false);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     HMENU themes = CreatePopupMenu();
     for (auto& c : kCommands) {
         if (c.id < C_THEME_SYS || c.id > C_THEME_LAST) continue;
         if (c.id == C_THEME_SYS + (int)ThemeMode::DeepBlue) AppendMenuW(themes, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(themes, MF_STRING | (c.id == C_THEME_SYS + (int)g.mode ? MF_CHECKED : 0), (UINT_PTR)c.id, c.title);
+        AppendMenuW(themes, MF_STRING | (c.id == C_THEME_SYS + (int)g.mode ? MF_CHECKED : 0), (UINT_PTR)c.id, Tr(c.title));
     }
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)themes, L"테마");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)themes, Tr(L"Theme"));
+    HMENU langs = CreatePopupMenu();
+    AppendMenuW(langs, MF_STRING | (language_.empty() ? MF_CHECKED : 0), C_LANG_SYS, Tr(L"Follow the Windows language"));
+    AppendMenuW(langs, MF_SEPARATOR, 0, nullptr);
+    for (size_t i = 0; i < UiLanguages().size(); ++i) {
+        auto& l = UiLanguages()[i];
+        if (l.ready()) AppendMenuW(langs, MF_STRING | (language_ == l.code ? MF_CHECKED : 0), C_LANG_SYS + 1 + i, l.name);
+    }
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)langs, Tr(L"Language"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    add(C_THUMBS, L"썸네일뷰\tCtrl+Shift+F1", cur().thumbs());
-    add(C_HIDDEN, L"숨김 파일 표시\tCtrl+H", g.showHidden);
-    add(C_GIT, L"Git 상태 표시", g.git);
-    add(C_COMPACT, L"목록 촘촘하게", g.compact);
-    add(C_TOOLBAR, L"툴바 표시", toolbar_.visible);
-    add(C_EDITOR, L"편집기 선택 (F4)…", false);
+    add(C_THUMBS, Keyed(Tr(L"Thumbnails"), L"Ctrl+Shift+F1"), cur().thumbs());
+    add(C_HIDDEN, Keyed(Tr(L"Show hidden files"), L"Ctrl+H"), g.showHidden);
+    add(C_GIT, Tr(L"Show the Git status"), g.git);
+    add(C_COMPACT, Tr(L"Dense list"), g.compact);
+    add(C_TOOLBAR, Tr(L"Show the toolbar"), toolbar_.visible);
+    add(C_EDITOR, std::wstring(Tr(L"Choose the editor (F4)")) + L"…", false);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    add(C_SWAP, L"좌우 패널 바꾸기\tCtrl+U", false);
+    add(C_SWAP, Keyed(Tr(L"Swap the two panels"), L"Ctrl+U"), false);
     if (!undo_.empty()) {
         std::wstring s = undo_.back().title;
         if (s.size() > 50) s = s.substr(0, 50) + L"…";
         for (size_t i = 0; (i = s.find(L'&', i)) != std::wstring::npos; i += 2) s.insert(i, 1, L'&');
-        add(C_UNDO, (L"실행 취소 (" + s + L")\tCtrl+Z").c_str(), false);
+        add(C_UNDO, Keyed(Tr(L"Undo ({0})", s), L"Ctrl+Z"), false);
     }
     RECT r = btns_.Find(C_SETTINGS)->rc;
     POINT p{r.right, r.bottom + S(2)};
@@ -491,6 +534,7 @@ void MainWindow::Command(int id) {
         UpdateTheme();
         return Restyle(g.dpi);
     }
+    if (id >= C_LANG_SYS && id <= C_LANG_LAST) return ChangeLanguage(id == C_LANG_SYS ? L"" : UiLanguages()[(size_t)(id - C_LANG_SYS - 1)].code);
     switch (id) {
         case C_BACK: p.Back(); break;
         case C_FWD: p.Forward(); break;
@@ -540,7 +584,7 @@ void MainWindow::Command(int id) {
             g.git = !g.git;
             for (Panel* q : p_) q->StartGit();
             UpdateButtons();
-            ShowStatus(g.git ? L"Git 상태를 표시합니다." : L"Git 상태를 표시하지 않습니다.");
+            ShowStatus(g.git ? Tr(L"The Git status is shown.") : Tr(L"The Git status is no longer shown."));
             break;
         case C_MULTI_RENAME: MultiRename(); break;
         case C_COMPARE: Compare(); break;
@@ -561,7 +605,7 @@ void MainWindow::Command(int id) {
         case C_COPY_PATH: CopyNames(true); break;
         case C_COPY_NAME: CopyNames(false); break;
         case C_TERMINAL:
-            if (!OpenTerminal(hwnd_, p.inArchive() ? ParentPath(p.archive()) : p.path())) ShowStatus(L"터미널을 열지 못했습니다.");
+            if (!OpenTerminal(hwnd_, p.inArchive() ? ParentPath(p.archive()) : p.path())) ShowStatus(Tr(L"Could not open a terminal."));
             break;
         case C_NEWFILE: StartNewFile(); break;
         case C_CLIP_COPY:
@@ -571,8 +615,9 @@ void MainWindow::Command(int id) {
             if (names.empty()) break;
             bool cut = id == C_CLIP_CUT;
             if (CopyToClipboard(hwnd_, p.path(), names, cut))
-                ShowStatus(std::to_wstring(names.size()) + (cut ? L"개 항목을 잘라냈습니다. 붙여넣으면 이동합니다." : L"개 항목을 클립보드에 복사했습니다."));
-            else ShowStatus(L"클립보드에 복사하지 못했습니다.");
+                ShowStatus(cut ? Tr(L"{0} {0:item|items} cut. Pasting moves {0:it|them}.", names.size())
+                               : Tr(L"{0} {0:item|items} copied to the clipboard.", names.size()));
+            else ShowStatus(Tr(L"Could not copy to the clipboard."));
             break;
         }
         case C_PASTE: Paste(); break;
@@ -640,10 +685,10 @@ void MainWindow::OpenTool(const ToolItem& t) {
         if (marked || (!v.empty() && !v[p.list().cursor()].isDir())) files = FullPaths(dir, p.list().Selected());
     }
     std::wstring args = ToolArguments(t, dir, files);
-    if (args.size() > 30000) return ShowStatus(L"선택한 파일이 너무 많아 프로그램에 넘길 수 없습니다.");
+    if (args.size() > 30000) return ShowStatus(Tr(L"Too many files are selected to pass them to the program."));
     if ((INT_PTR)ShellExecuteW(hwnd_, nullptr, t.target.c_str(), args.c_str(), dir.c_str(), SW_SHOWNORMAL) <= 32)
-        ShowStatus(L"실행하지 못했습니다: " + t.target);
-    else if (t.pass && p.inArchive()) ShowStatus(L"ZIP 안의 파일은 넘기지 않고 실행했습니다.");
+        ShowStatus(Tr(L"Could not run: {0}", t.target));
+    else if (t.pass && p.inArchive()) ShowStatus(Tr(L"Started without the selected files, because they are inside a ZIP file."));
 }
 
 // ---- File operations ----
@@ -651,7 +696,7 @@ void MainWindow::OpenTool(const ToolItem& t) {
 static std::wstring Listing(const std::vector<std::wstring>& names) {
     std::wstring s;
     for (size_t i = 0; i < names.size() && i < 5; ++i) s += L"\n  " + names[i];
-    if (names.size() > 5) s += L"\n  … 외 " + std::to_wstring(names.size() - 5) + L"개";
+    if (names.size() > 5) s += L"\n  " + Tr(L"… and {0} more", names.size() - 5);
     return s;
 }
 void MainWindow::Enqueue(Job j) {
@@ -661,10 +706,10 @@ void MainWindow::Enqueue(Job j) {
 }
 
 static std::wstring Outcome(const std::wstring& verb, const OpResult& r) {
-    std::wstring s = verb + (r.cancelled ? L" 취소됨" : L" 완료");
-    if (r.done) s += L": " + std::to_wstring(r.done) + L"개";
-    if (r.skipped) s += L", 건너뜀 " + std::to_wstring(r.skipped) + L"개";
-    if (r.overwritten) s += L", 덮어씀 " + std::to_wstring(r.overwritten) + L"개 (되돌릴 수 없음)";
+    std::wstring s = r.cancelled ? (r.done ? Tr(L"{0}: cancelled, {1} {1:item|items} done", verb, r.done) : Tr(L"{0}: cancelled", verb))
+                                 : (r.done ? Tr(L"{0}: {1} {1:item|items} done", verb, r.done) : Tr(L"{0}: finished", verb));
+    if (r.skipped) s += L", " + Tr(L"{0} skipped", r.skipped);
+    if (r.overwritten) s += L", " + Tr(L"{0} overwritten (cannot be undone)", r.overwritten);
     if (!r.note.empty()) s = r.done ? s + L" — " + r.note : r.note;
     return s;
 }
@@ -688,17 +733,21 @@ void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp
     if (closing_ && !jobs_.busy()) PostMessageW(hwnd_, WM_CLOSE, 0, 0);
 }
 
+static std::wstring TransferQuestion(bool move, size_t n) {
+    return move ? Tr(L"Move {0} {0:item|items} to this folder:", n) : Tr(L"Copy {0} {0:item|items} to this folder:", n);
+}
+
 // dest: in: where a relative path starts, out: the folder.
-bool MainWindow::AskFolder(HWND owner, const std::wstring& verb, const std::wstring& does, const std::vector<std::wstring>& names, std::wstring& dest) {
+bool MainWindow::AskFolder(HWND owner, const std::wstring& verb, const std::wstring& question, const std::vector<std::wstring>& names, std::wstring& dest) {
     Panel* other = p_[!active_];
     Dialog d;
     d.title = verb;
-    d.text = std::to_wstring(names.size()) + L"개 항목을 다음 폴더로 " + does + Listing(names);
+    d.text = question + Listing(names);
     d.hasInput = true;
     d.input = other->inArchive() ? ParentPath(other->archive()) : other->path();
-    d.buttons = {{IDOK, verb}, {IDCANCEL, L"취소"}};
+    d.buttons = {{IDOK, verb}, {IDCANCEL, Tr(L"Cancel")}};
     d.validate = [](const std::wstring& s) {
-        return s.find_first_not_of(L" \"") == std::wstring::npos ? L"폴더 경로를 입력하세요." : L"";
+        return s.find_first_not_of(L" \"") == std::wstring::npos ? Tr(L"Enter the path of a folder.") : L"";
     };
     if (RunDialog(owner, d) != IDOK) return false;
     dest = NormalizePath(d.input, dest);
@@ -707,10 +756,10 @@ bool MainWindow::AskFolder(HWND owner, const std::wstring& verb, const std::wstr
 
 static bool AskDelete(HWND owner, bool permanent, const std::vector<std::wstring>& names) {
     Dialog d;
-    d.title = permanent ? L"완전히 삭제" : L"삭제";
-    d.text = std::to_wstring(names.size()) +
-             (permanent ? L"개 항목을 완전히 삭제합니다. 되돌릴 수 없습니다." : L"개 항목을 휴지통으로 보냅니다.") + Listing(names);
-    d.buttons = {{IDOK, d.title}, {IDCANCEL, L"취소"}};
+    d.title = permanent ? Tr(L"Delete permanently") : Tr(L"Delete");
+    d.text = (permanent ? Tr(L"Delete {0} {0:item|items} permanently? This cannot be undone.", names.size())
+                        : Tr(L"Move {0} {0:item|items} to the Recycle Bin?", names.size())) + Listing(names);
+    d.buttons = {{IDOK, d.title}, {IDCANCEL, Tr(L"Cancel")}};
     d.defaultId = permanent ? IDCANCEL : IDOK;
     return RunDialog(owner, d) == IDOK;
 }
@@ -718,16 +767,17 @@ static bool AskDelete(HWND owner, bool permanent, const std::vector<std::wstring
 void MainWindow::StartTransfer(bool move) {
     Panel* from = &cur();
     auto names = from->list().Selected();
-    if (names.empty()) return ShowStatus(L"선택한 항목이 없습니다.");
+    if (names.empty()) return ShowStatus(Tr(L"Nothing is selected."));
     bool unpack = from->inArchive();
     if (unpack && move) { ReadOnly(*from); return; }
     if (!unpack && p_[!active_]->inArchive()) {
-        if (move) return ShowStatus(L"ZIP 안으로는 이동할 수 없습니다. F5로 추가하세요.");
+        if (move) return ShowStatus(Tr(L"Files cannot be moved into a ZIP file. Add them with F5."));
         return AddTo(p_[!active_]->path(), FullPaths(from->path(), names), from);
     }
-    std::wstring verb = unpack ? L"압축 풀기" : move ? L"이동" : L"복사", base = from->path();
+    std::wstring verb = unpack ? Tr(L"Extract") : move ? Tr(L"Move") : Tr(L"Copy"), base = from->path();
     std::wstring dest = unpack ? ParentPath(from->archive()) : base;
-    if (!AskFolder(hwnd_, verb, unpack ? L"꺼냅니다." : verb + L"합니다.", names, dest)) return;
+    std::wstring question = unpack ? Tr(L"Extract {0} {0:item|items} to this folder:", names.size()) : TransferQuestion(move, names.size());
+    if (!AskFolder(hwnd_, verb, question, names, dest)) return;
     if (unpack) {
         for (auto& n : names) n = from->Inner(n);
         return Extract(from->archive(), names, dest, from);
@@ -737,14 +787,14 @@ void MainWindow::StartTransfer(bool move) {
 
 void MainWindow::AddTo(const std::wstring& place, const Names& src, Panel* from) {
     std::wstring zip, inner;
-    if (!SplitArchive(place, zip, inner)) return ShowStatus(L"ZIP 파일을 찾을 수 없습니다.");
+    if (!SplitArchive(place, zip, inner)) return ShowStatus(Tr(L"The ZIP file was not found."));
     Names names;
     for (auto& s : src) names.push_back(LeafName(s));
     Dialog d;
-    d.title = L"ZIP에 추가";
-    d.text = std::to_wstring(src.size()) + L"개 항목을 다음 ZIP 파일에 추가합니다.\n" + LeafName(zip) + (inner.empty() ? L"" : L"\\" + inner) +
+    d.title = Tr(L"Add to ZIP");
+    d.text = Tr(L"Add {0} {0:item|items} to this ZIP file:", src.size()) + L"\n" + LeafName(zip) + (inner.empty() ? L"" : L"\\" + inner) +
              L"\n" + Listing(names);
-    d.buttons = {{IDOK, L"추가"}, {IDCANCEL, L"취소"}};
+    d.buttons = {{IDOK, Tr(L"Add")}, {IDCANCEL, Tr(L"Cancel")}};
     if (RunDialog(hwnd_, d) == IDOK) RunTransfer(src, place, false, from);
 }
 
@@ -754,18 +804,18 @@ void MainWindow::RunTransfer(const std::vector<std::wstring>& src, const std::ws
     std::wstring zip, inner;
     if (SplitArchive(dest, zip, inner)) {
         std::wstring base = from ? from->path() : L"";
-        return Enqueue({L"ZIP에 추가", [=](Hooks& h, Progress& p) {
+        return Enqueue({Tr(L"Add to ZIP"), [=](Hooks& h, Progress& p) {
                             OpResult r = AddToZip(src, zip, inner, h, p);
-                            if (move && r.done && r.note.empty()) r.note = L"원본은 그대로 두었습니다.";
+                            if (move && r.done && r.note.empty()) r.note = Tr(L"The originals were left in place.");
                             return r;
                         },
                         [=, this](const OpResult& r) {
                             if (from && !r.skipped && !r.cancelled && SamePath(from->path(), base)) from->list().Unmark();
                             if (finished) *finished = true;
-                            Finished(L"ZIP에 추가", r);
+                            Finished(Tr(L"Add to ZIP"), r);
                         }});
     }
-    std::wstring verb = move ? L"이동" : L"복사", base = from ? from->path() : L"";
+    std::wstring verb = move ? Tr(L"Move") : Tr(L"Copy"), base = from ? from->path() : L"";
     Enqueue({verb, [=](Hooks& h, Progress& p) { return move ? MoveItems(src, dest, h, p) : CopyItems(src, dest, h, p); },
              [=, this](const OpResult& r) {
                  if (from && !r.skipped && !r.cancelled && SamePath(from->path(), base)) from->list().Unmark();
@@ -795,7 +845,7 @@ void MainWindow::Dropped(const Names& files, const std::wstring& dest, bool move
 void MainWindow::Paste() {
     bool move = false;
     Names files = FilesFromClipboard(move);
-    if (files.empty()) return ShowStatus(L"클립보드에 붙여넣을 파일이 없습니다.");
+    if (files.empty()) return ShowStatus(Tr(L"There are no files on the clipboard."));
     if (move && !cur().inArchive()) OleSetClipboard(nullptr);  // cut files can be pasted only once
     RunTransfer(files, cur().path(), move);
 }
@@ -806,15 +856,15 @@ void MainWindow::ItemMenu(POINT pt, bool background) {
     if (p.inArchive()) {
         HMENU m = CreatePopupMenu();
         if (!background) {
-            AppendMenuW(m, MF_STRING, 1, L"열기\tEnter");
-            if (!p.list().items()[p.list().cursor()].isDir()) AppendMenuW(m, MF_STRING, C_VIEW, L"보기\tF3");
-            AppendMenuW(m, MF_STRING, C_COPY, L"선택한 항목 꺼내기…\tF5");
-            AppendMenuW(m, MF_STRING, C_DELETE, L"ZIP에서 삭제…\tF8");
+            AppendMenuW(m, MF_STRING, 1, Keyed(Tr(L"Open"), L"Enter").c_str());
+            if (!p.list().items()[p.list().cursor()].isDir()) AppendMenuW(m, MF_STRING, C_VIEW, Keyed(Tr(L"View"), L"F3").c_str());
+            AppendMenuW(m, MF_STRING, C_COPY, Keyed(std::wstring(Tr(L"Extract the selected items")) + L"…", L"F5").c_str());
+            AppendMenuW(m, MF_STRING, C_DELETE, Keyed(std::wstring(Tr(L"Delete from ZIP")) + L"…", L"F8").c_str());
             AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         }
         bool move;
-        AppendMenuW(m, MF_STRING | (FilesFromClipboard(move).empty() ? MF_GRAYED : 0), C_PASTE, L"붙여넣어 추가\tCtrl+V");
-        AppendMenuW(m, MF_STRING, C_UNPACK, L"모두 풀기…\tAlt+F9");
+        AppendMenuW(m, MF_STRING | (FilesFromClipboard(move).empty() ? MF_GRAYED : 0), C_PASTE, Keyed(Tr(L"Paste into the ZIP file"), L"Ctrl+V").c_str());
+        AppendMenuW(m, MF_STRING, C_UNPACK, Keyed(std::wstring(Tr(L"Extract all")) + L"…", L"Alt+F9").c_str());
         int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd_, nullptr);
         DestroyMenu(m);
         if (id == 1) p.OpenItem(p.list().cursor());
@@ -836,7 +886,7 @@ void MainWindow::ItemMenu(POINT pt, bool background) {
 
 void MainWindow::View() {
     auto& list = cur().list();
-    if (list.items().empty() || list.items()[list.cursor()].isDir()) return ShowStatus(L"볼 파일을 선택하세요.");
+    if (list.items().empty() || list.items()[list.cursor()].isDir()) return ShowStatus(Tr(L"Select a file to view."));
     if (cur().inArchive())
         return WithTempCopy(cur().Inner(list.CursorName()), [](const std::wstring& f) { OpenViewer({f}, 0); });
     std::vector<std::wstring> files;
@@ -852,7 +902,7 @@ void MainWindow::View() {
 void MainWindow::EditFile() {
     if (ReadOnly(cur())) return;
     auto& list = cur().list();
-    if (list.items().empty() || list.items()[list.cursor()].isDir()) return ShowStatus(L"편집할 파일을 선택하세요.");
+    if (list.items().empty() || list.items()[list.cursor()].isDir()) return ShowStatus(Tr(L"Select a file to edit."));
     RunEditor(JoinPath(cur().path(), list.items()[list.cursor()].name));
 }
 
@@ -860,7 +910,7 @@ void MainWindow::RunEditor(const std::wstring& path) {
     std::wstring file = L"\"" + path + L"\"";
     std::wstring editor = editor_.empty() ? L"notepad.exe" : editor_, dir = ParentPath(path);
     if ((INT_PTR)ShellExecuteW(hwnd_, nullptr, editor.c_str(), file.c_str(), dir.c_str(), SW_SHOWNORMAL) <= 32)
-        ShowStatus(L"편집기를 실행하지 못했습니다: " + editor);
+        ShowStatus(Tr(L"Could not start the editor: {0}", editor));
 }
 
 void MainWindow::ChooseEditor() {
@@ -869,35 +919,36 @@ void MainWindow::ChooseEditor() {
     OPENFILENAMEW o{};
     o.lStructSize = sizeof o;
     o.hwndOwner = hwnd_;
-    o.lpstrFilter = L"프로그램 (*.exe)\0*.exe\0";
+    std::wstring types = FileTypes({{Tr(L"Programs"), L"*.exe"}});
+    o.lpstrFilter = types.c_str();
     o.lpstrFile = file;
     o.nMaxFile = MAX_PATH;
-    o.lpstrTitle = L"F4로 사용할 편집기 선택";
+    o.lpstrTitle = Tr(L"Choose the editor for F4");
     o.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
     if (!GetOpenFileNameW(&o)) return;
     editor_ = file;
-    ShowStatus(L"편집기: " + LeafName(editor_));
+    ShowStatus(Tr(L"Editor: {0}", LeafName(editor_)));
 }
 
 void MainWindow::StartDelete(bool permanent) {
     auto names = cur().list().Selected();
-    if (names.empty()) return ShowStatus(L"선택한 항목이 없습니다.");
+    if (names.empty()) return ShowStatus(Tr(L"Nothing is selected."));
     if (cur().inArchive()) {
         std::wstring zip = cur().archive();
         Dialog d;
-        d.title = L"ZIP에서 삭제";
-        d.text = std::to_wstring(names.size()) + L"개 항목을 " + LeafName(zip) + L" 파일에서 삭제합니다. 되돌릴 수 없습니다." + Listing(names);
-        d.buttons = {{IDOK, L"삭제"}, {IDCANCEL, L"취소"}};
+        d.title = Tr(L"Delete from ZIP");
+        d.text = Tr(L"Delete {0} {0:item|items} from {1}? This cannot be undone.", names.size(), LeafName(zip)) + Listing(names);
+        d.buttons = {{IDOK, Tr(L"Delete")}, {IDCANCEL, Tr(L"Cancel")}};
         d.defaultId = IDCANCEL;
         if (RunDialog(hwnd_, d) != IDOK) return;
         for (auto& n : names) n = cur().Inner(n);
-        return Enqueue({L"ZIP에서 삭제", [=](Hooks& h, Progress& p) { return RemoveFromZip(zip, names, h, p); },
-                        [this](const OpResult& r) { Finished(L"ZIP에서 삭제", r); }});
+        return Enqueue({Tr(L"Delete from ZIP"), [=](Hooks& h, Progress& p) { return RemoveFromZip(zip, names, h, p); },
+                        [this](const OpResult& r) { Finished(Tr(L"Delete from ZIP"), r); }});
     }
     if (!AskDelete(hwnd_, permanent, names)) return;
     auto src = FullPaths(cur().path(), names);
-    Enqueue({L"삭제", [=](Hooks& h, Progress& p) { return DeleteItems(src, permanent, h, p); },
-             [this](const OpResult& r) { Finished(L"삭제", r); }});
+    Enqueue({Tr(L"Delete"), [=](Hooks& h, Progress& p) { return DeleteItems(src, permanent, h, p); },
+             [this](const OpResult& r) { Finished(Tr(L"Delete"), r); }});
 }
 
 void MainWindow::StartNewFolder() {
@@ -905,16 +956,16 @@ void MainWindow::StartNewFolder() {
     Panel* p = &cur();
     std::wstring dir = p->path();
     Dialog d;
-    d.title = L"새 폴더";
-    d.text = L"만들 폴더의 이름을 입력하세요.";
+    d.title = Tr(L"New folder");
+    d.text = Tr(L"Enter a name for the new folder.");
     d.hasInput = true;
-    d.input = L"새 폴더";
-    d.buttons = {{IDOK, L"만들기"}, {IDCANCEL, L"취소"}};
+    d.input = Tr(L"New folder");
+    d.buttons = {{IDOK, Tr(L"Create")}, {IDCANCEL, Tr(L"Cancel")}};
     d.validate = CheckName;
     if (RunDialog(hwnd_, d) != IDOK) return;
     std::wstring name = d.input;
-    jobs_.Quick({L"새 폴더", [=](Hooks& h, Progress&) { return MakeFolder(dir, name, h); },
-                 [=, this](const OpResult& r) { Finished(L"새 폴더", r, SamePath(p->path(), dir) ? p : nullptr, name); }});
+    jobs_.Quick({Tr(L"New folder"), [=](Hooks& h, Progress&) { return MakeFolder(dir, name, h); },
+                 [=, this](const OpResult& r) { Finished(Tr(L"New folder"), r, SamePath(p->path(), dir) ? p : nullptr, name); }});
 }
 
 void MainWindow::StartNewFile() {
@@ -922,40 +973,40 @@ void MainWindow::StartNewFile() {
     Panel* p = &cur();
     std::wstring dir = p->path();
     Dialog d;
-    d.title = L"새 파일";
-    d.text = L"만들 파일의 이름을 확장자까지 입력하세요.";
+    d.title = Tr(L"New file");
+    d.text = Tr(L"Enter a name for the new file, with its extension.");
     d.hasInput = true;
-    d.input = L"새 파일.txt";
-    d.check = L"만든 뒤 편집기로 열기";
+    d.input = Tr(L"New file.txt");
+    d.check = Tr(L"Open it in the editor");
     d.checked = true;
-    d.buttons = {{IDOK, L"만들기"}, {IDCANCEL, L"취소"}};
+    d.buttons = {{IDOK, Tr(L"Create")}, {IDCANCEL, Tr(L"Cancel")}};
     d.validate = CheckName;
     if (RunDialog(hwnd_, d) != IDOK) return;
     std::wstring name = d.input;
-    jobs_.Quick({L"새 파일", [=](Hooks& h, Progress&) { return MakeFile(dir, name, h); },
+    jobs_.Quick({Tr(L"New file"), [=](Hooks& h, Progress&) { return MakeFile(dir, name, h); },
                  [=, this, edit = d.checked](const OpResult& r) {
-                     Finished(L"새 파일", r, SamePath(p->path(), dir) ? p : nullptr, name);
+                     Finished(Tr(L"New file"), r, SamePath(p->path(), dir) ? p : nullptr, name);
                      if (edit && r.done) RunEditor(JoinPath(dir, name));
                  }});
 }
 
 void MainWindow::SelectPattern(bool mark) {
     Dialog d;
-    d.title = mark ? L"패턴으로 선택" : L"패턴으로 선택 해제";
-    d.text = L"이름 일부나 *와 ?를 쓴 패턴을 입력하세요.\n"
-             L"여러 개는 ;로 나누고, 뺄 것은 | 뒤에 적습니다.\n\n"
-             L"예: *.jpg;*.png     예: *.* | *.bak";
+    d.title = mark ? Tr(L"Select by pattern") : Tr(L"Deselect by pattern");
+    d.text = Tr(L"Enter a part of the name, or a pattern with * and ?.\n"
+                L"Separate several with ; and write what to leave out after |.\n\n"
+                L"Examples: *.jpg;*.png     *.* | *.bak");
     d.hasInput = true;
     d.input = pattern_;
-    d.check = L"폴더도 포함";
+    d.check = Tr(L"Folders too");
     d.checked = patternDirs_;
-    d.buttons = {{IDOK, mark ? L"선택" : L"선택 해제"}, {IDCANCEL, L"취소"}};
-    d.validate = [](const std::wstring& s) { return NamePattern(s).empty() ? L"패턴을 입력하세요." : L""; };
+    d.buttons = {{IDOK, mark ? Tr(L"Select") : Tr(L"Deselect")}, {IDCANCEL, Tr(L"Cancel")}};
+    d.validate = [](const std::wstring& s) { return NamePattern(s).empty() ? Tr(L"Enter a pattern.") : L""; };
     if (RunDialog(hwnd_, d) != IDOK) return;
     pattern_ = d.input;
     patternDirs_ = d.checked;
     if (!cur().list().MarkMatching(NamePattern(pattern_), mark, patternDirs_))
-        ShowStatus(mark ? L"패턴에 맞는 항목이 없습니다: " + pattern_ : L"패턴에 맞는 선택 항목이 없습니다: " + pattern_);
+        ShowStatus(mark ? Tr(L"No item matches the pattern: {0}", pattern_) : Tr(L"No selected item matches the pattern: {0}", pattern_));
 }
 
 // One per line. On ".." it is the open folder itself.
@@ -965,40 +1016,41 @@ void MainWindow::CopyNames(bool paths) {
     std::wstring s;
     for (auto& n : names) s += (s.empty() ? L"" : L"\r\n") + (paths ? JoinPath(p.path(), n) : n);
     if (names.empty()) s = paths ? p.path() : LeafName(p.path());
-    if (!CopyText(hwnd_, s)) return ShowStatus(L"클립보드에 복사하지 못했습니다.");
-    ShowStatus((paths ? L"경로를 복사했습니다: " : L"이름을 복사했습니다: ") + (names.size() > 1 ? std::to_wstring(names.size()) + L"개" : s));
+    if (!CopyText(hwnd_, s)) return ShowStatus(Tr(L"Could not copy to the clipboard."));
+    if (names.size() > 1) ShowStatus(paths ? Tr(L"Copied {0} {0:path|paths}.", names.size()) : Tr(L"Copied {0} {0:name|names}.", names.size()));
+    else ShowStatus(paths ? Tr(L"Copied the path: {0}", s) : Tr(L"Copied the name: {0}", s));
 }
 
 void MainWindow::StartRename(Panel& panel, const std::wstring& from, const std::wstring& to) {
     Panel* p = &panel;
     std::wstring dir = p->path(), path = JoinPath(dir, from);
-    jobs_.Quick({L"이름 변경", [=](Hooks& h, Progress&) { return RenameItem(path, to, h); },
+    jobs_.Quick({Tr(L"Rename"), [=](Hooks& h, Progress&) { return RenameItem(path, to, h); },
                  [=, this](const OpResult& r) {
-                     Finished(L"이름 변경", r, SamePath(p->path(), dir) ? p : nullptr, r.done ? to : from);
+                     Finished(Tr(L"Rename"), r, SamePath(p->path(), dir) ? p : nullptr, r.done ? to : from);
                  }});
 }
 
 void MainWindow::StartUndo() {
-    if (jobs_.busy()) return ShowStatus(L"진행 중인 작업이 끝난 뒤에 되돌릴 수 있습니다.");
-    if (undo_.empty()) return ShowStatus(L"되돌릴 작업이 없습니다.");
+    if (jobs_.busy()) return ShowStatus(Tr(L"You can undo once the current operation has finished."));
+    if (undo_.empty()) return ShowStatus(Tr(L"There is nothing to undo."));
     UndoRecord rec = undo_.back();
     bool bins = std::any_of(rec.steps.begin(), rec.steps.end(), [](auto& s) { return s.kind == UndoStep::CreatedTree; });
     if (bins) {
         Dialog d;
-        d.title = L"실행 취소";
-        d.text = rec.title + L"\n\n이 작업으로 만들어진 파일을 휴지통으로 보냅니다.";
-        d.buttons = {{IDOK, L"되돌리기"}, {IDCANCEL, L"취소"}};
+        d.title = Tr(L"Undo");
+        d.text = rec.title + L"\n\n" + Tr(L"The files that this operation created go to the Recycle Bin.");
+        d.buttons = {{IDOK, Tr(L"Undo it")}, {IDCANCEL, Tr(L"Cancel")}};
         if (RunDialog(hwnd_, d) != IDOK) return;
     }
     undo_.pop_back();
-    Enqueue({L"실행 취소", [=](Hooks& h, Progress& p) { return Undo(rec, h, p); },
-             [this](const OpResult& r) { Finished(L"실행 취소", r); }});
+    Enqueue({Tr(L"Undo"), [=](Hooks& h, Progress& p) { return Undo(rec, h, p); },
+             [this](const OpResult& r) { Finished(Tr(L"Undo"), r); }});
 }
 
 // ---- Tools ----
 
 bool MainWindow::ReadOnly(const Panel& p) {
-    if (p.inArchive()) ShowStatus(L"ZIP 안에서는 할 수 없는 작업입니다. F5로 꺼낸 뒤 작업하세요.");
+    if (p.inArchive()) ShowStatus(Tr(L"This is not possible inside a ZIP file. Extract the files with F5 first."));
     return p.inArchive();
 }
 
@@ -1018,11 +1070,11 @@ void MainWindow::Search(const std::wstring& name) {
 bool MainWindow::RunFound(HWND owner, FoundAction a, const std::vector<std::wstring>& found, SearchHost::Done done) {
     auto src = WithoutNested(found);  // what is inside a chosen folder goes along with it
     bool move = a == FoundAction::Move, transfer = move || a == FoundAction::Copy;
-    std::wstring verb = !transfer ? L"삭제" : move ? L"이동" : L"복사";
+    std::wstring verb = !transfer ? Tr(L"Delete") : move ? Tr(L"Move") : Tr(L"Copy");
     std::wstring dest = cur().inArchive() ? ParentPath(cur().archive()) : cur().path();
     std::vector<std::wstring> names;  // the same name can be there twice, so each with its folder
     for (auto& s : src) names.push_back(LeafName(s) + L"  (" + LeafName(ParentPath(s)) + L")");
-    if (transfer ? !AskFolder(owner, verb, verb + L"합니다.", names, dest) : !AskDelete(owner, a == FoundAction::Erase, names)) return false;
+    if (transfer ? !AskFolder(owner, verb, TransferQuestion(move, names.size()), names, dest) : !AskDelete(owner, a == FoundAction::Erase, names)) return false;
     auto gone = std::make_shared<std::vector<std::wstring>>();
     Enqueue({verb, [=](Hooks& h, Progress& p) {
                  std::vector<std::wstring> there;  // the list can be older than the disk
@@ -1032,7 +1084,7 @@ bool MainWindow::RunFound(HWND owner, FoundAction a, const std::vector<std::wstr
                      r = !transfer ? DeleteItems(there, a == FoundAction::Erase, h, p) : move ? MoveItems(there, dest, h, p) : CopyItems(there, dest, h, p);
                  if (there.size() < src.size()) {
                      r.skipped += (int)(src.size() - there.size());
-                     if (r.note.empty()) r.note = L"이미 없어진 항목이 있습니다.";
+                     if (r.note.empty()) r.note = Tr(L"Some items were already gone.");
                  }
                  for (auto& s : src) if (!Stat(s).exists()) gone->push_back(s);
                  return r;
@@ -1056,19 +1108,27 @@ void MainWindow::Usage() {
 
 void MainWindow::CommandPalette() {
     std::vector<PaletteItem> v;
+    // The English words find a command in any language.
+    auto words = [](Msg find, Msg title) { return std::wstring(Tr(find)) + L" " + find.key + L" " + title.key; };
     for (size_t i = 0; i < spaces_.size(); ++i)
-        v.push_back({L"작업 공간", spaces_[i].name, L"", [this, i] { OpenSpace(i); }});
-    for (auto& f : g.favs) v.push_back({L"즐겨찾기", f.label, f.path, [this, p = f.path] { cur().Go(p); }});
+        v.push_back({Tr(L"Workspace"), spaces_[i].name, L"", [this, i] { OpenSpace(i); }});
+    for (auto& f : g.favs) v.push_back({Tr(L"Favorite"), f.label, f.path, [this, p = f.path] { cur().Go(p); }});
     for (auto& f : g.recent)
-        if (!SamePath(f, cur().path())) v.push_back({L"최근 폴더", LeafName(f), f, [this, f] { cur().Go(f); }, true});
-    for (auto& c : kCommands) v.push_back({L"명령", c.title, c.keys, [this, id = c.id] { Command(id); }, false, c.find});
+        if (!SamePath(f, cur().path())) v.push_back({Tr(L"Recent"), LeafName(f), f, [this, f] { cur().Go(f); }, true});
+    for (auto& c : kCommands) v.push_back({Tr(L"Command"), Tr(c.title), Tr(c.keys), [this, id = c.id] { Command(id); }, false, words(c.find, c.title)});
+    for (size_t i = 0; i <= UiLanguages().size(); ++i) {
+        const UiLanguage* l = i ? &UiLanguages()[i - 1] : nullptr;
+        if (l && !l->ready()) continue;
+        v.push_back({Tr(L"Command"), l ? Tr(L"Language: {0}", l->name) : Tr(L"Follow the Windows language"), L"",
+                     [this, i] { Command(C_LANG_SYS + (int)i); }, false, std::wstring(L"language ") + (l ? l->code : L"")});
+    }
     for (auto& t : toolbar_.items)
-        if (t.kind == ToolItem::Program) v.push_back({L"도구", toolbar_.NameOf(t), t.target, [this, t] { OpenTool(t); }});
+        if (t.kind == ToolItem::Program) v.push_back({Tr(L"Tool"), toolbar_.NameOf(t), t.target, [this, t] { OpenTool(t); }});
     std::wstring here = cur().path();
     for (auto& e : cur().list().items()) {
         if (e.isParent()) continue;
         std::wstring name = e.name;
-        v.push_back({e.isDir() ? L"폴더" : L"파일", name, L"", [=, this] {
+        v.push_back({e.isDir() ? Tr(L"Folder") : Tr(L"File"), name, L"", [=, this] {
                          if (!SamePath(cur().path(), here)) return;
                          auto& now = cur().list().items();
                          for (size_t i = 0; i < now.size(); ++i)
@@ -1082,9 +1142,9 @@ void MainWindow::CommandPalette() {
         std::vector<PaletteItem> r;
         if (q.find_first_of(L":\\/%") != std::wstring::npos) {
             std::wstring p = NormalizePath(q, here);
-            r.push_back({L"이동", p, L"", [this, p] { cur().Go(p); }, true});
+            r.push_back({Tr(L"Go to"), p, L"", [this, p] { cur().Go(p); }, true});
         }
-        r.push_back({L"검색", L"'" + q + L"' 이름을 하위 폴더까지 찾기", L"", [this, q] { Search(q); }});
+        r.push_back({Tr(L"Search"), Tr(L"Find the name '{0}' here and in subfolders", q), L"", [this, q] { Search(q); }});
         return r;
     });
 }
@@ -1102,10 +1162,10 @@ void MainWindow::SpacesMenu() {
         AppendMenuW(m, MF_STRING | (spaces_[i].name == space_ ? MF_CHECKED : 0), 100 + i, (key + text(spaces_[i].name)).c_str());
         AppendMenuW(del, MF_STRING, 300 + i, text(spaces_[i].name).c_str());
     }
-    if (spaces_.empty()) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, L"저장된 작업 공간이 없습니다");
+    if (spaces_.empty()) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, Tr(L"No saved workspaces"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING, 1, L"현재 탭들을 작업 공간으로 저장(&S)…");
-    if (!spaces_.empty()) AppendMenuW(m, MF_POPUP, (UINT_PTR)del, L"삭제(&D)");
+    AppendMenuW(m, MF_STRING, 1, (std::wstring(Tr(L"&Save the open tabs as a workspace")) + L"…").c_str());
+    if (!spaces_.empty()) AppendMenuW(m, MF_POPUP, (UINT_PTR)del, Tr(L"&Delete"));
     else DestroyMenu(del);
     POINT p{search_.left, search_.bottom + S(2)};
     toolbar_.Below(C_SPACES, p);
@@ -1119,12 +1179,12 @@ void MainWindow::SpacesMenu() {
 
 void MainWindow::SaveSpace() {
     Dialog d;
-    d.title = L"작업 공간 저장";
-    d.text = L"양쪽 패널의 탭과 정렬, 사이드바 상태를 이름을 붙여 저장합니다.\n같은 이름이 있으면 바꿉니다.";
+    d.title = Tr(L"Save workspace");
+    d.text = Tr(L"Saves the tabs, sorting and sidebars of both panels under a name.\nA workspace with the same name is replaced.");
     d.hasInput = true;
     d.input = space_.empty() ? LeafName(cur().path()) : space_;
-    d.buttons = {{IDOK, L"저장"}, {IDCANCEL, L"취소"}};
-    d.validate = [](const std::wstring& s) { return s.find_first_not_of(L" ") == std::wstring::npos ? L"이름을 입력하세요." : L""; };
+    d.buttons = {{IDOK, Tr(L"Save")}, {IDCANCEL, Tr(L"Cancel")}};
+    d.validate = [](const std::wstring& s) { return s.find_first_not_of(L" ") == std::wstring::npos ? Tr(L"Enter a name.") : L""; };
     if (RunDialog(hwnd_, d) != IDOK) return;
     Space w{d.input, {}};
     w.name.erase(0, w.name.find_first_not_of(L' '));
@@ -1137,9 +1197,9 @@ void MainWindow::SaveSpace() {
     auto i = std::find_if(spaces_.begin(), spaces_.end(), [&](auto& x) { return x.name == w.name; });
     if (i != spaces_.end()) *i = std::move(w);
     else if (spaces_.size() < 100) spaces_.push_back(std::move(w));
-    else return ShowStatus(L"작업 공간은 100개까지 저장할 수 있습니다.");
+    else return ShowStatus(Tr(L"No more than 100 workspaces can be saved."));
     Save();
-    ShowStatus(L"작업 공간을 저장했습니다: " + space_);
+    ShowStatus(Tr(L"Workspace saved: {0}", space_));
 }
 
 void MainWindow::OpenSpace(size_t i) {
@@ -1153,15 +1213,15 @@ void MainWindow::OpenSpace(size_t i) {
     Layout();
     Activate(w.s.GetInt("active", 0) == 1);
     SetFocus(cur().list().hwnd());
-    ShowStatus(L"작업 공간: " + space_);
+    ShowStatus(Tr(L"Workspace: {0}", space_));
 }
 
 void MainWindow::DeleteSpace(size_t i) {
     if (i >= spaces_.size()) return;
     Dialog d;
-    d.title = L"작업 공간 삭제";
-    d.text = L"'" + spaces_[i].name + L"' 작업 공간을 목록에서 지웁니다.\n폴더와 파일은 그대로 남습니다.";
-    d.buttons = {{IDOK, L"삭제"}, {IDCANCEL, L"취소"}};
+    d.title = Tr(L"Delete workspace");
+    d.text = Tr(L"Remove the workspace '{0}' from the list?\nFolders and files stay as they are.", spaces_[i].name);
+    d.buttons = {{IDOK, Tr(L"Delete")}, {IDCANCEL, Tr(L"Cancel")}};
     if (RunDialog(hwnd_, d) != IDOK) return;
     if (space_ == spaces_[i].name) space_.clear();
     spaces_.erase(spaces_.begin() + (ptrdiff_t)i);
@@ -1190,13 +1250,13 @@ void MainWindow::UpdateQuickView() {
     if (!quick_) return;
     auto& list = cur().list();
     std::wstring path, note;
-    if (list.items().empty() || list.items()[list.cursor()].isParent()) note = L"파일을 선택하면 여기에 미리 보여 줍니다.";
+    if (list.items().empty() || list.items()[list.cursor()].isParent()) note = Tr(L"Select a file to preview it here.");
     else {
         const Entry& e = list.items()[list.cursor()];
         path = JoinPath(cur().path(), e.name);
-        if (e.isDir()) note = L"폴더입니다: " + e.name;
-        else if (cur().inArchive()) note = L"ZIP 안의 파일은 F3으로 볼 수 있습니다.";
-        else if (e.attr & (FILE_ATTRIBUTE_OFFLINE | 0x00400000 /* RECALL_ON_DATA_ACCESS */)) note = L"온라인 전용 파일입니다. 열면 내려받으므로 미리 보지 않습니다.";
+        if (e.isDir()) note = Tr(L"This is a folder: {0}", e.name);
+        else if (cur().inArchive()) note = Tr(L"Press F3 to view a file inside a ZIP file.");
+        else if (e.attr & (FILE_ATTRIBUTE_OFFLINE | 0x00400000 /* RECALL_ON_DATA_ACCESS */)) note = Tr(L"This file is online-only. Opening it would download it, so there is no preview.");
         FILETIME t = e.mtime;
         path += L"|" + std::to_wstring(e.size) + L"|" + std::to_wstring(((ULONGLONG)t.dwHighDateTime << 32) | t.dwLowDateTime);
     }
@@ -1213,7 +1273,7 @@ void MainWindow::MultiRename() {
     std::vector<RenameItemIn> items;
     for (auto& e : all)
         if (!e.isParent() && (marked ? e.marked : !e.isDir())) items.push_back({e.name, e.isDir(), e.mtime});
-    if (items.empty()) return ShowStatus(L"이름을 바꿀 파일이 없습니다.");
+    if (items.empty()) return ShowStatus(Tr(L"There are no files to rename."));
     // Hidden files take part in the check for clashes, so the folder is read once more.
     std::wstring dir = p.path();
     auto present = std::make_shared<std::vector<std::wstring>>();
@@ -1223,8 +1283,8 @@ void MainWindow::MultiRename() {
                  },
                  [=, this](const OpResult&) {
                      OpenMultiRename(dir, items, *present, [this](const std::wstring& d, const RenameList& v) {
-                         Enqueue({L"이름 변경", [=](Hooks& h, Progress& q) { return RenameMany(d, v, h, q); },
-                                  [this](const OpResult& r) { Finished(L"이름 변경", r); }});
+                         Enqueue({Tr(L"Rename"), [=](Hooks& h, Progress& q) { return RenameMany(d, v, h, q); },
+                                  [this](const OpResult& r) { Finished(Tr(L"Rename"), r); }});
                      });
                  }});
 }
@@ -1232,9 +1292,9 @@ void MainWindow::MultiRename() {
 void MainWindow::Compare() {
     for (Panel* p : p_) if (ReadOnly(*p)) return;
     OpenCompare(p_[0]->path(), p_[1]->path(), [this](const std::vector<SyncOp>& ops, std::function<void()> after) {
-        Enqueue({L"동기화", [=](Hooks& h, Progress& q) { return SyncItems(ops, h, q); },
+        Enqueue({Tr(L"Synchronize"), [=](Hooks& h, Progress& q) { return SyncItems(ops, h, q); },
                  [=, this](const OpResult& r) {
-                     Finished(L"동기화", r);
+                     Finished(Tr(L"Synchronize"), r);
                      after();
                  }});
     });
@@ -1253,12 +1313,12 @@ void MainWindow::CompareText() {
     };
     auto here = files(cur(), true);
     if (here.size() == 2) return OpenTextCompare(here[0], here[1]);
-    if (here.size() > 2) return ShowStatus(L"비교할 파일을 두 개만 선택하세요.");
+    if (here.size() > 2) return ShowStatus(Tr(L"Select no more than two files to compare."));
     if (here.empty()) here = files(cur(), false);
-    if (here.empty()) return ShowStatus(L"비교할 파일을 선택하세요.");
+    if (here.empty()) return ShowStatus(Tr(L"Select a file to compare."));
     Panel& o = *p_[!active_];
     auto there = files(o, true);
-    if (there.size() > 1) return ShowStatus(L"반대쪽에서 비교할 파일을 하나만 선택하세요.");
+    if (there.size() > 1) return ShowStatus(Tr(L"Select only one file to compare in the other panel."));
     if (there.empty()) {
         for (auto& e : o.list().items())
             if (!e.isDir() && SamePath(e.name, LeafName(here[0]))) there = {JoinPath(o.path(), e.name)};
@@ -1274,7 +1334,7 @@ void MainWindow::Checksums() {
     Panel& p = cur();
     if (ReadOnly(p)) return;
     auto names = p.list().Selected();
-    if (names.empty()) return ShowStatus(L"선택한 항목이 없습니다.");
+    if (names.empty()) return ShowStatus(Tr(L"Nothing is selected."));
     OpenChecksums(FullPaths(p.path(), names), {[this](const std::wstring& path) {
                                                    SetForegroundWindow(hwnd_);
                                                    cur().Go(ParentPath(path), LeafName(path));
@@ -1286,7 +1346,7 @@ void MainWindow::Pack() {
     Panel* p = &cur();
     if (ReadOnly(*p)) return;
     auto names = p->list().Selected();
-    if (names.empty()) return ShowStatus(L"선택한 항목이 없습니다.");
+    if (names.empty()) return ShowStatus(Tr(L"Nothing is selected."));
     std::wstring stem = LeafName(p->path());
     if (names.size() == 1) {
         stem = names[0];
@@ -1298,24 +1358,24 @@ void MainWindow::Pack() {
     while (!stem.empty() && (stem.back() == L':' || stem.back() == L'.')) stem.pop_back();
     std::wstring base = p->path();
     Dialog d;
-    d.title = L"ZIP으로 압축";
-    d.text = std::to_wstring(names.size()) + L"개 항목을 다음 ZIP 파일로 압축합니다." + Listing(names);
+    d.title = Tr(L"Compress to ZIP");
+    d.text = Tr(L"Compress {0} {0:item|items} to this ZIP file:", names.size()) + Listing(names);
     d.hasInput = true;
     d.input = JoinPath(base, stem + L".zip");  // next to what goes into it
-    d.buttons = {{IDOK, L"압축"}, {IDCANCEL, L"취소"}};
+    d.buttons = {{IDOK, Tr(L"Compress")}, {IDCANCEL, Tr(L"Cancel")}};
     d.validate = [=](const std::wstring& s) {
         std::wstring f = NormalizePath(s, base);
-        if (s.find_first_not_of(L" \"") == std::wstring::npos || IsRoot(f)) return std::wstring(L"만들 파일의 경로를 입력하세요.");
+        if (s.find_first_not_of(L" \"") == std::wstring::npos || IsRoot(f)) return std::wstring(Tr(L"Enter the path of the new file."));
         return CheckName(LeafName(f));
     };
     if (RunDialog(hwnd_, d) != IDOK) return;
     std::wstring zip = NormalizePath(d.input, base);
     if (!IsZipName(zip)) zip += L".zip";
     auto src = FullPaths(base, names);
-    Enqueue({L"압축", [=](Hooks& h, Progress& q) { return PackItems(src, zip, h, q); },
+    Enqueue({Tr(L"Compress"), [=](Hooks& h, Progress& q) { return PackItems(src, zip, h, q); },
              [=, this](const OpResult& r) {
                  if (!r.skipped && !r.cancelled && SamePath(p->path(), base)) p->list().Unmark();
-                 Finished(L"압축", r);
+                 Finished(Tr(L"Compress"), r);
              }});
 }
 
@@ -1326,20 +1386,20 @@ void MainWindow::Unpack() {
     else
         for (auto& n : p->list().Selected())
             if (IsZipName(n)) zips.push_back(JoinPath(p->path(), n));
-    if (zips.empty()) return ShowStatus(L"풀 ZIP 파일을 선택하세요.");
+    if (zips.empty()) return ShowStatus(Tr(L"Select the ZIP files to extract."));
     for (auto& z : zips) names.push_back(LeafName(z));
     Panel* o = p_[!active_];
     std::wstring here = ParentPath(zips[0]);
     Dialog d;
-    d.title = L"ZIP 압축 풀기";
-    d.text = L"다음 폴더에 압축을 풉니다." + Listing(names);
+    d.title = Tr(L"Extract ZIP files");
+    d.text = Tr(L"Extract to this folder:") + Listing(names);
     d.hasInput = true;
     d.input = o->inArchive() ? here : o->path();
-    d.check = L"ZIP마다 같은 이름의 폴더를 만들어 풀기";
+    d.check = Tr(L"Into a folder of its own for each ZIP file");
     d.checked = true;
-    d.buttons = {{IDOK, L"풀기"}, {IDCANCEL, L"취소"}};
+    d.buttons = {{IDOK, Tr(L"Extract")}, {IDCANCEL, Tr(L"Cancel")}};
     d.validate = [](const std::wstring& s) {
-        return s.find_first_not_of(L" \"") == std::wstring::npos ? L"폴더 경로를 입력하세요." : L"";
+        return s.find_first_not_of(L" \"") == std::wstring::npos ? Tr(L"Enter the path of a folder.") : L"";
     };
     if (RunDialog(hwnd_, d) != IDOK) return;
     std::wstring dest = NormalizePath(d.input, here);
@@ -1353,10 +1413,10 @@ void MainWindow::Unpack() {
 
 void MainWindow::Extract(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Panel* from) {
     std::wstring base = from->path();
-    Enqueue({L"압축 풀기", [=](Hooks& h, Progress& q) { return ExtractItems(zip, items, dest, h, q); },
+    Enqueue({Tr(L"Extract"), [=](Hooks& h, Progress& q) { return ExtractItems(zip, items, dest, h, q); },
              [=, this](const OpResult& r) {
                  if (!r.skipped && !r.cancelled && SamePath(from->path(), base)) from->list().Unmark();
-                 Finished(L"압축 풀기", r);
+                 Finished(Tr(L"Extract"), r);
              }});
 }
 
@@ -1389,11 +1449,11 @@ void MainWindow::WithTempCopy(const std::wstring& inner, std::function<void(cons
         }
     }
     std::wstring zip = cur().archive(), dir = JoinPath(temp_, std::to_wstring(++tempCount_));
-    ShowStatus(L"압축을 푸는 중…");
+    ShowStatus(Tr(L"Extracting…"));
     jobs_.Quick({L"", [=](Hooks& h, Progress& q) { return ExtractItems(zip, {inner}, dir, h, q); },
                  [=](const OpResult& r) {
                      if (r.done) { ShowStatus(L""); use(JoinPath(dir, LeafName(inner))); }
-                     else ShowStatus(r.cancelled ? L"" : r.note.empty() ? L"파일을 꺼내지 못했습니다." : r.note);
+                     else ShowStatus(r.cancelled ? L"" : r.note.empty() ? Tr(L"Could not extract the file.") : r.note);
                  }});
 }
 
@@ -1551,9 +1611,9 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             if (jobs_.busy()) {
                 if (closing_) return 0;
                 Dialog d;
-                d.title = L"HDir 종료";
-                d.text = L"파일 작업이 진행 중입니다. 작업을 중단하고 종료할까요?\n이미 끝난 파일은 그대로 남습니다.";
-                d.buttons = {{IDOK, L"중단하고 종료"}, {IDCANCEL, L"계속 작업"}};
+                d.title = Tr(L"Close HDir");
+                d.text = Tr(L"A file operation is still running. Stop it and close HDir?\nFiles that are already finished stay as they are.");
+                d.buttons = {{IDOK, Tr(L"Stop and close")}, {IDCANCEL, Tr(L"Keep working")}};
                 d.defaultId = IDCANCEL;
                 if (RunDialog(hwnd_, d) != IDOK) return 0;
                 closing_ = true;

@@ -293,7 +293,7 @@ private:
             if (shown_[i] < 0) {
                 RECT r{0, y, half * 2, y + rowH_};
                 Fill(p.dc, r, t.window);
-                Text(p.dc, L"⋯  같은 줄 " + std::to_wstring(-shown_[i]) + L"개  ⋯", r, i >= a && i <= b ? t.accent : t.dim, g.font, DT_CENTER);
+                Text(p.dc, L"⋯  " + Tr(L"{0} equal {0:line|lines}", -shown_[i]) + L"  ⋯", r, i >= a && i <= b ? t.accent : t.dim, g.font, DT_CENTER);
                 continue;
             }
             const DiffRow& d = c_.rows[shown_[i]];
@@ -459,46 +459,58 @@ private:
 class DiffWindow : public ToolWindow {
 public:
     DiffWindow(const std::wstring& l, const std::wstring& r) : left_(l), right_(r) {
-        Create(L"텍스트 비교 - HDir", 1160, 720);
+        Create(1160, 720);
         if (!l.empty() && !r.empty()) Compare();
-        else Status(L"비교할 두 파일을 정한 뒤 '비교'를 누르세요.");
+        else Status(Tr(L"Choose the two files, then press 'Compare'."));
     }
     ~DiffWindow() override { if (stop_) *stop_ = true; }
 
 private:
     HWND Body() const override { return view_.hwnd(); }
+    std::wstring Title() const override {
+        return shownL_.empty() && !running_ ? std::wstring(Tr(L"Compare text")) : LeafName(left_) + L" ↔ " + LeafName(right_);
+    }
+    void Relabel() override {
+        if (running_) return;
+        if (shownL_.empty()) return Status(Tr(L"Choose the two files, then press 'Compare'."));
+        view_.empty = Explain(view_.data());
+        Summary();
+    }
 
     void Build() override {
-        leftE_ = Edit(D_LEFT, left_, L"왼쪽 파일");
+        leftE_ = Edit(D_LEFT, left_, Mark(L"Left file"));
         pickL_ = Button(D_PICK_L, L"…");
-        rightE_ = Edit(D_RIGHT, right_, L"오른쪽 파일");
+        rightE_ = Edit(D_RIGHT, right_, Mark(L"Right file"));
         pickR_ = Button(D_PICK_R, L"…");
-        go_ = Button(D_GO, L"비교", true);
-        prev_ = Button(D_PREV, L"이전 차이");
-        next_ = Button(D_NEXT, L"다음 차이");
-        swap_ = Button(D_SWAP, L"좌우 바꾸기");
-        only_ = AddCheck(D_ONLY, L"다른 곳만 표시", false);
-        space_ = AddCheck(D_SPACE, L"공백 무시", false);
-        case_ = AddCheck(D_CASE, L"대소문자 무시", false);
+        go_ = Button(D_GO, Mark(L"Compare"), true);
+        prev_ = Button(D_PREV, Mark(L"Previous"));
+        next_ = Button(D_NEXT, Mark(L"Next"));
+        swap_ = Button(D_SWAP, Mark(L"Swap sides"));
+        only_ = AddCheck(D_ONLY, Mark(L"Only differences"), false);
+        space_ = AddCheck(D_SPACE, Mark(L"Ignore spaces"), false);
+        case_ = AddCheck(D_CASE, Mark(L"Ignore case"), false);
         view_.onMove = [this] { Summary(); };
         view_.onStep = [this](bool back) { Step(back); };
         view_.Create(hwnd_);
     }
 
     void Layout(int w, int h) override {
-        int x = S(14), y = S(12), right = w - S(14), bw = S(90), each = (right - x - bw - S(24)) / 2, e = S(26), dots = S(30);
+        int x = S(14), y = S(12), right = w - S(14), bw = ButtonWidth(go_, 90, {Mark(L"Compare"), Mark(L"Stop")}), each = (right - x - bw - S(24)) / 2, e = S(26), dots = S(30);
         Place(leftE_, x, y, each - dots - S(4), e);
         Place(pickL_, x + each - dots, y, dots, e);
         Place(rightE_, x + each + S(12), y, each - dots - S(4), e);
         Place(pickR_, x + each + S(12) + each - dots, y, dots, e);
         Place(go_, right - bw, y - 1, bw, S(28));
         y += S(36);
-        Place(prev_, x, y, S(86), S(27));
-        Place(next_, x + S(92), y, S(86), S(27));
-        int cx = PlaceCheck(only_, x + S(196), y);
+        int pw = ButtonWidth(prev_, 86), nw = ButtonWidth(next_, 86), sw = ButtonWidth(swap_, 100);
+        Place(prev_, x, y, pw, S(27));
+        Place(next_, x + pw + S(6), y, nw, S(27));
+        Place(swap_, right - sw, y, sw, S(27));
+        int cx = x + pw + nw + S(24);
+        if (cx + CheckW(only_) + CheckW(space_) + CheckW(case_) > right - sw) { cx = x; y += S(32); }  // a line of their own
+        cx = PlaceCheck(only_, cx, y);
         cx = PlaceCheck(space_, cx, y);
         PlaceCheck(case_, cx, y);
-        Place(swap_, right - S(100), y, S(100), S(27));
         y += S(38);
         Place(view_.hwnd(), x, y, right - x, h - y - S(40));
         view_.Restyle();
@@ -530,11 +542,12 @@ private:
         OPENFILENAMEW o{};
         o.lStructSize = sizeof o;
         o.hwndOwner = hwnd_;
-        o.lpstrFilter = L"모든 파일 (*.*)\0*.*\0";
+        std::wstring types = FileTypes({{Tr(L"All files"), L"*.*"}});
+        o.lpstrFilter = types.c_str();
         o.lpstrFile = file.data();
         o.nMaxFile = (DWORD)file.size();
         o.lpstrInitialDir = dir.c_str();
-        o.lpstrTitle = L"비교할 파일 선택";
+        o.lpstrTitle = Tr(L"Choose a file to compare");
         o.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
         if (!GetOpenFileNameW(&o)) return;
         SetWindowTextW(edit, file.c_str());
@@ -543,16 +556,16 @@ private:
 
     void Compare() {
         std::wstring l = TextOf(leftE_), r = TextOf(rightE_);
-        if (l.empty() || r.empty()) return Status(L"비교할 두 파일을 정하세요.", true);
+        if (l.empty() || r.empty()) return Status(Tr(L"Choose the two files to compare."), true);
         left_ = NormalizePath(l, ParentPath(left_));
         right_ = NormalizePath(r, ParentPath(right_));
         if (stop_) *stop_ = true;
         // The same files once more, after an edit or with other options: stay at the same place.
         again_ = SamePath(left_, shownL_) && SamePath(right_, shownR_);
         running_ = true;
-        SetWindowTextW(go_, L"중지");
-        SetWindowTextW(hwnd_, (LeafName(left_) + L" ↔ " + LeafName(right_) + L" - HDir").c_str());
-        Status(L"비교하는 중…");
+        SetLabel(go_, Mark(L"Stop"));
+        UpdateTitle();
+        Status(Tr(L"Comparing…"));
         stop_ = std::make_shared<std::atomic<bool>>(false);
         opt_ = {IsOn(space_), IsOn(case_)};
         std::thread([l = left_, r = right_, o = opt_, stop = stop_, run = ++run_, h = hwnd_] {
@@ -569,17 +582,10 @@ private:
         std::unique_ptr<Done> d((Done*)l);
         if (d->run != run_) return;
         running_ = false;
-        SetWindowTextW(go_, L"비교");
-        if (*stop_) return Status(L"중지됨");
+        SetLabel(go_, Mark(L"Compare"));
+        if (*stop_) return Status(Tr(L"Stopped"));
         const TextComparison& c = d->c;
-        view_.empty.clear();
-        if (!c.compared) {
-            view_.empty = !c.left.problem.empty() ? L"왼쪽: " + c.left.problem : L"오른쪽: " + c.right.problem;
-            if (c.bytes == 1) view_.empty += L"  두 파일의 내용은 완전히 같습니다.";
-            if (c.bytes == 0)
-                view_.empty += L"  두 파일의 내용이 다릅니다. (" + FormatSize(c.left.size) + L" / " + FormatSize(c.right.size) + L", 처음 다른 위치: " +
-                               std::to_wstring(c.at + 1) + L"번째 바이트)";
-        } else if (c.rows.empty()) view_.empty = L"두 파일 모두 비어 있습니다.";
+        view_.empty = Explain(c);
         changed_ = onlyL_ = onlyR_ = 0;
         for (auto& q : c.rows) if (!q.same) ++(q.left < 0 ? onlyR_ : q.right < 0 ? onlyL_ : changed_);
         int cursor = view_.cursor(), top = view_.top();
@@ -592,9 +598,19 @@ private:
         SetFocus(view_.hwnd());
     }
 
+    // What is shown instead of the lines, if anything.
+    static std::wstring Explain(const TextComparison& c) {
+        if (c.compared) return c.rows.empty() ? Tr(L"Both files are empty.") : L"";
+        std::wstring s = !c.left.problem.empty() ? Tr(L"Left: {0}", c.left.problem) : Tr(L"Right: {0}", c.right.problem);
+        if (c.bytes == 1) s += std::wstring(L"  ") + Tr(L"The content of the two files is exactly the same.");
+        if (c.bytes == 0)
+            s += L"  " + Tr(L"The content of the two files differs. ({0} / {1}, first at byte {2})", FormatSize(c.left.size), FormatSize(c.right.size), c.at + 1);
+        return s;
+    }
+
     void Step(bool back) {
         if (view_.Step(back) || running_ || !view_.data().compared) return;
-        Status(!view_.differences() ? L"다른 곳이 없습니다." : back ? L"첫 번째 차이입니다." : L"마지막 차이입니다.");
+        Status(!view_.differences() ? Tr(L"There are no differences.") : back ? Tr(L"This is the first difference.") : Tr(L"This is the last difference."));
     }
 
     void Summary() {
@@ -607,20 +623,20 @@ private:
         static const wchar_t* enc[] = {L"UTF-8", L"UTF-16 LE", L"UTF-16 BE", L"CP949"};
         std::wstring s;
         if (!some) {
-            s = c.bytes == 1 ? L"두 파일이 완전히 같습니다."
-                : opt_.ignoreSpace || opt_.ignoreCase ? L"무시하기로 한 차이 말고는 같습니다."
-                : c.left.hwp || c.right.hwp ? L"글자는 모두 같습니다. 파일 자체는 다릅니다(서식이나 그림 등)."
-                                            : L"글자는 모두 같지만 인코딩이나 줄바꿈이 다릅니다.";
+            s = c.bytes == 1 ? Tr(L"The two files are exactly the same.")
+                : opt_.ignoreSpace || opt_.ignoreCase ? Tr(L"The files are the same, but for the differences ignored.")
+                : c.left.hwp || c.right.hwp ? Tr(L"The text is the same. The files themselves differ, in formatting or pictures for example.")
+                                            : Tr(L"The text is the same, but the encoding or the line breaks differ.");
         } else {
             int at = view_.current();
-            s = at >= 0 ? L"차이 " + std::to_wstring(at + 1) + L" / " + std::to_wstring(view_.differences()) : L"차이 " + std::to_wstring(view_.differences()) + L"곳";
-            s += L"   ·   바뀐 줄 " + std::to_wstring(changed_) + L", 왼쪽에만 " + std::to_wstring(onlyL_) + L", 오른쪽에만 " + std::to_wstring(onlyR_);
+            s = at >= 0 ? Tr(L"Difference {0} of {1}", at + 1, view_.differences()) : Tr(L"{0} {0:difference|differences}", view_.differences());
+            s += L"   ·   " + Tr(L"lines changed: {0}, only left: {1}, only right: {2}", changed_, onlyL_, onlyR_);
         }
         s += L"   ·   ";
-        s += c.left.hwp ? L"한글 문서" : enc[(int)c.left.enc];
+        s += c.left.hwp ? Tr(L"HWP document") : enc[(int)c.left.enc];
         s += L" / ";
-        s += c.right.hwp ? L"한글 문서" : enc[(int)c.right.enc];
-        if (some) s += L"   ·   F3: 다음, Shift+F3: 이전, Ctrl+C: 고른 줄 복사";
+        s += c.right.hwp ? Tr(L"HWP document") : enc[(int)c.right.enc];
+        if (some) s += std::wstring(L"   ·   ") + Tr(L"F3: next, Shift+F3: previous, Ctrl+C: copy the selected lines");
         Status(s);
     }
 

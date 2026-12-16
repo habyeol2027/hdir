@@ -5,6 +5,7 @@
 #include <unordered_map>
 
 #include "core/document.h"
+#include "core/i18n.h"
 #include "core/path_util.h"
 
 namespace core {
@@ -188,7 +189,7 @@ std::vector<Span> Words(const std::wstring& s) {
 void Load(const std::wstring& path, TextSide& s, const std::atomic<bool>& cancel) {
     TextFile f;
     if (DWORD e = f.Open(path)) {
-        s.problem = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? L"파일을 찾을 수 없습니다." : L"파일을 읽을 수 없습니다.";
+        s.problem = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? Tr(L"The file was not found.") : Tr(L"The file cannot be read.");
         return;
     }
     s.size = f.size();
@@ -198,10 +199,10 @@ void Load(const std::wstring& path, TextSide& s, const std::atomic<bool>& cancel
         if (!d.error.empty()) { s.problem = d.error; return; }
         f.OpenMemory(std::make_shared<const std::string>(std::move(d.text)));
     } else if (f.binary()) {
-        s.problem = L"텍스트 파일이 아닙니다.";
+        s.problem = Tr(L"This is not a text file.");
         return;
     }
-    if (f.size() > kMaxDiffSize) { s.problem = L"64MB보다 큰 파일은 줄 단위로 비교하지 않습니다."; return; }
+    if (f.size() > kMaxDiffSize) { s.problem = Tr(L"Files above 64 MB are not compared line by line."); return; }
     s.enc = f.enc;
     for (unsigned long long at = f.begin(); at < f.size() && !cancel;) {
         TextLine l = f.Line(at);

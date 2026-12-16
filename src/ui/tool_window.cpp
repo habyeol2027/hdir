@@ -8,6 +8,7 @@
 #include "ui/widgets.h"
 
 namespace ui {
+using core::Msg, core::Tr;
 
 // ---- Grid ----
 
@@ -83,9 +84,15 @@ void Grid::Step(int r) {
 
 std::vector<int> Grid::Edges(int width) const {
     int fixed = 0, flex = 0;
-    for (auto& c : columns) { fixed += S(c.width); flex += !c.width; }
-    std::vector<int> x{0};
-    for (auto& c : columns) x.push_back(x.back() + (c.width ? S(c.width) : std::max(S(60), (width - fixed) / std::max(1, flex))));
+    std::vector<int> x{0}, own;
+    HDC dc = GetDC(hwnd_);
+    for (auto& c : columns) {
+        own.push_back(c.width ? std::max(S(c.width), TextWidth(dc, Tr(c.title), g.font) + S(18)) : 0);
+        fixed += own.back();
+        flex += !c.width;
+    }
+    ReleaseDC(hwnd_, dc);
+    for (int w : own) x.push_back(x.back() + (w ? w : std::max(S(60), (width - fixed) / std::max(1, flex))));
     return x;
 }
 
@@ -97,9 +104,9 @@ void Grid::Paint() {
     auto cell = [&](int c, int y, int h) {
         return RECT{x[c] + S(8), y, x[c + 1] - S(6), y + h};
     };
-    for (size_t c = 0; c < columns.size(); ++c) Text(p.dc, columns[c].title, cell((int)c, 0, HeadH()), t.dim, g.font, columns[c].align);
+    for (size_t c = 0; c < columns.size(); ++c) Text(p.dc, Tr(columns[c].title), cell((int)c, 0, HeadH()), t.dim, g.font, columns[c].align);
     Fill(p.dc, {0, HeadH() - 1, p.rc.right, HeadH()}, t.border);
-    if (!rows_) Text(p.dc, empty, {0, HeadH() + S(30), p.rc.right, HeadH() + S(60)}, t.dim, g.font, DT_CENTER);
+    if (!rows_) Text(p.dc, problem.empty() ? Tr(empty) : problem, {0, HeadH() + S(30), p.rc.right, HeadH() + S(60)}, t.dim, g.font, DT_CENTER);
     bool focused = GetFocus() == hwnd_;
     int y = HeadH();
     for (int r = top_; r < rows_ && y < p.rc.bottom; ++r, y += RowH()) {
@@ -284,7 +291,22 @@ void ToolWindow::RestyleAll(UINT oldDpi) {
     }
 }
 
-void ToolWindow::Create(const std::wstring& title, int w, int h) {
+void ToolWindow::RelabelAll() {
+    for (HWND h : Open()) {
+        auto* w = (ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA);
+        for (auto& x : w->words_) w->Put(x);
+        w->UpdateTitle();
+        w->Relabel();
+        RECT c;
+        GetClientRect(h, &c);
+        if (!IsIconic(h)) w->Layout(c.right, c.bottom);
+        RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+    }
+}
+
+void ToolWindow::UpdateTitle() { SetWindowTextW(hwnd_, (Title() + L" - HDir").c_str()); }
+
+void ToolWindow::Create(int w, int h) {
     static ATOM cls = [] {
         WNDCLASSW wc{};
         wc.lpfnWndProc = Proc;
@@ -297,9 +319,10 @@ void ToolWindow::Create(const std::wstring& title, int w, int h) {
     RECT m;
     GetWindowRect(g.main, &m);
     int W = S(w), H = S(h);
-    CreateWindowExW(WS_EX_CONTROLPARENT, MAKEINTATOM(cls), title.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+    CreateWindowExW(WS_EX_CONTROLPARENT, MAKEINTATOM(cls), L"", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                     std::max(m.left, (m.left + m.right - W) / 2), std::max(m.top, (m.top + m.bottom - H) / 2), W, H, nullptr, nullptr,
                     GetModuleHandleW(nullptr), this);
+    UpdateTitle();
     ApplyTitleBar(hwnd_);
     Open().push_back(hwnd_);
     Build();
@@ -324,23 +347,56 @@ HWND ToolWindow::Add(const wchar_t* cls, const std::wstring& text, DWORD style, 
     ApplyThemeTo(k);
     return k;
 }
-HWND ToolWindow::Label(const std::wstring& t) { return Add(L"STATIC", t, SS_NOPREFIX | SS_CENTERIMAGE | SS_ENDELLIPSIS, -1); }
-HWND ToolWindow::Edit(int id, const std::wstring& t, const wchar_t* cue) {
+void ToolWindow::Put(const Wording& w) {
+    if (w.cue) SendMessageW(w.h, EM_SETCUEBANNER, TRUE, (LPARAM)Tr(w.text));
+    else SetWindowTextW(w.h, (std::wstring(Tr(w.text)) + w.after).c_str());
+}
+void ToolWindow::SetLabel(HWND h, Msg text, const wchar_t* after) {
+    std::erase_if(words_, [&](auto& x) { return x.h == h; });
+    words_.push_back({h, text, after, false});
+    Put(words_.back());
+}
+int ToolWindow::LabelW(HWND h, int least) {
+    HDC dc = GetDC(h);
+    int w = TextWidth(dc, TextOf(h), g.font) + S(8);
+    ReleaseDC(h, dc);
+    return std::max(S(least), w);
+}
+int ToolWindow::ButtonWidth(HWND h, int least, const std::vector<Msg>& others, const wchar_t* after) {
+    HDC dc = GetDC(h);
+    int w = TextWidth(dc, TextOf(h), g.font);
+    for (Msg m : others) w = std::max(w, TextWidth(dc, std::wstring(Tr(m)) + after, g.font));
+    ReleaseDC(h, dc);
+    return std::max(S(least), w + S(24));
+}
+
+HWND ToolWindow::Label(Msg t) {
+    HWND h = Add(L"STATIC", L"", SS_NOPREFIX | SS_CENTERIMAGE | SS_ENDELLIPSIS, -1);
+    if (!t.empty()) SetLabel(h, t);
+    return h;
+}
+HWND ToolWindow::Edit(int id, const std::wstring& t, Msg cue) {
     HWND h = Add(L"EDIT", t, WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, id);
     SetEditMargins(h);
-    if (*cue) SendMessageW(h, EM_SETCUEBANNER, TRUE, (LPARAM)cue);
+    if (!cue.empty()) {
+        words_.push_back({h, cue, L"", true});
+        Put(words_.back());
+    }
     if (!focus_) focus_ = h;
     return h;
 }
-HWND ToolWindow::Button(int id, const std::wstring& t, bool main) {
+HWND ToolWindow::Button(int id, Msg t, bool main) {
     if (main) defId_ = id;
-    return Add(L"BUTTON", t, WS_TABSTOP | (main ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), id);
+    HWND h = Add(L"BUTTON", L"", WS_TABSTOP | (main ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), id);
+    if (!t.empty()) SetLabel(h, t);
+    return h;
 }
-ToolWindow::Check ToolWindow::AddCheck(int id, const std::wstring& t, bool on) {
+ToolWindow::Check ToolWindow::AddCheck(int id, Msg t, bool on) {
     Check c;
     c.box = Add(L"BUTTON", L"", WS_TABSTOP | BS_AUTOCHECKBOX, id);
     SendMessageW(c.box, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
-    c.label = Add(L"STATIC", t, SS_NOPREFIX | SS_NOTIFY | SS_CENTERIMAGE, id + 1000);  // its own text would stay black in the dark theme
+    c.label = Add(L"STATIC", L"", SS_NOPREFIX | SS_NOTIFY | SS_CENTERIMAGE, id + 1000);  // its own text would stay black in the dark theme
+    SetLabel(c.label, t);
     return c;
 }
 void ToolWindow::Place(HWND h, int x, int y, int w, int hgt) {
@@ -350,13 +406,17 @@ void ToolWindow::Place(HWND h, int x, int y, int w, int hgt) {
     }
     MoveWindow(h, x, y, w, hgt, TRUE);
 }
-int ToolWindow::PlaceCheck(const Check& c, int x, int y) {
+int ToolWindow::CheckW(const Check& c) {
     HDC dc = GetDC(c.label);
-    int w = TextWidth(dc, TextOf(c.label), g.font) + S(4);
+    int w = TextWidth(dc, TextOf(c.label), g.font);
     ReleaseDC(c.label, dc);
+    return S(20) + w + S(4) + S(12);
+}
+int ToolWindow::PlaceCheck(const Check& c, int x, int y) {
+    int w = CheckW(c);
     MoveWindow(c.box, x, y, S(18), S(26), TRUE);
-    MoveWindow(c.label, x + S(20), y, w, S(26), TRUE);
-    return x + S(20) + w + S(12);
+    MoveWindow(c.label, x + S(20), y, w - S(20) - S(12), S(26), TRUE);
+    return x + w;
 }
 
 std::wstring ToolWindow::TextOf(HWND h) {
@@ -371,6 +431,11 @@ int ToolWindow::NumberOf(HWND h, int fallback) {
     return s.empty() || *e ? fallback : (int)std::clamp(v, -1000000000l, 1000000000l);
 }
 
+int ToolWindow::PopupUnder(HWND b, const std::vector<Msg>& items, int current) {
+    std::vector<std::wstring> v;
+    for (Msg m : items) v.push_back(Tr(m));
+    return PopupUnder(b, v, current);
+}
 int ToolWindow::PopupUnder(HWND b, const std::vector<std::wstring>& items, int current) {
     HMENU m = CreatePopupMenu();
     for (size_t i = 0; i < items.size(); ++i) AppendMenuW(m, MF_STRING | ((int)i == current ? MF_CHECKED : 0), i + 1, items[i].c_str());

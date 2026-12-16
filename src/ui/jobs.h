@@ -13,7 +13,7 @@ namespace ui {
 constexpr UINT WM_APP_ASK = WM_APP + 2, WM_APP_JOB_DONE = WM_APP + 3;
 
 struct Job {
-    std::wstring verb;  // "복사"
+    std::wstring verb;  // such as "Copy", in the language of the user
     std::function<core::OpResult(core::Hooks&, core::Progress&)> run;  // worker thread
     std::function<void(const core::OpResult&)> done;                   // UI thread
     HWND owner = nullptr;  // the window its questions belong to, when not the main one

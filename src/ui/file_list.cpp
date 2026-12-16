@@ -8,12 +8,15 @@
 #include <unordered_set>
 
 #include "core/filter.h"
+#include "core/i18n.h"
 #include "core/path_util.h"
 #include "ui/scrollbars.h"
 #include "ui/thumbs.h"
 #include "ui/widgets.h"
 
 namespace ui {
+
+using core::Tr;
 using core::SortBy;
 constexpr UINT WM_END_RENAME = WM_APP + 20;
 constexpr UINT_PTR TIMER_RENAME = 1;
@@ -442,15 +445,15 @@ void FileList::Paint() {
         Text(p.dc, x, r, sort.by == by ? t.text : t.dim, g.font, fmt);
     };
     int pad = S(10), xDate = w - cd, xSize = xDate - cs;
-    head(sort.by == SortBy::Ext ? L"이름 (확장자순)" : L"이름", {pad, 0, xSize, hh},
+    head(sort.by == SortBy::Ext ? Tr(L"Name (by extension)") : Tr(L"Name"), {pad, 0, xSize, hh},
          sort.by == SortBy::Ext ? SortBy::Ext : SortBy::Name, DT_LEFT);
-    if (cs) head(L"크기", {xSize, 0, xDate - pad, hh}, SortBy::Size, DT_RIGHT);
-    if (cd) head(L"수정한 날짜", {xDate, 0, w - pad, hh}, SortBy::Date, DT_LEFT);
+    if (cs) head(Tr(L"Size"), {xSize, 0, xDate - pad, hh}, SortBy::Size, DT_RIGHT);
+    if (cd) head(Tr(L"Date modified"), {xDate, 0, w - pad, hh}, SortBy::Date, DT_LEFT);
     Fill(p.dc, {0, hh - 1, w, hh}, t.border);
 
     if (items_.empty()) {
         if (blank && !loading) return;
-        Text(p.dc, loading ? L"읽는 중…" : filtered() ? L"필터에 맞는 항목이 없습니다." : L"빈 폴더입니다.", {pad, hh + S(8), w - pad, hh + S(8) + rh}, t.dim, g.font);
+        Text(p.dc, loading ? Tr(L"Reading…") : filtered() ? Tr(L"Nothing matches the filter.") : Tr(L"This folder is empty."), {pad, hh + S(8), w - pad, hh + S(8) + rh}, t.dim, g.font);
         return;
     }
     if (thumb_) return PaintThumbs(p.dc, p.rc);

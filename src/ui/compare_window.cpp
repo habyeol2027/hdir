@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -15,8 +16,9 @@ namespace {
 
 constexpr UINT WM_COMPARED = WM_APP + 1;
 enum { M_LEFT = 100, M_RIGHT, M_SUB, M_CONTENT, M_SAME, M_MODE, M_COMPARE, M_SYNC };
-const std::vector<std::wstring> kModes{L"양방향: 새 파일로 맞추기", L"왼쪽 → 오른쪽: 새 파일만 복사", L"왼쪽 ← 오른쪽: 새 파일만 복사",
-                                       L"오른쪽을 왼쪽과 똑같이 (삭제 포함)", L"왼쪽을 오른쪽과 똑같이 (삭제 포함)"};
+const std::vector<Msg> kModes{Mark(L"Both ways: the newer files win"), Mark(L"Left → right: copy newer files only"), Mark(L"Left ← right: copy newer files only"),
+                              Mark(L"Make the right like the left (deletes too)"), Mark(L"Make the left like the right (deletes too)")};
+constexpr const wchar_t* kDrop = L"  ▾";
 
 struct Live {
     std::atomic<bool> cancel{false};
@@ -34,7 +36,7 @@ public:
                   std::function<void(const std::vector<SyncOp>&, std::function<void()>)> run)
         : left_(l), right_(r), run_(std::move(run)) {
         all_.push_back(this);
-        Create(L"폴더 비교와 동기화 - HDir", 1060, 640);
+        Create(1060, 640);
         Compare();
     }
     ~CompareWindow() override {
@@ -44,19 +46,22 @@ public:
     void Synced() { busy_ = false; Compare(); }
 
 private:
+    std::wstring Title() const override { return Tr(L"Compare and synchronize folders"); }
+    void Relabel() override { Summary(); }
     void Build() override {
         leftE_ = Edit(M_LEFT, left_);
         arrow_ = Label(L"↔");
         rightE_ = Edit(M_RIGHT, right_);
-        compareB_ = Button(M_COMPARE, L"비교", true);
-        modeB_ = Button(M_MODE, kModes[0] + L"  ▾");
-        sub_ = AddCheck(M_SUB, L"하위 폴더 포함", true);
-        content_ = AddCheck(M_CONTENT, L"내용까지 비교", false);
-        same_ = AddCheck(M_SAME, L"같은 파일도 표시", false);
-        syncB_ = Button(M_SYNC, L"동기화");
+        compareB_ = Button(M_COMPARE, Mark(L"Compare"), true);
+        modeB_ = Button(M_MODE, {});
+        SetLabel(modeB_, kModes[0], kDrop);
+        sub_ = AddCheck(M_SUB, Mark(L"Include subfolders"), true);
+        content_ = AddCheck(M_CONTENT, Mark(L"Compare the content"), false);
+        same_ = AddCheck(M_SAME, Mark(L"Show equal files too"), false);
+        syncB_ = Button(M_SYNC, Mark(L"Synchronize"));
         EnableWindow(syncB_, FALSE);
-        grid_.columns = {{L"이름", 0, DT_LEFT},       {L"왼쪽 크기", 80, DT_RIGHT}, {L"왼쪽 날짜", 125, DT_LEFT},
-                         {L"동작", 76, DT_CENTER},    {L"오른쪽 크기", 84, DT_RIGHT}, {L"오른쪽 날짜", 125, DT_LEFT}};
+        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT},       {Mark(L"Size left"), 80, DT_RIGHT}, {Mark(L"Date left"), 125, DT_LEFT},
+                         {Mark(L"Action"), 76, DT_CENTER},    {Mark(L"Size right"), 84, DT_RIGHT}, {Mark(L"Date right"), 125, DT_LEFT}};
         grid_.text = [this](int i, int c) { return Cell(rows_[shown_[i]], c); };
         grid_.color = [this](int i, int c) {
             const CompareRow& r = rows_[shown_[i]];
@@ -86,34 +91,38 @@ private:
     std::wstring Cell(const CompareRow& r, int c) {
         switch (c) {
             case 0: return r.rel;
-            case 1: return !r.left.exists() ? L"" : r.left.isDir() ? L"폴더" : FormatSize(r.left.size);
+            case 1: return !r.left.exists() ? L"" : r.left.isDir() ? Tr(L"Folder") : FormatSize(r.left.size);
             case 2: return r.left.exists() ? Date(r.left.mtime) : L"";
-            case 4: return !r.right.exists() ? L"" : r.right.isDir() ? L"폴더" : FormatSize(r.right.size);
+            case 4: return !r.right.exists() ? L"" : r.right.isDir() ? Tr(L"Folder") : FormatSize(r.right.size);
             case 5: return r.right.exists() ? Date(r.right.mtime) : L"";
         }
         if (r.diff == Diff::Same) return L"=";
-        if (r.diff == Diff::Blocked) return L"제외";
+        if (r.diff == Diff::Blocked) return Tr(L"left out");
         switch (r.action) {
             case SyncAction::ToRight: return L"→";
             case SyncAction::ToLeft: return L"←";
-            case SyncAction::DeleteLeft: return L"× 왼쪽";
-            case SyncAction::DeleteRight: return L"오른쪽 ×";
+            case SyncAction::DeleteLeft: return L"× " + std::wstring(Tr(L"left"));
+            case SyncAction::DeleteRight: return std::wstring(Tr(L"right")) + L" ×";
             default: return L"–";
         }
     }
 
     void Layout(int w, int h) override {
-        int x = S(14), y = S(12), right = w - S(14), bw = S(90), each = (right - x - bw - S(40)) / 2, e = S(26);
+        int x = S(14), y = S(12), right = w - S(14);
+        int bw = std::max(ButtonWidth(compareB_, 90, {Mark(L"Compare"), Mark(L"Stop")}), ButtonWidth(syncB_, 90)), each = (right - x - bw - S(40)) / 2, e = S(26);
         Place(leftE_, x, y, each, e);
         Place(arrow_, x + each + S(8), y, S(16), e);
         Place(rightE_, x + each + S(30), y, each, e);
         Place(compareB_, right - bw, y - 1, bw, S(28));
         y += S(36);
-        Place(modeB_, x, y, S(250), S(27));
-        int cx = PlaceCheck(sub_, x + S(262), y);
+        int mw = ButtonWidth(modeB_, 250, kModes, kDrop);
+        Place(modeB_, x, y, mw, S(27));
+        Place(syncB_, right - bw, y - 1, bw, S(28));
+        int cx = x + mw + S(12);
+        if (cx + CheckW(sub_) + CheckW(content_) + CheckW(same_) > right - bw) { cx = x; y += S(32); }  // a line of their own
+        cx = PlaceCheck(sub_, cx, y);
         cx = PlaceCheck(content_, cx, y);
         PlaceCheck(same_, cx, y);
-        Place(syncB_, right - bw, y - 1, bw, S(28));
         y += S(38);
         Place(grid_.hwnd(), x, y, right - x, h - y - S(40));
     }
@@ -129,7 +138,7 @@ private:
                 int i = PopupUnder(modeB_, kModes, mode_);
                 if (i < 0) break;
                 mode_ = i;
-                SetWindowTextW(modeB_, (kModes[i] + L"  ▾").c_str());
+                SetLabel(modeB_, kModes[i], kDrop);
                 for (auto& r : rows_) r.action = DefaultAction(r.diff, (SyncMode)mode_);
                 Show(true);
                 break;
@@ -143,7 +152,7 @@ private:
         if (live_) live_->cancel = true;
         std::wstring l = NormalizePath(TextOf(leftE_), left_), r = NormalizePath(TextOf(rightE_), right_);
         rows_.clear();
-        grid_.empty.clear();
+        grid_.empty = {};
         Show(false);
         left_ = l;
         right_ = r;
@@ -152,14 +161,14 @@ private:
             return SamePath(a, b) || (a.size() > p.size() && SamePath(a.substr(0, p.size()), p));
         };
         if (inside(l, r) || inside(r, l)) {
-            Status(L"같은 폴더이거나 한쪽이 다른 쪽 안에 있습니다. 서로 다른 두 폴더를 지정하세요.", true);
+            Status(Tr(L"The folders are the same, or one is inside the other. Please choose two different folders."), true);
             return;
         }
         running_ = true;
         ++gen_;
-        grid_.empty = L"비교하는 중…";
+        grid_.empty = Mark(L"Comparing…");
         grid_.Redraw();
-        SetWindowTextW(compareB_, L"중지");
+        SetLabel(compareB_, Mark(L"Stop"));
         SetTimer(hwnd_, 1, 150, nullptr);
         live_ = std::make_shared<Live>();
         CompareOptions o{IsOn(sub_), IsOn(content_)};
@@ -209,10 +218,9 @@ private:
         Count c = Total();
         EnableWindow(syncB_, !running_ && !busy_ && !PlanSync(rows_, left_, right_).empty());
         if (running_ || busy_) return;
-        Status(L"→ " + std::to_wstring(c.right) + L"개   ← " + std::to_wstring(c.left) + L"개   삭제 " + std::to_wstring(c.remove) +
-               L"개   ·   복사 " + FormatSize(c.bytes) + L"   ·   같음 " + std::to_wstring(c.same) + L"개" +
-               (c.blocked ? L"   ·   제외 " + std::to_wstring(c.blocked) + L"개 (읽을 수 없거나 링크, 또는 파일과 폴더가 같은 이름)" : L"") +
-               L"   ·   동작을 클릭하면 바뀝니다, Enter: 두 파일의 글 비교");
+        Status(Tr(L"→ {0}   ← {1}   delete {2}   ·   copy {3}   ·   same {4}", c.right, c.left, c.remove, FormatSize(c.bytes), c.same) +
+               (c.blocked ? L"   ·   " + Tr(L"left out {0} (unreadable, a link, or a file and a folder of the same name)", c.blocked) : L"") +
+               L"   ·   " + Tr(L"Click an action to change it, Enter: compare the text of two files"));
     }
 
     void Sync() {
@@ -220,18 +228,18 @@ private:
         if (ops.empty() || busy_ || running_) return;
         Count c = Total();
         Dialog d;
-        d.title = L"폴더 동기화";
-        d.text = L"왼쪽:   " + left_ + L"\n오른쪽: " + right_ + L"\n";
-        if (c.right) d.text += L"\n오른쪽으로 복사: " + std::to_wstring(c.right) + L"개";
-        if (c.left) d.text += L"\n왼쪽으로 복사: " + std::to_wstring(c.left) + L"개";
-        if (c.remove) d.text += L"\n삭제 (휴지통으로): " + std::to_wstring(c.remove) + L"개";
-        if (c.over) d.text += L"\n\n이 중 " + std::to_wstring(c.over) + L"개는 기존 파일을 덮어쓰며, 덮어쓴 파일은 되돌릴 수 없습니다.";
-        d.buttons = {{IDOK, L"동기화"}, {IDCANCEL, L"취소"}};
+        d.title = Tr(L"Synchronize folders");
+        d.text = Tr(L"Left: {0}", left_) + L"\n" + Tr(L"Right: {0}", right_) + L"\n";
+        if (c.right) d.text += L"\n" + Tr(L"Copy to the right: {0} {0:file|files}", c.right);
+        if (c.left) d.text += L"\n" + Tr(L"Copy to the left: {0} {0:file|files}", c.left);
+        if (c.remove) d.text += L"\n" + Tr(L"Delete (to the Recycle Bin): {0} {0:file|files}", c.remove);
+        if (c.over) d.text += L"\n\n" + Tr(L"{0} of these {0:overwrites|overwrite} an existing file. Overwritten files cannot be restored.", c.over);
+        d.buttons = {{IDOK, Tr(L"Synchronize")}, {IDCANCEL, Tr(L"Cancel")}};
         d.defaultId = c.remove || c.over ? IDCANCEL : IDOK;
         if (RunDialog(hwnd_, d) != IDOK) return;
         busy_ = true;
         EnableWindow(syncB_, FALSE);
-        Status(L"동기화하는 중… 진행 상황은 HDir 창 아래에 표시됩니다.");
+        Status(Tr(L"Synchronizing… The HDir window shows the progress at the bottom."));
         run_(ops, [self = this] {  // this window may be closed by then
             for (CompareWindow* w : all_) if (w == self) { w->Synced(); return; }
         });
@@ -243,16 +251,16 @@ private:
             if (d->run != gen_) return;
             running_ = false;
             KillTimer(hwnd_, 1);
-            SetWindowTextW(compareB_, L"비교");
+            SetLabel(compareB_, Mark(L"Compare"));
             rows_ = std::move(d->r.rows);
             for (auto& r : rows_) r.action = DefaultAction(r.diff, (SyncMode)mode_);
-            grid_.empty = L"두 폴더의 내용이 같습니다.";
-            if (d->r.error) grid_.empty = d->r.error == ERROR_CANCELLED ? L"비교를 중지했습니다." : L"비교하지 못했습니다.";
+            grid_.empty = Mark(L"The two folders have the same content.");
+            if (d->r.error) grid_.empty = d->r.error == ERROR_CANCELLED ? Mark(L"The comparison was stopped.") : Mark(L"The comparison failed.");
             Show(false);
-            if (d->r.error) Status(d->r.error == ERROR_CANCELLED ? L"중지됨" : ErrorText(d->r.error), d->r.error != ERROR_CANCELLED);
+            if (d->r.error) Status(d->r.error == ERROR_CANCELLED ? Tr(L"Stopped") : ErrorText(d->r.error), d->r.error != ERROR_CANCELLED);
         } else if (m == WM_TIMER && running_) {
             std::lock_guard<std::mutex> g(live_->m);
-            Status(L"비교하는 중…   " + live_->dir);
+            Status(std::wstring(Tr(L"Comparing…")) + L"   " + live_->dir);
         }
     }
 

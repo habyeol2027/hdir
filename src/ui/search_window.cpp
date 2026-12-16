@@ -26,8 +26,9 @@ struct Live {
     std::wstring dir;
 };
 
-const std::vector<std::wstring> kSizes{L"크기 제한 없음", L"1 MB 이상", L"10 MB 이상", L"100 MB 이상", L"1 GB 이상", L"10 KB 이하", L"빈 파일"};
-const std::vector<std::wstring> kDates{L"날짜 제한 없음", L"최근 1일", L"최근 7일", L"최근 30일", L"최근 1년"};
+const std::vector<Msg> kSizes{Mark(L"Any size"), Mark(L"1 MB or more"), Mark(L"10 MB or more"), Mark(L"100 MB or more"), Mark(L"1 GB or more"), Mark(L"10 KB or less"), Mark(L"Empty files")};
+const std::vector<Msg> kDates{Mark(L"Any date"), Mark(L"Last day"), Mark(L"Last 7 days"), Mark(L"Last 30 days"), Mark(L"Last year")};
+constexpr const wchar_t* kDrop = L"  ▾";
 
 class SearchWindow;
 SearchWindow* open_ = nullptr;
@@ -36,7 +37,7 @@ class SearchWindow : public ToolWindow {
 public:
     SearchWindow(const std::wstring& folder, SearchHost host) : start_(folder), host_(std::move(host)) {
         open_ = this;
-        Create(L"파일 검색 - HDir", 900, 600);
+        Create(900, 600);
     }
     ~SearchWindow() override {
         Stop();
@@ -55,19 +56,28 @@ public:
     }
 
 private:
+    std::wstring Title() const override { return Tr(L"Search for files"); }
+    void Relabel() override {
+        if (!running_ && !busy_) Status(Hint());
+    }
+    std::wstring Hint() const {
+        return Tr(L"Enter: search   ·   In the results, Enter: go to the folder, F3 view, F5 copy, F6 move, F8 delete");
+    }
     void Build() override {
-        l1_ = Label(L"이름");
-        name_ = Edit(S_NAME, L"", L"이름 일부, *.txt, 초성(ㅎㄱ). 비우면 모든 파일");
-        l2_ = Label(L"위치");
+        l1_ = Label(Mark(L"Name"));
+        name_ = Edit(S_NAME, L"", Mark(L"Part of the name, or *.txt. Empty: all files"));
+        l2_ = Label(Mark(L"Look in"));
         folder_ = Edit(S_FOLDER, start_);
-        l3_ = Label(L"내용");
-        text_ = Edit(S_TEXT, L"", L"파일 안에 있는 글자, HWP 문서 포함 (선택)");
-        sub_ = AddCheck(S_SUB, L"하위 폴더 포함", true);
-        hidden_ = AddCheck(S_HIDDEN, L"숨김 파일 포함", g.showHidden);
-        sizeB_ = Button(S_SIZE, kSizes[0] + L"  ▾");
-        dateB_ = Button(S_DATE, kDates[0] + L"  ▾");
-        go_ = Button(S_GO, L"검색", true);
-        grid_.columns = {{L"이름", 0, DT_LEFT}, {L"폴더", 0, DT_LEFT}, {L"크기", 80, DT_RIGHT}, {L"수정한 날짜", 130, DT_LEFT}};
+        l3_ = Label(Mark(L"Containing"));
+        text_ = Edit(S_TEXT, L"", Mark(L"Text inside the files, HWP documents too (optional)"));
+        sub_ = AddCheck(S_SUB, Mark(L"Include subfolders"), true);
+        hidden_ = AddCheck(S_HIDDEN, Mark(L"Include hidden files"), g.showHidden);
+        sizeB_ = Button(S_SIZE, {});
+        SetLabel(sizeB_, kSizes[0], kDrop);
+        dateB_ = Button(S_DATE, {});
+        SetLabel(dateB_, kDates[0], kDrop);
+        go_ = Button(S_GO, Mark(L"Search"), true);
+        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Folder"), 0, DT_LEFT}, {Mark(L"Size"), 80, DT_RIGHT}, {Mark(L"Date modified"), 130, DT_LEFT}};
         grid_.text = [this](int r, int c) -> std::wstring {
             const SearchHit& h = hits_[r];
             return c == 0 ? h.e.name : c == 1 ? h.dir : c == 2 ? (h.e.isDir() ? L"" : FormatSize(h.e.size)) : Date(h.e.mtime);
@@ -95,11 +105,12 @@ private:
             return false;
         };
         grid_.Create(hwnd_);
-        Status(L"Enter: 검색   ·   결과에서 Enter: 해당 폴더로 이동, F3 보기, F5 복사, F6 이동, F8 삭제");
+        Status(Hint());
     }
 
     void Layout(int w, int h) override {
-        int x = S(14), y = S(12), lab = S(40), row = S(34), right = w - S(14), bw = S(90);
+        int x = S(14), y = S(12), lab = std::max({LabelW(l1_, 40), LabelW(l2_, 40), LabelW(l3_, 40)}), row = S(34), right = w - S(14);
+        int bw = ButtonWidth(go_, 90, {Mark(L"Search"), Mark(L"Stop")});
         Place(l1_, x, y, lab, S(26));
         Place(name_, x + lab, y, right - bw - S(10) - x - lab, S(26));
         Place(go_, right - bw, y - 1, bw, S(28));
@@ -112,8 +123,9 @@ private:
         y += row;
         int cx = PlaceCheck(sub_, x + lab, y);
         cx = PlaceCheck(hidden_, cx, y);
-        Place(sizeB_, cx + S(6), y, S(130), S(27));
-        Place(dateB_, cx + S(142), y, S(130), S(27));
+        int sw = ButtonWidth(sizeB_, 130, kSizes, kDrop), dw = ButtonWidth(dateB_, 130, kDates, kDrop);
+        Place(sizeB_, cx + S(6), y, sw, S(27));
+        Place(dateB_, cx + S(12) + sw, y, dw, S(27));
         y += row + S(4);
         Place(grid_.hwnd(), x, y, right - x, h - y - S(40));
     }
@@ -126,12 +138,12 @@ private:
             case S_GO: running_ ? Stop() : Go(); break;
             case S_SIZE: {
                 int i = PopupUnder(sizeB_, kSizes, size_);
-                if (i >= 0) { size_ = i; SetWindowTextW(sizeB_, (kSizes[i] + L"  ▾").c_str()); }
+                if (i >= 0) { size_ = i; SetLabel(sizeB_, kSizes[i], kDrop); }
                 break;
             }
             case S_DATE: {
                 int i = PopupUnder(dateB_, kDates, date_);
-                if (i >= 0) { date_ = i; SetWindowTextW(dateB_, (kDates[i] + L"  ▾").c_str()); }
+                if (i >= 0) { date_ = i; SetLabel(dateB_, kDates[i], kDrop); }
                 break;
             }
         }
@@ -154,15 +166,15 @@ private:
     void Menu(POINT p) {
         int r = grid_.cursor();
         HMENU m = CreatePopupMenu();
-        AppendMenuW(m, MF_STRING, 1, L"해당 폴더로 이동\tEnter");
-        if (!hits_[r].e.isDir()) AppendMenuW(m, MF_STRING, 2, L"보기\tF3");
+        AppendMenuW(m, MF_STRING, 1, Keyed(Tr(L"Go to the folder"), L"Enter").c_str());
+        if (!hits_[r].e.isDir()) AppendMenuW(m, MF_STRING, 2, Keyed(Tr(L"View"), L"F3").c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING, 3, L"복사…\tF5");
-        AppendMenuW(m, MF_STRING, 4, L"이동…\tF6");
-        AppendMenuW(m, MF_STRING, 5, L"삭제…\tF8");
-        AppendMenuW(m, MF_STRING, 6, L"완전히 삭제…\tShift+F8");
+        AppendMenuW(m, MF_STRING, 3, Keyed(std::wstring(Tr(L"Copy")) + L"…", L"F5").c_str());
+        AppendMenuW(m, MF_STRING, 4, Keyed(std::wstring(Tr(L"Move")) + L"…", L"F6").c_str());
+        AppendMenuW(m, MF_STRING, 5, Keyed(std::wstring(Tr(L"Delete")) + L"…", L"F8").c_str());
+        AppendMenuW(m, MF_STRING, 6, Keyed(std::wstring(Tr(L"Delete permanently")) + L"…", L"Shift+F8").c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING, 7, L"모두 선택\tCtrl+A");
+        AppendMenuW(m, MF_STRING, 7, Keyed(Tr(L"Select all"), L"Ctrl+A").c_str());
         int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
         DestroyMenu(m);
         if (r >= (int)hits_.size()) return;
@@ -178,7 +190,7 @@ private:
     }
 
     void Run(FoundAction a) {
-        if (busy_) return Status(L"앞선 작업이 끝난 뒤에 할 수 있습니다.");
+        if (busy_) return Status(Tr(L"Please wait until the operation before this one has finished."));
         std::vector<std::wstring> paths;
         for (int r : grid_.Selected()) paths.push_back(PathOf(hits_[r]));
         if (paths.empty()) return;
@@ -191,13 +203,13 @@ private:
                 PathSet set;
                 for (auto& p : gone) set.Add(p);
                 std::erase_if(hits_, [&](const Row& h) { std::wstring p = PathOf(h); return set.Has(p) || set.HasAbove(p); });
-                grid_.empty = L"남은 항목이 없습니다.";
+                grid_.empty = Mark(L"Nothing is left.");
                 grid_.SetRows((int)hits_.size(), true);
             }
-            if (!running_) Status(said + L"   ·   결과 " + std::to_wstring(hits_.size()) + L"개");
+            if (!running_) Status(said + L"   ·   " + Tr(L"{0} {0:result|results}", hits_.size()));
         });
         if (!started) busy_ = false;
-        else if (!running_) Status(L"작업하는 중… (진행 상황은 기본 창에 표시됩니다)");
+        else if (!running_) Status(Tr(L"Working… (the main window shows the progress)"));
     }
 
     std::wstring Summary() const {
@@ -205,14 +217,14 @@ private:
         int n = 0;
         for (auto& h : hits_) if (h.marked) { ++n; if (!h.e.isDir()) size += h.e.size; }
         if (!n) return found_;
-        return std::to_wstring(n) + L"개 선택, " + FormatSize(size) + L"   ·   F5 복사, F6 이동, F8 삭제";
+        return Tr(L"{0} selected, {1}", n, FormatSize(size)) + L"   ·   " + Tr(L"F5 copy, F6 move, F8 delete");
     }
 
     void Go() {
         SearchOptions o;
         o.folder = NormalizePath(TextOf(folder_), start_);
         DWORD a = GetFileAttributesW(ToApiPath(o.folder).c_str());
-        if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) return Status(L"폴더를 찾을 수 없습니다: " + o.folder, true);
+        if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) return Status(Tr(L"The folder was not found: {0}", o.folder), true);
         o.name = TextOf(name_);
         o.text = TextOf(text_);
         o.subfolders = IsOn(sub_);
@@ -225,12 +237,12 @@ private:
         o.days = days[date_];
 
         hits_.clear();
-        grid_.empty = L"검색하는 중…";
+        grid_.empty = Mark(L"Searching…");
         grid_.SetRows(0, false);
         sort_ = -1;
         ++run_;
         running_ = true;
-        SetWindowTextW(go_, L"중지");
+        SetLabel(go_, Mark(L"Stop"));
         SetTimer(hwnd_, 1, 150, nullptr);
         live_ = std::make_shared<Live>();
         std::thread([o, live = live_, run = run_, h = hwnd_] {
@@ -281,20 +293,20 @@ private:
             if (e->run != run_) return;
             running_ = false;
             KillTimer(hwnd_, 1);
-            SetWindowTextW(go_, L"검색");
-            grid_.empty = L"찾은 항목이 없습니다.";
+            SetLabel(go_, Mark(L"Search"));
+            grid_.empty = Mark(L"Nothing was found.");
             Sort();
             grid_.Redraw();
-            std::wstring s = std::to_wstring(hits_.size()) + L"개 찾음 (" + std::to_wstring(e->st.scanned) + L"개 중)";
-            if (live_->cancel) s = L"중지됨 — " + s;
-            if (e->st.unreadable) s += L"   ·   읽을 수 없음 " + std::to_wstring(e->st.unreadable) + L"개";
-            if (e->st.onlineOnly) s += L"   ·   온라인 전용 파일 " + std::to_wstring(e->st.onlineOnly) + L"개는 내용을 찾지 않음";
+            std::wstring s = Tr(L"{0} found (of {1})", hits_.size(), e->st.scanned);
+            if (live_->cancel) s = Tr(L"Stopped") + (L" — " + s);
+            if (e->st.unreadable) s += L"   ·   " + Tr(L"{0} could not be read", e->st.unreadable);
+            if (e->st.onlineOnly) s += L"   ·   " + Tr(L"not searched inside {0} online-only {0:file|files}", e->st.onlineOnly);
             found_ = s;
             Status(grid_.AnyMarked() ? Summary() : s);
             if (!hits_.empty() && GetFocus() && GetFocus() == name_) SetFocus(grid_.hwnd());
         } else if (m == WM_TIMER && running_) {
             std::lock_guard<std::mutex> g(live_->m);
-            Status(std::to_wstring(hits_.size()) + L"개 찾음   ·   " + live_->dir);
+            Status(Tr(L"{0} found", hits_.size()) + L"   ·   " + live_->dir);
         }
     }
 

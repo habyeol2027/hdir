@@ -21,7 +21,7 @@ struct Files { unsigned view; std::vector<Entry> v; };
 class UsageWindow : public ToolWindow {
 public:
     UsageWindow(const std::wstring& folder, std::function<void(const std::wstring&)> reveal) : start_(folder), reveal_(std::move(reveal)) {
-        Create(L"디스크 사용량 - HDir", 900, 620);
+        Create(900, 620);
         Go();
     }
     ~UsageWindow() override { if (live_) live_->cancel = true; }
@@ -29,19 +29,24 @@ public:
 private:
     struct Row { std::wstring name; unsigned long long size, files; FILETIME mtime; int dir; bool unreadable; };  // dir: -1 for a file, -2 for ".."
 
+    std::wstring Title() const override { return Tr(L"Disk usage"); }
+    void Relabel() override {
+        if (!running_ && !u_.dirs.empty()) Summary();
+    }
     void Build() override {
         folder_ = Edit(U_FOLDER, start_);
-        drive_ = Button(U_DRIVE, L"드라이브  ▾");
-        go_ = Button(U_GO, L"계산", true);
-        up_ = Button(U_UP, L"위로");
-        show_ = Button(U_SHOW, L"패널에서 보기");
+        drive_ = Button(U_DRIVE, {});
+        SetLabel(drive_, Mark(L"Drive"), L"  ▾");
+        go_ = Button(U_GO, Mark(L"Calculate"), true);
+        up_ = Button(U_UP, Mark(L"Up"));
+        show_ = Button(U_SHOW, Mark(L"Show in the panel"));
         where_ = Label(L"");
-        grid_.columns = {{L"이름", 0, DT_LEFT}, {L"비율", 170, DT_LEFT}, {L"크기", 90, DT_RIGHT}, {L"파일", 80, DT_RIGHT}, {L"수정한 날짜", 130, DT_LEFT}};
+        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Share"), 170, DT_LEFT}, {Mark(L"Size"), 90, DT_RIGHT}, {Mark(L"Files"), 80, DT_RIGHT}, {Mark(L"Date modified"), 130, DT_LEFT}};
         grid_.text = [this](int r, int c) -> std::wstring {
             const Row& x = rows_[r];
             if (c == 0) return x.name;
             if (x.dir == -2 || c == 1) return L"";
-            if (c == 2) return x.unreadable ? L"읽을 수 없음" : FormatSize(x.size);
+            if (c == 2) return x.unreadable ? Tr(L"unreadable") : FormatSize(x.size);
             return c == 3 ? (x.dir >= 0 ? std::to_wstring(x.files) : L"") : Date(x.mtime);
         };
         grid_.bar = [this](int r) {
@@ -69,13 +74,14 @@ private:
 
     void Layout(int w, int h) override {
         int x = S(14), y = S(12), right = w - S(14);
-        Place(go_, right - S(90), y - 1, S(90), S(28));
-        Place(drive_, right - S(206), y - 1, S(106), S(28));
-        Place(folder_, x, y, right - S(216) - x, S(26));
+        int gw = ButtonWidth(go_, 90, {Mark(L"Calculate"), Mark(L"Stop")}), dw = ButtonWidth(drive_, 106), uw = ButtonWidth(up_, 70), sw = ButtonWidth(show_, 120);
+        Place(go_, right - gw, y - 1, gw, S(28));
+        Place(drive_, right - gw - S(10) - dw, y - 1, dw, S(28));
+        Place(folder_, x, y, right - gw - dw - S(20) - x, S(26));
         y += S(36);
-        Place(up_, x, y, S(70), S(27));
-        Place(show_, right - S(120), y, S(120), S(27));
-        Place(where_, x + S(82), y, right - S(132) - x - S(82), S(27));
+        Place(up_, x, y, uw, S(27));
+        Place(show_, right - sw, y, sw, S(27));
+        Place(where_, x + uw + S(12), y, right - sw - S(24) - x - uw, S(27));
         y += S(36);
         Place(grid_.hwnd(), x, y, right - x, h - y - S(40));
     }
@@ -103,7 +109,7 @@ private:
                     if (type != DRIVE_FIXED && type != DRIVE_REMOVABLE) continue;
                     v.push_back(p);
                     names.push_back(p.substr(0, 2) + (GetDiskFreeSpaceExW(p.c_str(), &free, &all, nullptr)
-                                                          ? L"   " + FormatSize(all.QuadPart) + L" 중 " + FormatSize(free.QuadPart) + L" 남음" : L""));
+                                                          ? L"   " + Tr(L"{0} free of {1}", FormatSize(free.QuadPart), FormatSize(all.QuadPart)) : L""));
                 }
                 int i = PopupUnder(drive_, names, -1);
                 if (i < 0) break;
@@ -117,7 +123,7 @@ private:
     void Go() {
         std::wstring f = NormalizePath(TextOf(folder_), start_);
         DWORD a = GetFileAttributesW(ToApiPath(f).c_str());
-        if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) return Status(L"폴더를 찾을 수 없습니다: " + f, true);
+        if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) return Status(Tr(L"The folder was not found: {0}", f), true);
         if (live_) live_->cancel = true;
         rows_.clear();
         u_ = {};
@@ -125,9 +131,9 @@ private:
         ++run_;
         ++view_;
         running_ = true;
-        grid_.empty = L"계산하는 중…";
+        grid_.empty = Mark(L"Calculating…");
         grid_.SetRows(0, false);
-        SetWindowTextW(go_, L"중지");
+        SetLabel(go_, Mark(L"Stop"));
         SetWindowTextW(where_, f.c_str());
         SetTimer(hwnd_, 1, 100, nullptr);
         live_ = std::make_shared<UsageProgress>();
@@ -154,7 +160,7 @@ private:
             rows_.push_back({d.name, d.size, d.files, d.mtime, k, d.unreadable});
         }
         Sort();
-        grid_.empty = L"빈 폴더입니다.";
+        grid_.empty = Mark(L"This folder is empty.");
         grid_.SetRows((int)rows_.size(), false);
         std::wstring path = u_.Path(i);
         SetWindowTextW(where_, path.c_str());
@@ -175,9 +181,9 @@ private:
 
     void Summary() {
         auto& d = u_.dirs[at_];
-        std::wstring s = FormatSize(d.size) + L"   ·   파일 " + std::to_wstring(d.files) + L"개, 폴더 " + std::to_wstring(d.dirs) + L"개";
-        if (stopped_) s = L"중지됨(일부만 계산)   ·   " + s;
-        if (u_.unreadable) s += L"   ·   읽을 수 없는 폴더 " + std::to_wstring(u_.unreadable) + L"개는 빠짐";
+        std::wstring s = FormatSize(d.size) + L"   ·   " + Tr(L"{0} {0:file|files}, {1} {1:folder|folders}", d.files, d.dirs);
+        if (stopped_) s = std::wstring(Tr(L"Stopped (calculated in part)")) + L"   ·   " + s;
+        if (u_.unreadable) s += L"   ·   " + Tr(L"without {0} unreadable {0:folder|folders}", u_.unreadable);
         Status(s);
     }
 
@@ -188,7 +194,7 @@ private:
             running_ = false;
             stopped_ = live_->cancel;
             KillTimer(hwnd_, 1);
-            SetWindowTextW(go_, L"계산");
+            SetLabel(go_, Mark(L"Calculate"));
             u_ = std::move(r->u);
             View(0);
             SetFocus(grid_.hwnd());
@@ -203,7 +209,7 @@ private:
             if (!name.empty()) for (size_t i = 0; i < rows_.size(); ++i) if (rows_[i].name == name) { grid_.Select((int)i); break; }
         } else if (m == WM_TIMER && running_) {
             std::lock_guard<std::mutex> g(live_->m);
-            Status(FormatSize(live_->bytes) + L"   ·   파일 " + std::to_wstring(live_->files) + L"개   ·   " + live_->dir);
+            Status(FormatSize(live_->bytes) + L"   ·   " + Tr(L"{0} {0:file|files}", live_->files.load()) + L"   ·   " + live_->dir);
         }
     }
 

@@ -2,6 +2,7 @@
 
 #include <shlwapi.h>
 
+#include "core/i18n.h"
 #include "core/path_util.h"
 
 // MinGW has no header for Windows.Data.Pdf, so the few interfaces needed are declared here.
@@ -149,6 +150,8 @@ IStream* ReadAll(const std::wstring& path, DWORD& err) {
 
 namespace ui {
 
+using core::Tr;
+
 struct Pdf::Impl {
     Ref<Document> doc;
 };
@@ -157,7 +160,7 @@ Pdf::Pdf() : d_(new Impl) {}
 Pdf::~Pdf() = default;
 
 std::wstring Pdf::Open(const std::wstring& path, std::vector<PageSize>& pages) {
-    const std::wstring none = L"이 Windows에서는 PDF를 표시할 수 없습니다.";
+    const std::wstring none = Tr(L"This version of Windows cannot show PDF files.");
     if (!api().ok) return none;
     HString cls(L"Windows.Data.Pdf.PdfDocument");
     Ref<Statics> st;
@@ -165,7 +168,7 @@ std::wstring Pdf::Open(const std::wstring& path, std::vector<PageSize>& pages) {
     DWORD err = 0;
     Ref<IStream> file;
     file.p = ReadAll(path, err);
-    if (!file.p) return err == ERROR_NOT_ENOUGH_MEMORY ? L"파일이 너무 커서 미리 볼 수 없습니다." : L"파일을 열 수 없습니다.";
+    if (!file.p) return err == ERROR_NOT_ENOUGH_MEMORY ? Tr(L"The file is too large for a preview.") : Tr(L"The file cannot be opened.");
     Ref<IUnknown> in;
     Ref<Async> op;
     HRESULT hr = api().overStream(file.p, 0, kRandomStream, (void**)&in.p);
@@ -173,8 +176,8 @@ std::wstring Pdf::Open(const std::wstring& path, std::vector<PageSize>& pages) {
     if (SUCCEEDED(hr)) hr = Wait(op.p);
     if (SUCCEEDED(hr)) hr = op->GetResults((void**)&d_->doc.p);
     // The second is what the renderer really returns on Windows 11.
-    if (hr == HRESULT_FROM_WIN32(ERROR_WRONG_PASSWORD) || hr == (HRESULT)0x80048040) return L"암호가 걸린 PDF는 미리 볼 수 없습니다.";
-    if (FAILED(hr) || !d_->doc.p) return L"PDF 파일이 아니거나 손상된 파일입니다.";
+    if (hr == HRESULT_FROM_WIN32(ERROR_WRONG_PASSWORD) || hr == (HRESULT)0x80048040) return Tr(L"PDF files with a password cannot be shown.");
+    if (FAILED(hr) || !d_->doc.p) return Tr(L"The file is damaged or not a PDF file.");
     UINT32 n = 0;
     d_->doc->get_PageCount(&n);
     for (UINT32 i = 0; i < n; ++i) {
@@ -184,7 +187,7 @@ std::wstring Pdf::Open(const std::wstring& path, std::vector<PageSize>& pages) {
         if (!(z.w > 0 && z.h > 0)) z = {794, 1123};
         pages.push_back(z);
     }
-    return n ? L"" : L"쪽이 없는 PDF입니다.";
+    return n ? L"" : Tr(L"The PDF file has no pages.");
 }
 
 IStream* Pdf::Render(int page, int width) {

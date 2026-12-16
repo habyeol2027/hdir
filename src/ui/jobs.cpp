@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <thread>
 
+#include "core/i18n.h"
 #include "core/path_util.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
@@ -119,12 +120,12 @@ double JobQueue::Fraction() const {
 std::wstring JobQueue::Status() const {
     if (!current_) return L"";
     auto& p = current_->progress;
-    if (p.cancel) return L"취소하는 중…";
+    if (p.cancel) return Tr(L"Cancelling…");
     std::wstring s = current_->job.verb + L" " + std::to_wstring((int)(Fraction() * 100)) + L"%";
     double sec = (double)(GetTickCount64() - current_->started) / 1000;
     if (p.bytes > 0 && sec > 0.5) s += L" · " + FormatSize((unsigned long long)((double)p.bytes / sec)) + L"/s";
     s += L" · " + p.Current();
-    if (!waiting_.empty()) s += L" · 대기 " + std::to_wstring(waiting_.size());
+    if (!waiting_.empty()) s += L" · " + Tr(L"{0} waiting", waiting_.size());
     return s;
 }
 
@@ -135,7 +136,7 @@ static std::wstring Describe(const FileInfo& i) {
     FileTimeToSystemTime(&l, &t);
     wchar_t b[40];
     swprintf(b, 40, L"%04d-%02d-%02d %02d:%02d:%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
-    return (i.isDir() ? std::wstring(L"폴더") : FormatSize(i.size)) + L", " + b;
+    return (i.isDir() ? std::wstring(Tr(L"Folder")) : FormatSize(i.size)) + L", " + b;
 }
 
 void JobQueue::OnAsk(LPARAM l) {
@@ -145,12 +146,12 @@ void JobQueue::OnAsk(LPARAM l) {
     if (q.password) {
         std::wstring zip, inner;
         SplitArchive(*q.path, zip, inner);
-        d.title = L"암호 입력";
-        d.text = LeafName(zip) + L"\n암호가 걸린 파일입니다: " + inner;
+        d.title = Tr(L"Password");
+        d.text = LeafName(zip) + L"\n" + Tr(L"This file is encrypted: {0}", inner);
         d.hasInput = d.secret = true;
-        if (q.wrong) d.problem = L"암호가 맞지 않습니다. 다시 입력하세요.";
-        d.validate = [](const std::wstring& s) { return s.empty() ? L"암호를 입력하세요." : L""; };
-        d.buttons = {{IDOK, L"확인"}, {B_SKIP, L"건너뛰기"}, {IDCANCEL, L"취소"}};
+        if (q.wrong) d.problem = Tr(L"The password is wrong. Please try again.");
+        d.validate = [](const std::wstring& s) { return s.empty() ? Tr(L"Enter the password.") : L""; };
+        d.buttons = {{IDOK, Tr(L"OK")}, {B_SKIP, Tr(L"Skip")}, {IDCANCEL, Tr(L"Cancel")}};
         int id = RunDialog(owner, d);
         *q.password = d.input;
         q.answer.choice = id == IDOK ? Choice::Retry : id == B_SKIP ? Choice::Skip : Choice::Cancel;
@@ -159,21 +160,23 @@ void JobQueue::OnAsk(LPARAM l) {
     if (q.conflict) {
         const Conflict& c = *q.conflict;
         int newer = CompareFileTime(&c.from.mtime, &c.to.mtime);
-        d.title = L"같은 이름이 있습니다";
-        d.text = LeafName(c.dst) + L"\n" + ParentPath(c.dst) + L"\n\n새 항목:   " + Describe(c.from) + (newer > 0 ? L"  (더 최신)" : L"") +
-                 L"\n기존 항목: " + Describe(c.to) + (newer < 0 ? L"  (더 최신)" : L"");
-        if (c.canOverwrite) d.buttons.push_back({B_OVERWRITE, L"덮어쓰기"});
-        d.buttons.push_back({B_KEEP, L"둘 다 유지"});
-        d.buttons.push_back({B_SKIP, L"건너뛰기"});
-        d.buttons.push_back({IDCANCEL, L"취소"});
+        d.title = Tr(L"This name already exists");
+        auto line = [](const wchar_t* what, const FileInfo& i, bool later) {
+            return L"\n" + (later ? Tr(L"{0}: {1}  (newer)", what, Describe(i)) : Tr(L"{0}: {1}", what, Describe(i)));
+        };
+        d.text = LeafName(c.dst) + L"\n" + ParentPath(c.dst) + L"\n" + line(Tr(L"New item"), c.from, newer > 0) + line(Tr(L"Existing item"), c.to, newer < 0);
+        if (c.canOverwrite) d.buttons.push_back({B_OVERWRITE, Tr(L"Overwrite")});
+        d.buttons.push_back({B_KEEP, Tr(L"Keep both")});
+        d.buttons.push_back({B_SKIP, Tr(L"Skip")});
+        d.buttons.push_back({IDCANCEL, Tr(L"Cancel")});
         d.defaultId = B_SKIP;  // Enter must not overwrite anything
     } else {
-        d.title = L"문제가 생겼습니다";
+        d.title = Tr(L"Something went wrong");
         d.text = *q.path + L"\n\n" + ErrorText(q.err);
-        d.buttons = {{B_RETRY, L"다시 시도"}, {B_SKIP, L"건너뛰기"}, {IDCANCEL, L"취소"}};
+        d.buttons = {{B_RETRY, Tr(L"Try again")}, {B_SKIP, Tr(L"Skip")}, {IDCANCEL, Tr(L"Cancel")}};
         d.defaultId = B_RETRY;
     }
-    d.check = q.conflict ? L"남은 항목에도 모두 적용" : L"남은 오류는 모두 건너뛰기";
+    d.check = q.conflict ? Tr(L"Do the same for all others") : Tr(L"Skip all further errors");
     int id = RunDialog(owner, d);
     q.answer.all = d.checked;
     switch (id) {

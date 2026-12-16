@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "core/i18n.h"
 #include "core/toolbar.h"
 #include "ui/shell.h"
 #include "ui/widgets.h"
@@ -17,7 +18,7 @@ public:
     struct Offer {  // a command that can be put on the bar
         const wchar_t* name;
         int id;
-        std::wstring title, keys;
+        core::Msg title, keys;
     };
     std::vector<Offer> offers;
     core::ToolItems items;

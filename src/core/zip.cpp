@@ -7,6 +7,7 @@
 #include <mutex>
 #include <set>
 
+#include "core/i18n.h"
 #include "core/inflate64.h"
 #include "core/path_util.h"
 #include "core/zip_crypto.h"
@@ -280,11 +281,11 @@ DWORD Unpack(File& f, const ZipFile& z, const ZipEntry& e, F write, Progress& p,
     return err;
 }
 
-std::wstring Reason(DWORD e) {
-    return e == E_ENCRYPTED ? L"지원하지 않는 암호 방식입니다: "
-           : e == E_PASSWORD ? L"암호를 몰라 건너뛰었습니다: "
-           : e == E_METHOD  ? L"지원하지 않는 압축 방식입니다: "
-                            : L"손상된 파일입니다: ";
+std::wstring Reason(DWORD e, const std::wstring& name) {
+    return e == E_ENCRYPTED  ? Tr(L"This kind of encryption is not supported: {0}", name)
+           : e == E_PASSWORD ? Tr(L"Skipped without the password: {0}", name)
+           : e == E_METHOD   ? Tr(L"This kind of compression is not supported: {0}", name)
+                             : Tr(L"The file is damaged: {0}", name);
 }
 
 // Asks about an existing target. true: go on, with dst and overwrite set accordingly.
@@ -506,14 +507,14 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
     OpResult r;
     Asker ask{h, r};
     Locksmith keys(h, r);
-    r.undo.title = L"압축 풀기: " + LeafName(zip);
+    r.undo.title = Tr(L"Extract: {0}", LeafName(zip));
     DWORD err = 0;
     auto z = OpenZip(zip, &err);
     File f;
     if (z) err = f.OpenRead(zip);
     if (err) {
         r.skipped = 1;
-        r.note = err == ERROR_FILE_CORRUPT ? L"ZIP 파일이 손상되었거나 ZIP 형식이 아닙니다." : L"ZIP 파일을 열 수 없습니다.";
+        r.note = err == ERROR_FILE_CORRUPT ? Tr(L"The file is damaged or not a ZIP file.") : Tr(L"The ZIP file cannot be opened.");
         return r;
     }
     struct Work { const ZipEntry* e; std::wstring rel; };
@@ -597,7 +598,7 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
             if (p.cancel || r.cancelled) { r.cancelled = true; break; }
             if (err >= E_ENCRYPTED && err <= E_PASSWORD) {
                 ++r.skipped;
-                if (r.note.empty()) r.note = Reason(err) + LeafName(w.e->path);
+                if (r.note.empty()) r.note = Reason(err, LeafName(w.e->path));
                 break;
             }
             if (err == ERROR_ALREADY_EXISTS || err == ERROR_FILE_EXISTS) continue;  // appeared just now: ask
@@ -703,20 +704,20 @@ struct Source {
 // All that is to be packed, every folder before its content. zip itself is left out.
 std::vector<Source> Collect(const std::vector<std::wstring>& src, const std::wstring& zip, OpResult& r, Progress& p) {
     std::vector<Source> all;
-    auto problem = [&](const wchar_t* why, const std::wstring& path) {
+    auto problem = [&](const std::wstring& why) {
         ++r.skipped;
-        if (r.note.empty()) r.note = why + LeafName(path);
+        if (r.note.empty()) r.note = why;
     };
     auto scan = [&](auto& self, const std::wstring& path, const std::wstring& rel, int parent) -> void {
         if (p.cancel || SamePath(path, zip)) return;
         FileInfo i = Stat(path);
-        if (!i.exists()) return problem(L"읽을 수 없습니다: ", path);
-        if (i.isDir() && i.link) return problem(L"링크 폴더는 건너뛰었습니다: ", path);
+        if (!i.exists()) return problem(Tr(L"Could not read: {0}", LeafName(path)));
+        if (i.isDir() && i.link) return problem(Tr(L"Skipped a linked folder: {0}", LeafName(path)));
         int me = (int)all.size();
         all.push_back({path, rel, i, parent});
         if (!i.isDir()) { p.totalBytes += i.size; ++p.totalItems; return; }
         ListResult l = ListDirectory(path, {true, false}, &p.cancel);
-        if (l.error) return problem(L"폴더를 읽을 수 없습니다: ", path);
+        if (l.error) return problem(Tr(L"Could not read the folder: {0}", LeafName(path)));
         SortEntries(l.entries, {});
         for (auto& e : l.entries) self(self, JoinPath(path, e.name), rel + L"/" + e.name, me);
     };
@@ -854,7 +855,7 @@ private:
         if (!e.big && (e.size >= 0xFFFFFFFF || e.packed >= 0xFFFFFFFF)) bad = true;  // grew while being read
         if (bad) {
             ++r_.skipped;
-            if (r_.note.empty()) r_.note = L"읽는 중 문제가 생겨 건너뛰었습니다: " + LeafName(path);
+            if (r_.note.empty()) r_.note = Tr(L"Skipped because of a problem while reading: {0}", LeafName(path));
             p_.bytes = before + i.size;
             pos = e.offset;
             fatal = Seek(pos);
@@ -881,7 +882,7 @@ OpResult PackItems(const std::vector<std::wstring>& src, const std::wstring& zip
     OpResult r;
     Asker ask{h, r};
     std::wstring zip = zipPath;
-    r.undo.title = L"압축: " + LeafName(zip);
+    r.undo.title = Tr(L"Compress: {0}", LeafName(zip));
     auto work = Collect(src, zip, r, p);
     FileInfo total;
     total.attr = FILE_ATTRIBUTE_NORMAL;
@@ -910,9 +911,9 @@ OpResult PackItems(const std::vector<std::wstring>& src, const std::wstring& zip
     r.done = 0;
     if (out.fatal) {
         ++r.skipped;
-        r.note = out.fatal == ERROR_DISK_FULL ? L"디스크 공간이 부족해 압축하지 못했습니다." : L"ZIP 파일을 쓰지 못했습니다.";
+        r.note = out.fatal == ERROR_DISK_FULL ? Tr(L"There is not enough disk space to compress the files.") : Tr(L"The ZIP file could not be written.");
     } else if (!r.cancelled && r.note.empty()) {
-        r.note = L"압축할 파일이 없습니다.";
+        r.note = Tr(L"There are no files to compress.");
     }
     return r;
 }
@@ -955,12 +956,12 @@ OpResult EditZip(const std::wstring& zip, const std::vector<std::wstring>& src, 
     auto fail = [&](const std::wstring& why) {
         r.done = r.overwritten = 0;
         ++r.skipped;
-        r.note = why + L" ZIP 파일은 그대로입니다.";
+        r.note = why + L" " + Tr(L"The ZIP file is unchanged.");
         return r;
     };
     FileInfo was = Stat(zip);
-    if (was.exists() && was.link) return fail(L"링크로 연결된 ZIP 파일은 바꿀 수 없습니다.");
-    if (was.exists() && was.attr & FILE_ATTRIBUTE_READONLY) return fail(L"읽기 전용 ZIP 파일입니다.");
+    if (was.exists() && was.link) return fail(Tr(L"A ZIP file behind a link cannot be changed."));
+    if (was.exists() && was.attr & FILE_ATTRIBUTE_READONLY) return fail(Tr(L"The ZIP file is read-only."));
     File f;
     for (;;) {  // nobody may write to it while it is being read
         f.h = CreateFileW(ToApiPath(zip).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -971,8 +972,8 @@ OpResult EditZip(const std::wstring& zip, const std::vector<std::wstring>& src, 
     ZipFile z;
     Toc toc;
     DWORD err = ReadDirectory(zip, was.size, z, &toc);
-    if (err) return fail(err == ERROR_FILE_CORRUPT ? L"손상되었거나 ZIP 형식이 아닌 파일입니다." : L"ZIP 파일을 읽을 수 없습니다.");
-    if (!toc.whole) return fail(L"나뉜 ZIP이거나 일부를 읽을 수 없는 ZIP이라 바꿀 수 없습니다.");
+    if (err) return fail(err == ERROR_FILE_CORRUPT ? Tr(L"The file is damaged or not a ZIP file.") : Tr(L"The ZIP file cannot be read."));
+    if (!toc.whole) return fail(Tr(L"The ZIP file cannot be changed, as it is split or partly unreadable."));
     auto& recs = toc.records;
 
     // Where each file begins and ends. All between two beginnings belongs to the first one.
@@ -987,7 +988,7 @@ OpResult EditZip(const std::wstring& zip, const std::vector<std::wstring>& src, 
         unsigned char l[30];
         if (s.from > toc.start || s.to - s.from < 30 || !f.Read(s.from, l, 30) || U4(l) != 0x04034b50 ||
             s.to - s.from - 30 < (ull)U2(l + 26) + U2(l + 28) || s.to - s.from - 30 - U2(l + 26) - U2(l + 28) < recs[order[k]].e.packed)
-            return fail(L"구조가 손상된 ZIP이라 바꿀 수 없습니다.");
+            return fail(Tr(L"The ZIP file cannot be changed, as its structure is damaged."));
     }
 
     // What goes
@@ -1009,7 +1010,7 @@ OpResult EditZip(const std::wstring& zip, const std::vector<std::wstring>& src, 
     int removed = 0;
     for (auto& [path, found] : wanted) {
         if (found) ++removed;
-        else { ++r.skipped; if (r.note.empty()) r.note = L"ZIP 안에 없는 항목입니다: " + LeafName(path); }
+        else { ++r.skipped; if (r.note.empty()) r.note = Tr(L"Not in the ZIP file: {0}", LeafName(path)); }
     }
 
     // What comes: every question about names is asked before the work begins
@@ -1064,7 +1065,7 @@ OpResult EditZip(const std::wstring& zip, const std::vector<std::wstring>& src, 
     bool adds = false;
     for (size_t i = 0; i < work.size(); ++i) adds = adds || (!target[i].empty() && work[i].parent != -2);
     if (!adds && !removed) {
-        if (!src.empty() && !r.skipped && r.note.empty()) r.note = L"추가할 파일이 없습니다.";
+        if (!src.empty() && !r.skipped && r.note.empty()) r.note = Tr(L"There are no files to add.");
         return r;
     }
 
@@ -1128,7 +1129,7 @@ OpResult EditZip(const std::wstring& zip, const std::vector<std::wstring>& src, 
     }
     if (p.cancel) r.cancelled = true;
     if (r.cancelled) { r.done = r.overwritten = 0; return r; }
-    if (unreadable) return fail(L"ZIP 파일을 읽는 중 문제가 생겼습니다.");
+    if (unreadable) return fail(Tr(L"There was a problem while reading the ZIP file."));
     if (!out.fatal && !removed && out.done.empty()) return r;  // nothing could be read; each was reported
 
     Bytes front;
@@ -1150,12 +1151,12 @@ OpResult EditZip(const std::wstring& zip, const std::vector<std::wstring>& src, 
         if (err || !t2.whole || t2.records.size() != count + out.done.size() || z2.shift != z.shift) out.fatal = ERROR_FILE_CORRUPT;
     }
     if (out.fatal)
-        return fail(out.fatal == ERROR_DISK_FULL ? L"디스크 공간이 부족합니다." : L"새 ZIP 파일을 쓰지 못했습니다.");
+        return fail(out.fatal == ERROR_DISK_FULL ? Tr(L"There is not enough disk space.") : Tr(L"The new ZIP file could not be written."));
     f.Close();
     for (;;) {
         FileInfo now = Stat(zip);
         if (!now.exists() || now.size != was.size || CompareFileTime(&now.mtime, &was.mtime))
-            return fail(L"그사이 다른 프로그램이 ZIP 파일을 바꾸었습니다.");
+            return fail(Tr(L"Another program has changed the ZIP file in the meantime."));
         // Keeps what belongs to the old file: permissions, attributes, the "from the Internet" mark.
         std::wstring a = ToApiPath(zip), b = ToApiPath(out.tmp());
         if (ReplaceFileW(a.c_str(), b.c_str(), nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr)) break;
@@ -1168,7 +1169,7 @@ OpResult EditZip(const std::wstring& zip, const std::vector<std::wstring>& src, 
             out.Published();
             r.done = r.overwritten = 0;
             ++r.skipped;
-            r.note = L"ZIP 파일의 이름을 되돌리지 못했습니다. 내용은 이 파일에 있습니다: " + tmp;
+            r.note = Tr(L"Could not give the ZIP file its name back. The content is in this file: {0}", tmp);
             return r;
         }
         if (!ask.Retry(zip, err)) { r.done = r.overwritten = 0; return r; }
@@ -1176,7 +1177,7 @@ OpResult EditZip(const std::wstring& zip, const std::vector<std::wstring>& src, 
     out.Published();
     r.done += removed;
     if (!src.empty() && r.done && r.note.empty() && std::any_of(recs.begin(), recs.end(), [](auto& x) { return x.e.encrypted(); }))
-        r.note = L"이 ZIP에는 암호가 걸린 파일이 있지만, 추가한 파일에는 암호가 걸리지 않았습니다.";
+        r.note = Tr(L"This ZIP file contains encrypted files, but those just added are not encrypted.");
     return r;
 }
 

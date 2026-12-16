@@ -44,22 +44,25 @@ class ChecksumWindow : public ToolWindow {
 public:
     ChecksumWindow(std::vector<std::wstring> paths, ChecksumHost host) : paths_(std::move(paths)), host_(std::move(host)) {
         list_ = paths_.size() == 1 && IsChecksumList(paths_[0]);
-        Create((list_ ? L"체크섬 확인: " + LeafName(paths_[0]) : std::wstring(L"체크섬")) + L" - HDir", 1000, 520);
+        Create(1000, 520);
         if (list_) SetFocus(grid_.hwnd());
         Go();
     }
     ~ChecksumWindow() override { if (live_) live_->cancel = true; }
 
 private:
+    std::wstring Title() const override { return list_ ? Tr(L"Check the checksums: {0}", LeafName(paths_[0])) : Tr(L"Checksums"); }
+    void Relabel() override { Summary(); }
     void Build() override {
-        kindB_ = Button(H_KIND, KindText());
-        wantL_ = Label(L"비교할 값");
-        want_ = Edit(H_WANT, L"", L"웹 페이지 등에서 복사한 체크섬을 붙여 넣으면 같은지 알려 줍니다");
-        go_ = Button(H_GO, L"다시 계산", true);
-        copy_ = Button(H_COPY, L"값 복사");
-        save_ = Button(H_SAVE, L"파일로 저장…");
+        kindB_ = Button(H_KIND, {});
+        SetWindowTextW(kindB_, KindText().c_str());
+        wantL_ = Label(Mark(L"Compare with"));
+        want_ = Edit(H_WANT, L"", Mark(L"Paste a checksum, from a web page for example, to see if it matches"));
+        go_ = Button(H_GO, Mark(L"Calculate again"), true);
+        copy_ = Button(H_COPY, Mark(L"Copy the checksum"));
+        save_ = Button(H_SAVE, Mark(L"Save as a file…"));
         if (list_) for (HWND h : {kindB_, wantL_, want_, save_}) ShowWindow(h, SW_HIDE);
-        grid_.columns = {{L"이름", 0, DT_LEFT}, {L"크기", 80, DT_RIGHT}, {L"체크섬", 480, DT_LEFT}, {L"결과", 110, DT_LEFT}};
+        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 80, DT_RIGHT}, {Mark(L"Checksum"), 480, DT_LEFT}, {Mark(L"Result"), 110, DT_LEFT}};
         grid_.text = [this](int r, int c) -> std::wstring {
             const Row& x = rows_[r];
             switch (c) {
@@ -85,8 +88,8 @@ private:
         };
         grid_.onMenu = [this](POINT p) {
             HMENU m = CreatePopupMenu();
-            AppendMenuW(m, MF_STRING, 1, L"값 복사\tCtrl+C");
-            AppendMenuW(m, MF_STRING, 2, L"해당 폴더로 이동\tEnter");
+            AppendMenuW(m, MF_STRING, 1, Keyed(Tr(L"Copy the checksum"), L"Ctrl+C").c_str());
+            AppendMenuW(m, MF_STRING, 2, Keyed(Tr(L"Go to the folder"), L"Enter").c_str());
             int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
             DestroyMenu(m);
             int r = grid_.cursor();
@@ -98,15 +101,18 @@ private:
 
     void Layout(int w, int h) override {
         int x = S(14), y = S(12), right = w - S(14), b = right;
-        for (auto [k, bw] : {std::pair{go_, 90}, {save_, 104}, {copy_, 80}}) {
+        for (auto [k, bw] : {std::pair{go_, ButtonWidth(go_, 90, {Mark(L"Calculate again"), Mark(L"Stop")})}, {save_, ButtonWidth(save_, 104)}, {copy_, ButtonWidth(copy_, 80)}}) {
             if (k == save_ && list_) continue;
-            Place(k, b - S(bw), y - 1, S(bw), S(28));
-            b -= S(bw + 6);
+            Place(k, b - bw, y - 1, bw, S(28));
+            b -= bw + S(6);
         }
         if (!list_) {
+            int lw = LabelW(wantL_, 62);
             Place(kindB_, x, y - 1, S(110), S(28));
-            Place(wantL_, x + S(124), y, S(62), S(26));
-            Place(want_, x + S(188), y, b - S(8) - x - S(188), S(26));
+            int wx = x + S(124), end = b - S(8);
+            if (end - wx - lw < S(160)) { wx = x; end = right; y += S(34); }  // a line of its own
+            Place(wantL_, wx, y, lw, S(26));
+            Place(want_, wx + lw + S(2), y, end - wx - lw - S(2), S(26));
         }
         y += S(38);
         Place(grid_.hwnd(), x, y, right - x, h - y - S(40));
@@ -157,11 +163,11 @@ private:
     }
     std::wstring Verdict(const Row& x) const {
         if (!x.done) return running_ ? L"…" : L"";
-        if (list_ && x.path.empty()) return L"확인 안 함";
-        if (x.err == ERROR_FILE_NOT_FOUND || x.err == ERROR_PATH_NOT_FOUND) return L"파일 없음";
-        if (x.err) return L"읽을 수 없음";
-        if (Good(x)) return L"일치";
-        return list_ || !target_.empty() ? L"불일치" : L"";
+        if (list_ && x.path.empty()) return Tr(L"not checked");
+        if (x.err == ERROR_FILE_NOT_FOUND || x.err == ERROR_PATH_NOT_FOUND) return Tr(L"missing");
+        if (x.err) return Tr(L"unreadable");
+        if (Good(x)) return Tr(L"matches");
+        return list_ || !target_.empty() ? Tr(L"differs") : L"";
     }
 
     void Go() {
@@ -169,9 +175,10 @@ private:
         rows_.clear();
         ready_ = 0;
         running_ = true;
-        grid_.empty = L"파일 목록을 만드는 중…";
+        grid_.empty = Mark(L"Listing the files…");
+        grid_.problem.clear();
         grid_.SetRows(0, false);
-        SetWindowTextW(go_, L"중지");
+        SetLabel(go_, Mark(L"Stop"));
         SetTimer(hwnd_, 1, 100, nullptr);
         live_ = std::make_shared<Live>();
         std::thread([live = live_, paths = paths_, list = list_, kind = kind_, run = ++run_, h = hwnd_] {
@@ -181,7 +188,7 @@ private:
                 DWORD e = ReadChecksumList(paths[0], l);
                 if (e) {
                     std::lock_guard<std::mutex> g(live->m);
-                    live->problem = e == ERROR_INVALID_DATA ? L"이 파일에서 체크섬 목록을 찾지 못했습니다." : ErrorText(e);
+                    live->problem = e == ERROR_INVALID_DATA ? Tr(L"There is no list of checksums in this file.") : ErrorText(e);
                 }
                 for (auto& f : l) {
                     Row r;
@@ -242,18 +249,18 @@ private:
     void Message(UINT m, WPARAM w, LPARAM) override {
         if (m == WM_TIMER && running_) {
             Take();
-            Status(L"계산하는 중…   " + std::to_wstring(ready_) + L" / " + std::to_wstring(rows_.size()) + L"개   ·   " + FormatSize(live_->bytes) + L" / " +
-                   FormatSize(live_->total));
+            Status(Tr(L"Calculating…   {0} of {1} {1:file|files}", ready_, rows_.size()) + L"   ·   " + FormatSize(live_->bytes) + L" / " + FormatSize(live_->total));
         } else if (m == WM_HASHED && w == run_) {
             Take();
             running_ = false;
             KillTimer(hwnd_, 1);
-            SetWindowTextW(go_, L"다시 계산");
+            SetLabel(go_, Mark(L"Calculate again"));
             if (list_) {  // what is wrong comes first
                 std::stable_sort(rows_.begin(), rows_.end(), [&](const Row& a, const Row& b) { return Failed(a) > Failed(b); });
                 grid_.SetRows((int)rows_.size(), false);
             }
-            grid_.empty = live_->problem.empty() ? L"파일이 없습니다." : live_->problem;
+            grid_.empty = Mark(L"There are no files.");
+            grid_.problem = live_->problem;
             grid_.Redraw();
             Summary();
         }
@@ -272,7 +279,6 @@ private:
             else if (Good(x)) ++good;
             else ++bad;
         }
-        auto n = [](int v) { return std::to_wstring(v) + L"개"; };
         EnableWindow(copy_, (int)rows_.size() > left + gone + unread + skipped);
         EnableWindow(save_, !list_ && (int)rows_.size() > left + gone + unread);
         if (!live_->problem.empty()) return Status(live_->problem, true);
@@ -280,23 +286,23 @@ private:
         bool problem = false;
         if (list_) {
             problem = bad || gone || unread || skipped;
-            s = !problem && !left ? L"모두 일치합니다: " + n(good) : L"일치 " + n(good);
-            if (bad) s += L", 불일치 " + n(bad);
-            if (gone) s += L", 파일 없음 " + n(gone);
-            if (skipped) s += L", 네트워크 주소라서 확인 안 함 " + n(skipped);
+            s = !problem && !left ? Tr(L"All match: {0} {0:file|files}", good) : Tr(L"{0} {0:matches|match}", good);
+            if (bad) s += L", " + Tr(L"{0} {0:differs|differ}", bad);
+            if (gone) s += L", " + Tr(L"{0} missing", gone);
+            if (skipped) s += L", " + Tr(L"{0} not checked because of a network address", skipped);
         } else if (odd_) {
-            return Status(L"붙여 넣은 글에서 체크섬을 찾지 못했습니다. 전체 값을 복사했는지 확인하세요.", true);
+            return Status(Tr(L"There is no checksum in the pasted text. Was the whole value copied?"), true);
         } else if (!target_.empty() && !left) {
             problem = !good;
-            s = good ? L"일치합니다." : rows_.size() == 1 ? L"일치하지 않습니다. 파일이 손상되었거나 다른 파일입니다." : L"일치하는 파일이 없습니다.";
-            if (good && rows_.size() > 1) s = L"일치하는 파일: " + n(good);
+            s = good ? Tr(L"It matches.") : rows_.size() == 1 ? Tr(L"It does not match. The file is damaged, or it is another one.") : Tr(L"No file matches.");
+            if (good && rows_.size() > 1) s = Tr(L"{0} {0:file matches|files match}", good);
         } else {
-            s = L"파일 " + n((int)rows_.size()) + L", " + FormatSize(size);
-            if (gone) s += L"   ·   파일 없음 " + n(gone);
+            s = Tr(L"{0} {0:file|files}, {1}", rows_.size(), FormatSize(size));
+            if (gone) s += L"   ·   " + Tr(L"{0} missing", gone);
         }
-        if (unread) s += L"   ·   읽을 수 없는 파일 " + n(unread);
-        if (live_->unreadable) s += L"   ·   읽을 수 없는 폴더 " + n(live_->unreadable) + L"는 빠짐";
-        if (left) s = L"중지됨(" + n(left) + L"는 계산하지 않음)   ·   " + s;
+        if (unread) s += L"   ·   " + Tr(L"{0} unreadable {0:file|files}", unread);
+        if (live_->unreadable) s += L"   ·   " + Tr(L"without {0} unreadable {0:folder|folders}", live_->unreadable);
+        if (left) s = Tr(L"Stopped ({0} not calculated)", left) + L"   ·   " + s;
         Status(s, problem || unread || live_->unreadable);
     }
 
@@ -307,7 +313,7 @@ private:
         std::wstring s;
         if (v.size() == 1) s = v[0]->sum;
         else for (auto* r : v) s += r->sum + L" *" + r->name + L"\r\n";
-        if (CopyText(hwnd_, s)) Status(v.size() == 1 ? L"값을 복사했습니다." : std::to_wstring(v.size()) + L"개의 값을 복사했습니다.");
+        if (CopyText(hwnd_, s)) Status(Tr(L"{0} {0:checksum|checksums} copied.", v.size()));
     }
 
     void Save() {
@@ -315,7 +321,7 @@ private:
         for (auto& r : rows_) if (!r.sum.empty()) v.push_back({r.path, r.sum});
         if (running_ || v.empty()) return;
         std::wstring dir = ParentPath(paths_[0]), ext = HashFileExt(kind_), file = (paths_.size() == 1 ? LeafName(paths_[0]) : L"checksums") + ext;
-        std::wstring filter = std::wstring(HashName(kind_)) + L" (*" + ext + L")" + L'\0' + L"*" + ext + L'\0' + L'\0';
+        std::wstring pattern = L"*" + ext, filter = FileTypes({{HashName(kind_), pattern.c_str()}});
         file.resize(32768);
         OPENFILENAMEW o{};
         o.lStructSize = sizeof o;
@@ -325,13 +331,13 @@ private:
         o.nMaxFile = (DWORD)file.size();
         o.lpstrInitialDir = dir.c_str();
         o.lpstrDefExt = ext.c_str() + 1;
-        o.lpstrTitle = L"체크섬 저장";
+        o.lpstrTitle = Tr(L"Save checksums");
         o.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
         if (!GetSaveFileNameW(&o)) return;
         std::wstring to = file.c_str();
-        for (auto& f : v) if (SamePath(f.first, to)) return Status(L"체크섬을 계산한 파일 위에는 저장할 수 없습니다.", true);
+        for (auto& f : v) if (SamePath(f.first, to)) return Status(Tr(L"The list cannot replace one of the files it is about."), true);
         DWORD e = WriteChecksumList(to, kind_, v);
-        Status(e ? L"저장하지 못했습니다: " + ErrorText(e) : L"저장했습니다: " + to, e != 0);
+        Status(e ? Tr(L"Could not save: {0}", ErrorText(e)) : Tr(L"Saved: {0}", to), e != 0);
         if (!e) host_.saved();
     }
 
