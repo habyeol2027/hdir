@@ -706,6 +706,9 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             Changed();
             return 0;
         }
+        case WM_MBUTTONDOWN:
+            if (int i = HitRow(GET_X_LPARAM(l), GET_Y_LPARAM(l)); i >= 0 && onOpenTab) onOpenTab(i);
+            return 0;
         case WM_LBUTTONDBLCLK: {
             if (HeadLine(GET_X_LPARAM(l), GET_Y_LPARAM(l))) {  // back to the usual widths
                 g.columns = {};

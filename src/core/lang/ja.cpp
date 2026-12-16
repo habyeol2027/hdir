@@ -257,6 +257,8 @@ const Translation kJapanese[] = {
     {L"folder tree", L"フォルダーツリー"},
     {L"New tab", L"新しいタブ"},
     {L"Close the tab", L"タブを閉じる"},
+    {L"Close the other tabs", L"他のタブを閉じる"},
+    {L"Open in a new tab", L"新しいタブで開く"},
     {L"Swap the two panels", L"左右のパネルを入れ替え"},
     {L"Refresh", L"最新の情報に更新"},
     {L"Sort by name", L"名前順に並べ替え"},

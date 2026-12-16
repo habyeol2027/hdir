@@ -33,7 +33,7 @@ enum Cmd {
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
     C_PALETTE, C_USAGE, C_SPACES, C_SPACE_SAVE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
-    C_DIFF, C_THUMBS, C_TOOLBAR
+    C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN
 };
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
 
@@ -76,6 +76,7 @@ static const struct { int id; Msg title, keys, find; } kCommands[] = {
     {C_SIDEBAR, Mark(L"Sidebar on/off"), L"F9", Mark(L"folder tree")},
     {C_TAB_NEW, Mark(L"New tab"), L"Ctrl+T", L""},
     {C_TAB_CLOSE, Mark(L"Close the tab"), L"Ctrl+W", L""},
+    {C_TAB_OPEN, Mark(L"Open in a new tab"), L"Ctrl+Enter", L""},
     {C_SWAP, Mark(L"Swap the two panels"), L"Ctrl+U", L""},
     {C_REFRESH, Mark(L"Refresh"), L"Ctrl+R", L"reload"},
     {C_SORT_NAME, Mark(L"Sort by name"), L"Ctrl+F3", L""},
@@ -555,6 +556,7 @@ void MainWindow::Command(int id) {
         case C_SWITCH: if (quick_) SetFocus(quick_); else SetFocus(p_[!active_]->list().hwnd()); break;
         case C_TAB_NEW: p.NewTab(); break;
         case C_TAB_CLOSE: p.CloseTab(p.activeTab()); break;
+        case C_TAB_OPEN: p.OpenInTab(p.list().cursor(), true); break;
         case C_TAB_NEXT: p.NextTab(1); break;
         case C_TAB_PREV: p.NextTab(-1); break;
         case C_DRIVE_L: p_[0]->DriveMenu(); break;
@@ -888,6 +890,7 @@ void MainWindow::ItemMenu(POINT pt, bool background) {
     switch (r) {
         case MenuResult::None: break;
         case MenuResult::Open: p.OpenItem(p.list().cursor()); break;
+        case MenuResult::OpenTab: p.OpenInTab(p.list().cursor(), true); break;
         case MenuResult::Delete: StartDelete(false); break;
         case MenuResult::Rename: p.list().BeginRename(); break;
         case MenuResult::Paste: Paste(); break;
@@ -1487,7 +1490,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {'Z', 1, C_UNDO}, {'D', 1, C_FAVS}, {'S', 1, C_FILTER}, {'C', 1, C_CLIP_COPY}, {'X', 1, C_CLIP_CUT}, {'V', 1, C_PASTE},
         {VK_F1, 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP}, {VK_PRIOR, 1, C_UP},
-        {'T', 1, C_TAB_NEW}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN},
+        {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN},
         {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_PALETTE}, {'Q', 1, C_QUICK}, {'W', 3, C_SPACES}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {VK_F7, 4, C_SEARCH},
         {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE}};

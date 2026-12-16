@@ -257,6 +257,8 @@ const Translation kChineseSimplified[] = {
     {L"folder tree", L"文件夹树"},
     {L"New tab", L"新建标签页"},
     {L"Close the tab", L"关闭标签页"},
+    {L"Close the other tabs", L"关闭其他标签页"},
+    {L"Open in a new tab", L"在新标签页中打开"},
     {L"Swap the two panels", L"交换两个面板"},
     {L"Refresh", L"刷新"},
     {L"Sort by name", L"按名称排序"},

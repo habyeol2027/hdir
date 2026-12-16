@@ -257,6 +257,8 @@ const Translation kMongolian[] = {
     {L"folder tree", L"хавтасны мод"},
     {L"New tab", L"Шинэ таб"},
     {L"Close the tab", L"Табыг хаах"},
+    {L"Close the other tabs", L"Бусад табыг хаах"},
+    {L"Open in a new tab", L"Шинэ табд нээх"},
     {L"Swap the two panels", L"Хоёр самбарыг солих"},
     {L"Refresh", L"Сэргээх"},
     {L"Sort by name", L"Нэрээр эрэмбэлэх"},

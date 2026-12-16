@@ -16,8 +16,8 @@ namespace ui {
 using namespace core;
 
 constexpr UINT WM_LOADED = WM_APP + 10, WM_TREE_LOADED = WM_APP + 11, WM_END_EDIT = WM_APP + 12, WM_CHANGED = WM_APP + 13, WM_GIT = WM_APP + 14,
-               WM_MEASURED = WM_APP + 15;
-enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER, ID_VIEW };
+               WM_MEASURED = WM_APP + 15, WM_TAB_ICON = WM_APP + 16;
+enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER, ID_VIEW, ID_NEWTAB };
 enum { TIMER_LOADING = 1, TIMER_CHANGED };
 
 constexpr int kThumbSizes[] = {32, 48, 64, 96, 128, 192, 256}, kThumbLast = 6;
@@ -32,6 +32,7 @@ struct Panel::Loaded {
 };
 struct Panel::GitDone { unsigned gen; GitInfo info; };
 struct Panel::Measured { unsigned gen; FolderTotal t; };
+struct Panel::TabIcon { std::wstring path; int icon; };
 struct Panel::TreeLoaded {
     unsigned node;
     bool expand, merge;
@@ -60,9 +61,11 @@ void Panel::Create(HWND parent) {
                     GetModuleHandleW(nullptr), this);
     btns_.Attach(hwnd_);
     btns_.items = {{ID_SIDE, 0xE90C, L"", L""}, {ID_DRIVE, 0, L"C:", L""}, {ID_VIEW, 0xE8A9, L"", L""},
-                   {ID_FILTER, 0xE71C, L"", L""}, {ID_STAR, 0xE734, L"", L""}};
+                   {ID_FILTER, 0xE71C, L"", L""}, {ID_STAR, 0xE734, L"", L""},
+                   {ID_NEWTAB, 0xE710, L"", L""}};
     Tips();
     list_.onOpen = [this](int i) { OpenItem(i); };
+    list_.onOpenTab = [this](int i) { OpenInTab(i, false); };
     list_.onFocus = [this] { if (onFocus) onFocus(); };
     list_.onChange = [this] { if (onChange) onChange(); };
     list_.onSort = [this](SortBy b) { SortByColumn(b); };
@@ -87,6 +90,7 @@ void Panel::Tips() {  // that of the star depends on the folder: see Layout
     btns_.Find(ID_DRIVE)->tip = Tr(L"Choose a drive");
     btns_.Find(ID_VIEW)->tip = Tip(Tr(L"Thumbnails"), L"Ctrl+Shift+F1");
     btns_.Find(ID_FILTER)->tip = Tip(Tr(L"Quick filter"), L"Ctrl+S");
+    btns_.Find(ID_NEWTAB)->tip = Tip(Tr(L"New tab"), L"Ctrl+T");
 }
 
 static void SetFilterCue(HWND filter) { SendMessageW(filter, EM_SETCUEBANNER, TRUE, (LPARAM)Tr(L"Part of the name, *.txt")); }
@@ -379,13 +383,37 @@ void Panel::SetThumbs(int size) {
 // ---- Tabs ----
 
 void Panel::NewTab() {
-    if (tabs_.size() >= 50) return;
     tab().focus = list_.CursorName();
+    AddTab(path(), true);
+}
+
+// Beside the open tab, and sorted like it.
+void Panel::AddTab(const std::wstring& p, bool show) {
+    if (tabs_.size() >= 50) return;
     Tab t = tab();
+    if (!SamePath(p, t.path)) t.focus.clear();
+    t.path = p;
     t.back.clear();
     t.fwd.clear();
     tabs_.insert(tabs_.begin() + tab_ + 1, t);
-    SwitchTab(tab_ + 1);
+    if (show) SwitchTab(tab_ + 1);
+    else Layout();
+}
+
+void Panel::OpenInTab(int i, bool show) {
+    if (i < 0 || i >= (int)list_.items().size()) return;
+    const Entry& e = list_.items()[i];
+    if (e.isParent()) AddTab(ParentPath(path()), show);
+    else if (e.isDir() || (!inArchive() && IsArchiveName(e.name))) AddTab(JoinPath(path(), e.name), show);
+}
+
+void Panel::CloseOtherTabs(int i) {
+    bool other = i != tab_;
+    tabs_ = {Tab(tabs_[i])};
+    tab_ = 0;
+    if (other) Leave();
+    Layout();
+    if (other) StartLoad(tab().path, tab().focus, Hist::None, false);
 }
 
 void Panel::CloseTab(int i) {
@@ -414,6 +442,109 @@ void Panel::SwitchTab(int i) {
     Leave();
     Layout();
     StartLoad(tab().path, tab().focus, Hist::None, false);
+}
+
+void Panel::LayoutTabs(int width) {
+    int n = (int)tabs_.size(), room = std::max(0, width - S(6) - S(36)), w = std::min(S(170), room / n), own = w, x = S(6);
+    if (n > 1 && w < S(100)) {  // with many tabs, the open one stays readable
+        own = std::min(S(100), room);
+        w = (room - own) / (n - 1);
+    }
+    tabRects_.clear();
+    for (int i = 0; i < n; ++i) {
+        int to = x + (i == tab_ ? own : w);
+        tabRects_.push_back({x, S(5), to, TabsH()});
+        x = to;
+    }
+    btns_.Find(ID_NEWTAB)->rc = {x + S(4), S(5), x + S(30), S(29)};
+    hotTab_ = -1;
+    AskTabIcons();
+}
+
+int Panel::TabAt(POINT p) const {
+    for (size_t i = 0; i < tabRects_.size(); ++i) if (PtInRect(&tabRects_[i], p)) return (int)i;
+    return -1;
+}
+
+RECT Panel::CloseRect(int i) const {
+    const RECT& r = tabRects_[i];
+    if (tabs_.size() < 2 || (i != tab_ && r.right - r.left < S(80))) return {};
+    return {r.right - S(25), r.top + S(5), r.right - S(5), r.top + S(25)};
+}
+
+void Panel::PaintTabs(HDC dc, int width) {
+    const Theme& t = g.th;
+    Fill(dc, {1, 1, width - 1, TabsH()}, t.window);
+    for (int i = 0; i < (int)tabRects_.size(); ++i) {
+        RECT r = tabRects_[i], x = CloseRect(i);
+        bool on = i == tab_, hot = i == hotTab_;
+        if (on) Round(dc, {r.left, r.top, r.right, r.bottom + S(8)}, t.surface, t.border, 6);  // its lower end is painted over
+        else if (hot) Round(dc, {r.left + S(2), r.top + S(2), r.right - S(2), r.bottom - S(3)}, t.hover, t.hover);
+        else if (i + 1 != tab_ && i + 1 != hotTab_) Fill(dc, {r.right - 1, r.top + S(8), r.right, r.bottom - S(8)}, t.border);
+        int left = r.left + S(9), iw = 16, ih = 16, end = x.right ? (int)x.left : (int)r.right - S(6);
+        if (g.icons && tabs_[i].icon >= 0) {
+            ImageList_GetIconSize(g.icons, &iw, &ih);
+            if (left + iw <= r.right) ImageList_Draw(g.icons, tabs_[i].icon, dc, left, (r.top + r.bottom - ih) / 2, ILD_TRANSPARENT);
+        }
+        left += iw + S(6);
+        if (left + S(8) < end) Text(dc, LeafName(tabs_[i].path), {left, r.top, end, r.bottom}, on ? t.text : t.dim, g.font);
+        if (!x.right) continue;
+        if (hot && hotClose_) Round(dc, x, t.inactiveBg, t.inactiveBg);
+        Text(dc, L"×", x, hot && hotClose_ ? t.text : t.dim, g.font, DT_CENTER);
+    }
+    Fill(dc, {1, TabsH(), width - 1, HeadH()}, t.surface);
+}
+
+// The open tab follows the mouse past the middle of its neighbours.
+void Panel::DragTab(int x) {
+    for (int step : {-1, 1})
+        for (int to; (to = tab_ + step) >= 0 && to < (int)tabs_.size(); Layout()) {
+            int mid = (tabRects_[to].left + tabRects_[to].right) / 2;
+            if (step < 0 ? x >= mid : x <= mid) break;
+            std::swap(tabs_[tab_], tabs_[to]);
+            tab_ = to;
+        }
+}
+
+void Panel::TabMenu(int i) {
+    enum { NEW = 1, CLOSE, OTHERS };
+    UINT more = tabs_.size() > 1 && i >= 0 ? 0 : MF_GRAYED;
+    HMENU m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING, NEW, Keyed(Tr(L"New tab"), L"Ctrl+T").c_str());
+    AppendMenuW(m, MF_STRING | more, CLOSE, Keyed(Tr(L"Close the tab"), L"Ctrl+W").c_str());
+    AppendMenuW(m, MF_STRING | more, OTHERS, Tr(L"Close the other tabs"));
+    POINT p;
+    GetCursorPos(&p);
+    int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
+    DestroyMenu(m);
+    if (id == NEW) {
+        if (i >= 0) SwitchTab(i);
+        NewTab();
+    } else if (id == CLOSE) CloseTab(i);
+    else if (id == OTHERS) CloseOtherTabs(i);
+}
+
+// Some folders have an icon of their own, as that of the downloads. Reading it may take a while.
+void Panel::AskTabIcons() {
+    static const int folder = [] { Entry e; e.attr = FILE_ATTRIBUTE_DIRECTORY; return IconFor(e); }();
+    for (auto& t : tabs_) {
+        if (t.iconOf == t.path || t.path.empty()) continue;
+        t.iconOf = t.path;
+        t.icon = folder;
+        if (t.path.rfind(L"\\\\", 0) == 0 || GetDriveTypeW((t.path.substr(0, 2) + L"\\").c_str()) != DRIVE_FIXED) {
+            if (IsRoot(t.path)) t.icon = StockIcon(SIID_DRIVENET);
+            continue;
+        }
+        RunAsync<TabIcon>(hwnd_, WM_TAB_ICON, [path = t.path] {
+            std::wstring file = path, zip, inner;
+            if (SplitArchive(path, zip, inner)) file = zip;
+            bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
+            SHFILEINFOW fi{};
+            bool ok = SHGetFileInfoW(file.c_str(), 0, &fi, sizeof fi, SHGFI_SYSICONINDEX | SHGFI_SMALLICON) != 0;
+            if (com) CoUninitialize();
+            return TabIcon{path, ok ? fi.iIcon : -1};
+        });
+    }
 }
 
 // ---- Path bar ----
@@ -602,9 +733,10 @@ void Panel::TreeMenu() {
     int at = -1;
     if (TreeView_GetParent(tree_, h) == TreeView_GetRoot(tree_))
         for (size_t i = 0; i < g.favs.size(); ++i) if (SamePath(g.favs[i].path, target)) at = (int)i;
-    enum { OPEN = 1, ADD, RENAME, UP, DOWN, REMOVE };
+    enum { OPEN = 1, TAB, ADD, RENAME, UP, DOWN, REMOVE };
     HMENU m = CreatePopupMenu();
     AppendMenuW(m, MF_STRING, OPEN, Tr(L"Open"));
+    AppendMenuW(m, MF_STRING, TAB, Tr(L"Open in a new tab"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     if (at < 0) {
         bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, target); });
@@ -619,6 +751,7 @@ void Panel::TreeMenu() {
     DestroyMenu(m);
     switch (id) {
         case OPEN: Go(target); break;
+        case TAB: AddTab(target, true); break;
         case ADD:
         case REMOVE: ToggleFavourite(target); break;
         case UP: std::swap(g.favs[at], g.favs[at - 1]); break;
@@ -720,15 +853,9 @@ void Panel::Layout() {
     bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
     star->glyph = fav ? 0xE735 : 0xE734;
     star->tip = fav ? Tr(L"Remove from the favorites") : Tr(L"Add to the favorites");
+    LayoutTabs(W);
     btns_.UpdateTips();
     LayoutCrumbs();
-
-    tabRects_.clear();
-    if (TabsH()) {
-        int n = (int)tabs_.size(), w = std::min(S(150), (W - S(40)) / n), x = S(5);
-        for (int i = 0; i < n; ++i, x += w) tabRects_.push_back({x, S(4), x + w - S(3), S(30)});
-        plus_ = {x, S(4), x + S(26), S(30)};
-    }
 
     int y = HeadH(), m = 1, x = m, h = std::max(0, H - y - m);
     if (sidebar_ && tree_) {
@@ -752,16 +879,7 @@ void Panel::Paint() {
     const Theme& t = g.th;
     Fill(p.dc, p.rc, active_ ? t.accent : t.border);
     Fill(p.dc, {1, 1, p.rc.right - 1, p.rc.bottom - 1}, t.surface);
-    for (size_t i = 0; i < tabRects_.size(); ++i) {
-        RECT r = tabRects_[i];
-        bool on = (int)i == tab_;
-        if (on) Round(p.dc, r, t.inactiveBg, t.inactiveBg);
-        RECT x{r.right - S(22), r.top, r.right, r.bottom};
-        Text(p.dc, LeafName(tabs_[i].path), {r.left + S(10), r.top, x.left, r.bottom}, on ? t.text : t.dim, on ? g.bold : g.font);
-        Text(p.dc, L"×", x, t.dim, g.font, DT_CENTER);
-    }
-    if (TabsH()) Text(p.dc, L"+", plus_, t.dim, g.font, DT_CENTER);
-
+    PaintTabs(p.dc, p.rc.right);
     btns_.Paint(p.dc);
     if (!edit_) {
         int y = TabsH() + S(5), h = S(28);
@@ -1156,17 +1274,42 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             if (sizing_) {
                 sideW_ = std::clamp(MulDiv(pt.x, 96, (int)g.dpi), 100, 800);
                 Layout();
+            } else if (dragTab_) {
+                DragTab(pt.x);
             } else {
                 btns_.MouseMove(pt);
+                int i = TabAt(pt);
+                RECT x = i < 0 ? RECT{} : CloseRect(i);
+                bool close = PtInRect(&x, pt);
+                if (i != hotTab_ || close != hotClose_) {
+                    hotTab_ = i;
+                    hotClose_ = close;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
             }
             return 0;
-        case WM_MOUSELEAVE: btns_.MouseLeave(); return 0;
-        case WM_LBUTTONUP: if (sizing_) ReleaseCapture(); return 0;
-        case WM_CAPTURECHANGED: sizing_ = false; return 0;
-        case WM_MBUTTONDOWN:
-            for (size_t i = 0; i < tabRects_.size(); ++i)
-                if (PtInRect(&tabRects_[i], pt)) { CloseTab((int)i); break; }
+        case WM_MOUSELEAVE:
+            btns_.MouseLeave();
+            if (hotTab_ >= 0) { hotTab_ = -1; InvalidateRect(hwnd_, nullptr, FALSE); }
             return 0;
+        case WM_LBUTTONUP: if (sizing_ || dragTab_) ReleaseCapture(); return 0;
+        case WM_CAPTURECHANGED: sizing_ = dragTab_ = false; return 0;
+        case WM_MBUTTONDOWN:
+            if (int i = TabAt(pt); i >= 0) CloseTab(i);
+            return 0;
+        case WM_RBUTTONUP:
+            if (pt.y >= TabsH()) break;
+            SetFocus(list_.hwnd());
+            TabMenu(TabAt(pt));
+            return 0;
+        case WM_TAB_ICON: {
+            std::unique_ptr<TabIcon> d((TabIcon*)l);
+            if (d->icon < 0) return 0;
+            for (auto& t : tabs_) if (t.path == d->path) t.icon = d->icon;
+            RECT r{0, 0, MAXLONG, TabsH()};
+            InvalidateRect(hwnd_, &r, FALSE);
+            return 0;
+        }
         case WM_LBUTTONDBLCLK:
         case WM_LBUTTONDOWN: {
             SetFocus(list_.hwnd());
@@ -1179,14 +1322,18 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
                 if (sidebar_) { sizing_ = true; SetCapture(hwnd_); }
                 return 0;
             }
-            for (size_t i = 0; i < tabRects_.size(); ++i) {
-                if (!PtInRect(&tabRects_[i], pt)) continue;
-                if (pt.x >= tabRects_[i].right - S(22)) CloseTab((int)i);
-                else SwitchTab((int)i);
+            if (int i = TabAt(pt); i >= 0) {
+                if (RECT x = CloseRect(i); PtInRect(&x, pt)) CloseTab(i);
+                else {
+                    SwitchTab(i);
+                    dragTab_ = true;
+                    SetCapture(hwnd_);
+                }
                 return 0;
             }
             if (pt.y < TabsH()) {
-                if (PtInRect(&plus_, pt)) NewTab();
+                const Button* b = btns_.Hit(pt);
+                if (b || m == WM_LBUTTONDBLCLK) NewTab();
                 return 0;
             }
             if (const Button* b = btns_.Hit(pt)) {

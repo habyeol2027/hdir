@@ -71,7 +71,7 @@ std::wstring VerbOf(IContextMenu* cm, UINT id) {
     return v;
 }
 
-constexpr UINT FIRST = 1, LAST = 0x6FFF, OWN_PASTE = 0x7001, OWN_NEW = 0x7002, OWN_REFRESH = 0x7003, OWN_FILE = 0x7004;
+constexpr UINT FIRST = 1, LAST = 0x6FFF, OWN_PASTE = 0x7001, OWN_NEW = 0x7002, OWN_REFRESH = 0x7003, OWN_FILE = 0x7004, OWN_TAB = 0x7005;
 
 UINT Track(HWND hwnd, IContextMenu* cm, HMENU menu, POINT p) {
     SetWindowSubclass(hwnd, MenuProc, 77, (DWORD_PTR)cm);
@@ -128,9 +128,14 @@ MenuResult ShowItemMenu(HWND hwnd, const std::wstring& dir, const Names& names, 
     UINT flags = CMF_NORMAL | CMF_CANRENAME | CMF_EXPLORE | (GetKeyState(VK_SHIFT) < 0 ? CMF_EXTENDEDVERBS : 0);
     MenuResult r = MenuResult::None;
     if (SUCCEEDED(cm->QueryContextMenu(menu, 0, FIRST, LAST, flags))) {
-        if (UINT id = Track(hwnd, cm.p, menu, p)) {
+        DWORD attr = names.size() == 1 ? GetFileAttributesW(JoinPath(dir, names[0]).c_str()) : INVALID_FILE_ATTRIBUTES;
+        bool folder = attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY);
+        // Windows has such a command only for its own windows.
+        if (folder) InsertMenuW(menu, 1, MF_BYPOSITION | MF_STRING, OWN_TAB, Keyed(Tr(L"Open in a new tab"), L"Ctrl+Enter").c_str());
+        UINT id = Track(hwnd, cm.p, menu, p);
+        if (id == OWN_TAB) r = MenuResult::OpenTab;
+        else if (id) {
             std::wstring v = VerbOf(cm.p, id - FIRST);
-            bool folder = names.size() == 1 && (GetFileAttributesW(JoinPath(dir, names[0]).c_str()) & FILE_ATTRIBUTE_DIRECTORY);
             if (!_wcsicmp(v.c_str(), L"delete")) r = MenuResult::Delete;
             else if (!_wcsicmp(v.c_str(), L"rename")) r = MenuResult::Rename;
             else if (!_wcsicmp(v.c_str(), L"open") && folder) r = MenuResult::Open;

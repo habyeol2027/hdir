@@ -257,6 +257,8 @@ const Translation kFrench[] = {
     {L"folder tree", L"arborescence"},
     {L"New tab", L"Nouvel onglet"},
     {L"Close the tab", L"Fermer l'onglet"},
+    {L"Close the other tabs", L"Fermer les autres onglets"},
+    {L"Open in a new tab", L"Ouvrir dans un nouvel onglet"},
     {L"Swap the two panels", L"Permuter les deux panneaux"},
     {L"Refresh", L"Actualiser"},
     {L"Sort by name", L"Trier par nom"},

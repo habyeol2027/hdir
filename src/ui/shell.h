@@ -12,7 +12,7 @@ using Names = std::vector<std::wstring>;
 
 // Explorer's own context menu. The commands HDir handles itself, for the sake of undo and
 // its own progress display, are returned instead of being run.
-enum class MenuResult { None, Open, Delete, Rename, Paste, NewFolder, NewFile, Refresh };
+enum class MenuResult { None, Open, OpenTab, Delete, Rename, Paste, NewFolder, NewFile, Refresh };
 MenuResult ShowItemMenu(HWND hwnd, const std::wstring& dir, const Names& names, POINT screen);
 MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT screen);
 

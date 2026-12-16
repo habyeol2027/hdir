@@ -16,6 +16,7 @@ namespace ui {
 class FileList {
 public:
     std::function<void(int)> onOpen;
+    std::function<void(int)> onOpenTab;  // the middle button
     std::function<void()> onFocus, onChange;
     std::function<void(core::SortBy)> onSort;
     std::function<void()> onColumns;  // g.columns has changed

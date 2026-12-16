@@ -257,6 +257,8 @@ const Translation kChineseTraditional[] = {
     {L"folder tree", L"資料夾樹狀目錄"},
     {L"New tab", L"新增分頁"},
     {L"Close the tab", L"關閉分頁"},
+    {L"Close the other tabs", L"關閉其他分頁"},
+    {L"Open in a new tab", L"在新分頁中開啟"},
     {L"Swap the two panels", L"交換兩個面板"},
     {L"Refresh", L"重新整理"},
     {L"Sort by name", L"依名稱排序"},

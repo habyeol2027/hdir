@@ -257,6 +257,8 @@ const Translation kRussian[] = {
     {L"folder tree", L"дерево папок"},
     {L"New tab", L"Новая вкладка"},
     {L"Close the tab", L"Закрыть вкладку"},
+    {L"Close the other tabs", L"Закрыть другие вкладки"},
+    {L"Open in a new tab", L"Открыть в новой вкладке"},
     {L"Swap the two panels", L"Поменять панели местами"},
     {L"Refresh", L"Обновить"},
     {L"Sort by name", L"Сортировать по имени"},

@@ -257,6 +257,8 @@ const Translation kGerman[] = {
     {L"folder tree", L"ordnerbaum"},
     {L"New tab", L"Neuer Tab"},
     {L"Close the tab", L"Tab schließen"},
+    {L"Close the other tabs", L"Andere Tabs schließen"},
+    {L"Open in a new tab", L"In neuem Tab öffnen"},
     {L"Swap the two panels", L"Die beiden Bereiche tauschen"},
     {L"Refresh", L"Aktualisieren"},
     {L"Sort by name", L"Nach Name sortieren"},

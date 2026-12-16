@@ -257,6 +257,8 @@ const Translation kKorean[] = {
     {L"folder tree", L"폴더 트리"},
     {L"New tab", L"새 탭"},
     {L"Close the tab", L"탭 닫기"},
+    {L"Close the other tabs", L"다른 탭 닫기"},
+    {L"Open in a new tab", L"새 탭에서 열기"},
     {L"Swap the two panels", L"좌우 패널 바꾸기"},
     {L"Refresh", L"새로 고침"},
     {L"Sort by name", L"이름순 정렬"},

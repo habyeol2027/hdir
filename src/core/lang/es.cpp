@@ -257,6 +257,8 @@ const Translation kSpanish[] = {
     {L"folder tree", L"árbol de carpetas"},
     {L"New tab", L"Nueva pestaña"},
     {L"Close the tab", L"Cerrar la pestaña"},
+    {L"Close the other tabs", L"Cerrar las demás pestañas"},
+    {L"Open in a new tab", L"Abrir en una pestaña nueva"},
     {L"Swap the two panels", L"Intercambiar los dos paneles"},
     {L"Refresh", L"Actualizar"},
     {L"Sort by name", L"Ordenar por nombre"},

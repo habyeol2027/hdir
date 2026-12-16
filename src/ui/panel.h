@@ -55,6 +55,9 @@ public:
 
     void NewTab();
     void CloseTab(int i);
+    void CloseOtherTabs(int i);
+    void OpenInTab(int item, bool show);  // a folder or an archive of the list
+    void AddTab(const std::wstring& path, bool show);
     void NextTab(int step);
     int activeTab() const { return tab_; }
 
@@ -85,6 +88,8 @@ private:
         std::vector<std::wstring> back, fwd;
         core::SortSpec sort;
         int thumb = 0;  // size of the thumbnails, 0: a list
+        int icon = -1;
+        std::wstring iconOf;  // the path that the icon was asked for
     };
     struct Node {
         unsigned id;
@@ -95,6 +100,7 @@ private:
     struct TreeLoaded;
     struct GitDone;
     struct Measured;
+    struct TabIcon;
 
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);
     static LRESULT CALLBACK TreeProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
@@ -108,6 +114,13 @@ private:
     void StartLoad(const std::wstring& path, const std::wstring& focus, Hist h, bool refresh);
     void OnLoaded(std::unique_ptr<Loaded> r);
     void SwitchTab(int i);
+    void LayoutTabs(int width);
+    void PaintTabs(HDC dc, int width);
+    int TabAt(POINT p) const;  // -1: none
+    RECT CloseRect(int i) const;  // empty when the tab has no room for it
+    void DragTab(int x);
+    void TabMenu(int i);
+    void AskTabIcons();
     void ZoomThumbs(int step);
     void SetThumbs(int size);
     void Tips();
@@ -117,7 +130,7 @@ private:
     void StopMeasuring();
     Tab& tab() { return tabs_[tab_]; }
     const Tab& tab() const { return tabs_[tab_]; }
-    int TabsH() const { return tabs_.size() > 1 ? S(32) : 0; }
+    int TabsH() const { return S(33); }
     int HeadH() const { return TabsH() + S(38); }
 
     void FillTree();
@@ -146,7 +159,8 @@ private:
     int sideW_ = 200;  // in 96-DPI pixels
     std::vector<std::pair<core::Crumb, RECT>> crumbs_;
     std::vector<RECT> tabRects_;
-    RECT plus_{};
+    int hotTab_ = -1;
+    bool hotClose_ = false, dragTab_ = false;
     bool elided_ = false;
 
     std::shared_ptr<std::atomic<bool>> cancel_, gitCancel_;
