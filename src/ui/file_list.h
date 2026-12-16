@@ -72,6 +72,7 @@ private:
     void PaintThumbs(HDC dc, const RECT& rc);
     void UpdateScroll();
     void ScrollTo(int top);
+    void ScrollSide(int left);
     void MoveCursor(int i, bool extend);
     void MarkRange(int a, int b);
     void ClearMarks();
@@ -92,7 +93,7 @@ private:
     bool OnName(int i, POINT p) const;  // on the letters, not just in the row
     void CancelSlowClick();
     wchar_t GitMark(const core::Entry& e, COLORREF& c) const;  // 0: none
-    // Where the size and the date begin and where the date ends; a column that is not shown has no width.
+    // Where the size and the date begin and where the date ends, in a window of that width as it is scrolled.
     struct Edges { int size, date, end; };
     Edges Columns(int width) const;
     core::ColumnWidths::Line HeadLine(int x, int y) const;  // the line between two headings at that point
@@ -111,6 +112,7 @@ private:
     POINT press_{};
     core::ColumnWidths::Line sizing_ = core::ColumnWidths::None;  // the line that is being dragged
     core::ColumnWidths sizedFrom_;
+    int left_ = 0;     // how far an ordinary list is scrolled to the right, in pixels
     int sizedIn_ = 0;  // the width of the list then
     int thumb_ = 0, cols_ = 1;  // cols_: those that top_ was counted with
     int cursor_ = 0, top_ = 0, anchor_ = 0, hot_ = -1, wheel_ = 0, zoom_ = 0;

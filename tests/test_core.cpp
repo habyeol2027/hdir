@@ -21,29 +21,19 @@ static void Touch(const std::wstring& p, int bytes) {
 
 static void TestColumns() {
     using W = ColumnWidths;
-    auto is = [](W w, int name, int size, int date, int in) { return w.Name(in) == name && w.size == size && w.date == date; };
+    auto is = [](W w, int name, int size, int date) { return w.name == name && w.size == size && w.date == date; };
     W c;
-    CHECK(is(c.Fit(600), 400, 76, 124, 600) && is(c.Fit(381), 181, 76, 124, 381) && is(c.Fit(380), 304, 76, 0, 380) && is(c.Fit(250), 250, 0, 0, 250));
-    CHECK(is(W{100, 300}.Fit(400), 120, 100, 180, 400) && is(W{900, 900}.Fit(400), 120, 240, 40, 400));  // the name stays readable
-    CHECK(is(W{76, 124, 200}.Fit(600), 200, 76, 124, 600) && is(W{76, 124, 200}.Fit(400), 120, 76, 124, 400));  // the space goes first
-    CHECK(is(W{76, 124, -100}.Fit(600), 500, 76, 124, 600) && is(W{76, 124, -100}.Fit(300), 224, 76, 0, 300));
+    CHECK(is(c.In(600), 400, 76, 124) && c.In(600).Total() == 600);  // fills the list
+    CHECK(is(c.In(200), 180, 76, 124) && c.In(200).Total() == 380);  // a narrow one scrolls
+    W f{76, 124, 300};
+    CHECK(is(f.In(200), 300, 76, 124) && is(f.In(900), 300, 76, 124));
     // Only the column before the line changes.
-    CHECK(is(c.Drag(W::NameEnd, -50, 600), 350, 76, 124, 600) && is(c.Drag(W::NameEnd, 50, 600), 450, 76, 124, 600));
-    CHECK(is(c.Drag(W::SizeEnd, -20, 600), 400, 56, 124, 600) && is(c.Drag(W::SizeEnd, 50, 600), 400, 126, 124, 600));
-    CHECK(is(c.Drag(W::DateEnd, -20, 600), 400, 76, 104, 600) && is(c.Drag(W::DateEnd, 20, 600), 400, 76, 124, 600));  // at the edge
-    CHECK(is(W{76, 124, 50}.Drag(W::DateEnd, 90, 600), 350, 76, 174, 600));
-    CHECK(is(c.Drag(W::NameEnd, -5000, 600), 120, 76, 124, 600) && is(c.Drag(W::NameEnd, 5000, 600), 560, 76, 124, 600));
-    CHECK(is(c.Drag(W::SizeEnd, -5000, 600), 400, 40, 124, 600) && is(c.Drag(W::SizeEnd, 5000, 600), 400, 160, 124, 600));
-    CHECK(c.Drag(W::NameEnd, -10, 300).date == 124 && is(W{900, 900}.Drag(W::NameEnd, 0, 400), -1400, 900, 900, 400));
-    for (int w = 251; w < 900; w += 7)
-        for (int space : {-150, 0, 90})
-            for (int dx = -900; dx < 900; dx += 13)
-                for (auto line : {W::NameEnd, W::SizeEnd, W::DateEnd}) {
-                    W a = W{76, 124, space}.Fit(w), d = a.Drag(line, dx, w).Fit(w);
-                    bool ok = (line == W::NameEnd || d.Name(w) == a.Name(w)) && (line == W::SizeEnd || d.size == a.size) &&
-                              (line == W::DateEnd || d.date == a.date) && d.Name(w) >= W::kMinName && d.Name(w) <= w - W::kMin;
-                    if (!ok) { CHECK(!"another column changed, or the name is out of bounds"); return; }
-                }
+    CHECK(is(c.Drag(W::NameEnd, -50, 600), 350, 76, 124) && is(c.Drag(W::NameEnd, 50, 600), 450, 76, 124));
+    CHECK(is(c.Drag(W::SizeEnd, 20, 600), 400, 96, 124) && is(c.Drag(W::DateEnd, 20, 600), 400, 76, 144));
+    CHECK(is(f.Drag(W::SizeEnd, -20, 200), 300, 56, 124) && is(f.Drag(W::DateEnd, -20, 200), 300, 76, 104));
+    CHECK(is(f.Drag(W::NameEnd, -9000, 600), 60, 76, 124) && is(f.Drag(W::NameEnd, 9000, 600), 2000, 76, 124));
+    CHECK(is(f.Drag(W::SizeEnd, -9000, 600), 300, 40, 124) && is(f.Drag(W::DateEnd, -9000, 600), 300, 76, 40));
+    CHECK(is(c.Drag(W::NameEnd, 0, 600), 0, 76, 124) && is(c.Drag(W::None, 50, 600), 0, 76, 124));
 }
 
 int wmain() {

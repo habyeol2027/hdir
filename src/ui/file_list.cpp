@@ -73,6 +73,7 @@ void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusNam
     clicked_ = false;
     hot_ = -1;
     top_ = keep ? oldTop : 0;
+    if (!keep) left_ = 0;
     if (int line = Cells().LineOf(cursor_); line >= top_ + Visible()) top_ = line - Visible() / 2;
     UpdateScroll();
     Changed();
@@ -171,7 +172,7 @@ bool FileList::OnName(int i, POINT p) const {
         int half = std::min<int>(w, c.right - c.left) / 2 + S(2), mid = (c.left + c.right) / 2;
         return p.y >= c.top + S(thumb_) + S(6) && p.x >= mid - half && p.x <= mid + half;
     }
-    int x = S(10) + S(16) + S(8);
+    int x = S(10) + S(16) + S(8) - left_;
     return p.x >= x - S(2) && p.x <= std::min<int>(x + w + S(2), Columns(c.right + S(4)).size - S(6));
 }
 void FileList::CancelSlowClick() {
@@ -195,6 +196,20 @@ void FileList::UpdateScroll() {
     top_ = std::clamp(top_, 0, std::max(0, lines - Visible()));
     SCROLLINFO si{sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, std::max(0, lines - 1), (UINT)Visible(), top_, 0};
     SetBar(hwnd_, SB_VERT, si);
+    // After it, as that bar takes some of the width. This one may bring that one, which calls this again.
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    int all = thumb_ ? 0 : Columns(r.right).end + left_;
+    left_ = std::clamp(left_, 0, std::max(0, all - (int)r.right));
+    SCROLLINFO h{sizeof h, SIF_RANGE | SIF_PAGE | SIF_POS, 0, std::max(0, all - 1), (UINT)std::max(1L, r.right), left_, 0};
+    SetBar(hwnd_, SB_HORZ, h);
+}
+void FileList::ScrollSide(int x) {
+    EndRename(false);
+    CancelSlowClick();
+    left_ = x;
+    UpdateScroll();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void FileList::ScrollTo(int t) {
     EndRename(false);
@@ -240,9 +255,10 @@ void FileList::Find(wchar_t c) {
 }
 
 FileList::Edges FileList::Columns(int w) const {
-    auto c = g.columns.Fit(MulDiv(w, 96, (int)g.dpi));
-    int end = w - S(c.space), date = end - S(c.date);
-    return {date - S(c.size), date, end};
+    using W = core::ColumnWidths;
+    const W& c = g.columns;
+    int size = S(c.size), date = S(c.date), name = c.name ? S(c.name) : std::max(S(W::kReadable), w - size - date);
+    return {name - left_, name + size - left_, name + size + date - left_};
 }
 core::ColumnWidths::Line FileList::HeadLine(int x, int y) const {
     using W = core::ColumnWidths;
@@ -251,7 +267,7 @@ core::ColumnWidths::Line FileList::HeadLine(int x, int y) const {
     GetClientRect(hwnd_, &r);
     Edges e = Columns(r.right);
     auto at = [&](int edge) { return std::abs(x - (edge - HeadGap())) <= S(4); };
-    return e.date < e.end && at(e.end) ? W::DateEnd : e.size < e.date && at(e.date) ? W::SizeEnd : e.size < e.date && at(e.size) ? W::NameEnd : W::None;
+    return at(e.end) ? W::DateEnd : at(e.date) ? W::SizeEnd : at(e.size) ? W::NameEnd : W::None;
 }
 
 std::vector<std::wstring> FileList::Selected() const {
@@ -287,12 +303,13 @@ void FileList::SetSizing(const std::wstring& folder, core::Entry::Sizing s, unsi
 void FileList::BeginRename() {
     if (edit_ || items_.empty() || items_[cursor_].isParent()) return;
     MoveCursor(cursor_, false);  // scroll it into view
+    if (left_) ScrollSide(0);
     const auto& e = items_[cursor_];
     RECT r;
     GetClientRect(hwnd_, &r);
     int text = 0, y = HeadH() + (cursor_ - top_) * RowH(), h = std::min(S(23), RowH()), x = S(10) + S(16) + S(4);
     editing_ = e.name;
-    RECT at{x, y + (RowH() - h) / 2, Columns(r.right).size - S(6), 0};
+    RECT at{x, y + (RowH() - h) / 2, std::min<int>(Columns(r.right).size - S(6), r.right - S(4)), 0};
     if (thumb_) {
         // Just over the name, with as many lines as that has; a longer one scrolls.
         HDC dc = GetDC(hwnd_);
@@ -452,19 +469,14 @@ void FileList::Paint() {
         if (sort.by == by) x += sort.desc ? L" ↓" : L" ↑";
         Text(p.dc, x, r, sort.by == by ? t.text : t.dim, g.font, fmt);
     };
-    int pad = S(10);
-    // Text of a column that goes beyond the edge keeps to the part that is in view.
-    int sizeEnd = std::min(xDate, w) - pad, dateEnd = std::min(xEnd, w) - pad;
-    bool cs = xSize < sizeEnd, cd = xDate < dateEnd;
-    head(sort.by == SortBy::Ext ? Tr(L"Name (by extension)") : Tr(L"Name"), {pad, 0, xSize, hh},
+    const int pad = S(10), sizeEnd = xDate - pad, dateEnd = xEnd - pad, x0 = pad - left_;
+    head(sort.by == SortBy::Ext ? Tr(L"Name (by extension)") : Tr(L"Name"), {x0, 0, xSize - pad, hh},
          sort.by == SortBy::Ext ? SortBy::Ext : SortBy::Name, DT_LEFT);
-    if (cs) head(Tr(L"Size"), {xSize, 0, sizeEnd, hh}, SortBy::Size, DT_RIGHT);
-    if (cd) head(Tr(L"Date modified"), {xDate, 0, dateEnd, hh}, SortBy::Date, DT_LEFT);
+    head(Tr(L"Size"), {xSize, 0, sizeEnd, hh}, SortBy::Size, DT_RIGHT);
+    head(Tr(L"Date modified"), {xDate, 0, dateEnd, hh}, SortBy::Date, DT_LEFT);
     Fill(p.dc, {0, hh - 1, w, hh}, t.border);
     auto line = [&](int x) { Fill(p.dc, {x - HeadGap(), S(5), x - HeadGap() + std::max(1, S(1)), hh - S(5)}, t.border); };
-    if (cs) line(xSize);
-    if (xSize < xDate) line(xDate);
-    if (xDate < xEnd) line(xEnd);
+    for (int x : {xSize, xDate, xEnd}) line(x);
 
     if (items_.empty()) {
         if (blank && !loading) return;
@@ -484,7 +496,7 @@ void FileList::Paint() {
         int icon = IconFor(e);
         if (g.icons) {
             ImageList_GetIconSize(g.icons, &iw, &ih);
-            ImageList_DrawEx(g.icons, icon, p.dc, pad, y + (rh - ih) / 2, 0, 0, CLR_NONE, bg,
+            ImageList_DrawEx(g.icons, icon, p.dc, x0, y + (rh - ih) / 2, 0, 0, CLR_NONE, bg,
                              ILD_TRANSPARENT | (e.isHidden() ? ILD_BLEND50 : 0));  // faded towards the row colour
         }
         COLORREF c = e.marked ? t.accent : e.isHidden() ? t.dim : t.text;
@@ -495,11 +507,11 @@ void FileList::Paint() {
             if (wchar_t mark = GitMark(e, k))
                 Text(p.dc, std::wstring(1, mark), {nameEnd, y, nameEnd + S(16), y + rh}, k, mark == L'●' ? g.font : g.bold, DT_CENTER);
         }
-        Text(p.dc, e.name, {pad + iw + S(8), y, nameEnd, y + rh}, c, e.marked ? g.bold : g.font);
+        Text(p.dc, e.name, {x0 + iw + S(8), y, nameEnd, y + rh}, c, e.marked ? g.bold : g.font);
         if (e.isParent()) continue;
-        if (cs && e.sizing == core::Entry::Counting) Text(p.dc, L"…", {xSize, y, sizeEnd, y + rh}, t.dim, g.font, DT_RIGHT);
-        else if (cs && (!e.isDir() || e.sizing == core::Entry::Known)) Text(p.dc, core::FormatSize(e.size), {xSize, y, sizeEnd, y + rh}, t.dim, g.font, DT_RIGHT);
-        if (cd) Text(p.dc, DateText(e.mtime), {xDate, y, dateEnd, y + rh}, t.dim, g.font);
+        if (e.sizing == core::Entry::Counting) Text(p.dc, L"…", {xSize, y, sizeEnd, y + rh}, t.dim, g.font, DT_RIGHT);
+        else if (!e.isDir() || e.sizing == core::Entry::Known) Text(p.dc, core::FormatSize(e.size), {xSize, y, sizeEnd, y + rh}, t.dim, g.font, DT_RIGHT);
+        Text(p.dc, DateText(e.mtime), {xDate, y, dateEnd, y + rh}, t.dim, g.font);
     }
 }
 
@@ -545,7 +557,21 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             ScrollTo(t);
             return 0;
         }
+        case WM_HSCROLL: {
+            SCROLLINFO si{sizeof si, SIF_ALL, 0, 0, 0, 0, 0};
+            GetBar(hwnd_, SB_HORZ, si);
+            switch (LOWORD(w)) {
+                case SB_LINELEFT: ScrollSide(left_ - S(40)); break;
+                case SB_LINERIGHT: ScrollSide(left_ + S(40)); break;
+                case SB_PAGELEFT: ScrollSide(left_ - (int)si.nPage); break;
+                case SB_PAGERIGHT: ScrollSide(left_ + (int)si.nPage); break;
+                case SB_THUMBTRACK: ScrollSide(si.nTrackPos); break;
+            }
+            return 0;
+        }
+        case WM_MOUSEHWHEEL: ScrollSide(left_ + MulDiv(GET_WHEEL_DELTA_WPARAM(w), S(80), WHEEL_DELTA)); return 0;
         case WM_MOUSEWHEEL: {
+            if (!thumb_ && (w & MK_SHIFT)) { ScrollSide(left_ - MulDiv(GET_WHEEL_DELTA_WPARAM(w), S(80), WHEEL_DELTA)); return 0; }
             UINT lines = 3;
             SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
             if (thumb_ && (w & MK_CONTROL)) {
@@ -710,7 +736,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             bool shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
             switch (w) {
                 case VK_LEFT: case VK_RIGHT:
-                    if (!thumb_) break;
+                    if (!thumb_) { ScrollSide(left_ + (w == VK_LEFT ? -S(40) : S(40))); return 0; }
                     MoveCursor(Cells().Move(cursor_, w == VK_LEFT ? -1 : 1, 0), shift);
                     return 0;
                 case VK_UP: MoveCursor(Cells().Move(cursor_, 0, -1), shift); return 0;
