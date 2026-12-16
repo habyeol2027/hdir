@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "ui/scrollbars.h"
 #include "ui/widgets.h"
 
 namespace ui {
@@ -20,8 +21,9 @@ HWND Grid::Create(HWND parent) {
         wc.lpszClassName = L"HDirGrid";
         return RegisterClassW(&wc);
     }();
-    CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL, 0, 0, 0, 0, parent, nullptr,
+    CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 0, 0, parent, nullptr,
                     GetModuleHandleW(nullptr), this);
+    AttachBars(hwnd_);
     ApplyThemeTo(hwnd_);
     return hwnd_;
 }
@@ -43,7 +45,7 @@ void Grid::SetRows(int n, bool keep) {
 void Grid::ScrollTo(int t) {
     top_ = std::clamp(t, 0, std::max(0, rows_ - Visible()));
     SCROLLINFO s{sizeof s, SIF_ALL, 0, std::max(0, rows_ - 1), (UINT)Visible(), top_, 0};
-    SetScrollInfo(hwnd_, SB_VERT, &s, TRUE);
+    SetBar(hwnd_, SB_VERT, s);
     Redraw();
 }
 
@@ -234,7 +236,7 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
         }
         case WM_VSCROLL: {
             SCROLLINFO s{sizeof s, SIF_ALL, 0, 0, 0, 0, 0};
-            GetScrollInfo(hwnd_, SB_VERT, &s);
+            GetBar(hwnd_, SB_VERT, s);
             switch (LOWORD(w)) {
                 case SB_LINEUP: ScrollTo(top_ - 1); break;
                 case SB_LINEDOWN: ScrollTo(top_ + 1); break;

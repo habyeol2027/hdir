@@ -11,6 +11,7 @@
 #include "core/path_util.h"
 #include "core/text_diff.h"
 #include "ui/shell.h"
+#include "ui/scrollbars.h"
 #include "ui/tool_window.h"
 #include "ui/tools.h"
 #include "ui/widgets.h"
@@ -66,8 +67,9 @@ public:
             wc.lpszClassName = L"HDirDiff";
             return RegisterClassW(&wc);
         }();
-        CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL, 0, 0, 0, 0, parent,
+        CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 0, 0, parent,
                         nullptr, GetModuleHandleW(nullptr), this);
+        AttachBars(hwnd_);
         ApplyThemeTo(hwnd_);
         Fonts();
         return hwnd_;
@@ -191,11 +193,11 @@ private:
     void Bars() {
         top_ = std::clamp(top_, 0, std::max(0, (int)shown_.size() - Visible()));
         SCROLLINFO v{sizeof v, SIF_ALL | SIF_DISABLENOSCROLL, 0, std::max(0, (int)shown_.size() - 1), (UINT)Visible(), top_, 0};
-        SetScrollInfo(hwnd_, SB_VERT, &v, TRUE);
+        SetBar(hwnd_, SB_VERT, v);
         int all = cells_ * (charW_ + 1);
         left_ = std::clamp(left_, 0, std::max(0, all - TextW()));
         SCROLLINFO h{sizeof h, SIF_ALL | SIF_DISABLENOSCROLL, 0, std::max(0, all - 1), (UINT)TextW(), left_, 0};
-        SetScrollInfo(hwnd_, SB_HORZ, &h, TRUE);
+        SetBar(hwnd_, SB_HORZ, h);
     }
     void ScrollTo(int top) { top_ = top; Bars(); Redraw(); }
     void ScrollSide(int left) { left_ = left; Bars(); Redraw(); }
@@ -349,7 +351,7 @@ private:
     LRESULT Handle(UINT m, WPARAM w, LPARAM l) {
         auto bar = [&](int which) {
             SCROLLINFO s{sizeof s, SIF_ALL, 0, 0, 0, 0, 0};
-            GetScrollInfo(hwnd_, which, &s);
+            GetBar(hwnd_, which, s);
             return s;
         };
         switch (m) {

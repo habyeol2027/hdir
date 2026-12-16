@@ -9,6 +9,7 @@
 
 #include "core/zip.h"
 #include "ui/dialog.h"
+#include "ui/scrollbars.h"
 
 namespace ui {
 using namespace core;
@@ -778,6 +779,7 @@ void Panel::ToggleSidebar() {
         treeDrop_.drop = listDrop_.drop;
         treeDrop_.Register(tree_);
         SetWindowSubclass(tree_, TreeProc, 1, 0);
+        CoverBars(tree_);
     }
     if (!sidebar_ && GetFocus() == tree_) SetFocus(list_.hwnd());
     ShowWindow(tree_, sidebar_ ? SW_SHOW : SW_HIDE);
@@ -951,6 +953,19 @@ void Panel::SyncTree() {
 
 LRESULT Panel::Notify(NMHDR* n) {
     if (!tree_ || n->hwndFrom != tree_) return 0;
+    if (n->code == NM_CUSTOMDRAW) {  // the rows in the colours of the theme, as Windows has only gray ones
+        auto* d = (NMTVCUSTOMDRAW*)n;
+        if (d->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
+        if (d->nmcd.dwDrawStage != CDDS_ITEMPREPAINT) return CDRF_DODEFAULT;
+        UINT& s = d->nmcd.uItemState;
+        bool drop = TreeView_GetItemState(tree_, (HTREEITEM)d->nmcd.dwItemSpec, TVIS_DROPHILITED) & TVIS_DROPHILITED;
+        d->clrText = g.th.text;
+        d->clrTextBk = drop ? g.th.accentBg : s & CDIS_SELECTED ? (GetFocus() == tree_ ? g.th.accentBg : g.th.inactiveBg)
+                     : s & CDIS_HOT ? g.th.hover : g.th.surface;
+        Fill(d->nmcd.hdc, d->nmcd.rc, d->clrTextBk);
+        s &= ~(CDIS_SELECTED | CDIS_HOT | CDIS_FOCUS | CDIS_DROPHILITED);
+        return CDRF_DODEFAULT;
+    }
     switch (n->code) {
         case TVN_ITEMEXPANDINGW: {
             auto* tv = (NMTREEVIEWW*)n;

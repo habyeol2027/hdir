@@ -25,7 +25,7 @@ enum Cmd {
     C_SWITCH, C_UP, C_ROOT, C_PATH, C_SIDEBAR, C_SWAP, C_HIDDEN, C_COMPACT,
     C_TAB_NEW, C_TAB_CLOSE, C_TAB_NEXT, C_TAB_PREV, C_DRIVE_L, C_DRIVE_R,
     C_SORT_NAME, C_SORT_EXT, C_SORT_DATE, C_SORT_SIZE,
-    C_THEME_SYS, C_THEME_LIGHT, C_THEME_DARK,
+    C_THEME_SYS, C_THEME_LAST = C_THEME_SYS + kThemes - 1,  // in the order of ThemeMode
     C_RENAME, C_DELETE_FOREVER, C_UNDO, C_CANCEL_JOBS,
     C_FAVS, C_FILTER, C_CLIP_COPY, C_CLIP_CUT, C_PASTE, C_EDITOR,
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
@@ -86,8 +86,14 @@ static const struct { int id; const wchar_t *title, *keys, *find; } kCommands[] 
     {C_GIT, L"Git 상태 표시/숨기기", L"", L"git"},
     {C_COMPACT, L"목록 촘촘하게/넓게", L"", L"compact"},
     {C_THEME_SYS, L"Windows 테마 따르기", L"", L"theme"},
-    {C_THEME_LIGHT, L"밝은 테마", L"", L"theme light"},
-    {C_THEME_DARK, L"어두운 테마", L"", L"theme dark 다크"},
+    {C_THEME_SYS + 1, L"밝은 테마", L"", L"theme light"},
+    {C_THEME_SYS + 2, L"어두운 테마", L"", L"theme dark 다크"},
+    {C_THEME_SYS + 3, L"딥 블루 테마", L"", L"theme dark blue 파랑 남색 색"},
+    {C_THEME_SYS + 4, L"노르드 테마", L"", L"theme dark nord 청회색 색"},
+    {C_THEME_SYS + 5, L"포레스트 테마", L"", L"theme dark forest green 초록 녹색 색"},
+    {C_THEME_SYS + 6, L"퍼플 나이트 테마", L"", L"theme dark purple 보라 색"},
+    {C_THEME_SYS + 7, L"세피아 테마", L"", L"theme light sepia 베이지 갈색 색"},
+    {C_THEME_SYS + 8, L"스카이 테마", L"", L"theme light sky blue 하늘 색"},
     {C_TOOLBAR, L"툴바 표시/숨기기", L"", L"toolbar 도구 모음"},
     {C_EDITOR, L"F4 편집기 선택", L"", L"editor"},
 };
@@ -113,7 +119,7 @@ static int BottomH() { return S(44); }
 bool MainWindow::Create(const StartOptions& o, int show) {
     opt_ = o;
     set_.Load(o.config);
-    g.mode = (ThemeMode)std::clamp(set_.GetInt("theme", 0), 0, 2);
+    g.mode = (ThemeMode)std::clamp(set_.GetInt("theme", 0), 0, kThemes - 1);
     g.showHidden = set_.GetInt("showHidden", 0) != 0;
     g.compact = set_.GetInt("compact", 0) != 0;
     g.thumb = std::clamp(set_.GetInt("thumb", 128), 32, 256);
@@ -447,9 +453,13 @@ void MainWindow::SettingsMenu() {
     add(C_PACK, L"ZIP으로 압축…\tAlt+F5", false);
     add(C_UNPACK, L"ZIP 압축 풀기…\tAlt+F9", false);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    add(C_THEME_SYS, L"Windows 테마 따르기", g.mode == ThemeMode::System);
-    add(C_THEME_LIGHT, L"밝은 테마", g.mode == ThemeMode::Light);
-    add(C_THEME_DARK, L"어두운 테마", g.mode == ThemeMode::Dark);
+    HMENU themes = CreatePopupMenu();
+    for (auto& c : kCommands) {
+        if (c.id < C_THEME_SYS || c.id > C_THEME_LAST) continue;
+        if (c.id == C_THEME_SYS + (int)ThemeMode::DeepBlue) AppendMenuW(themes, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(themes, MF_STRING | (c.id == C_THEME_SYS + (int)g.mode ? MF_CHECKED : 0), (UINT_PTR)c.id, c.title);
+    }
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)themes, L"테마");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     add(C_THUMBS, L"썸네일뷰\tCtrl+Shift+F1", cur().thumbs());
     add(C_HIDDEN, L"숨김 파일 표시\tCtrl+H", g.showHidden);
@@ -476,6 +486,11 @@ void MainWindow::SettingsMenu() {
 void MainWindow::Command(int id) {
     Panel& p = cur();
     if (quick_ && id == (active_ ? C_DRIVE_L : C_DRIVE_R)) QuickView();  // that panel is covered
+    if (id >= C_THEME_SYS && id <= C_THEME_LAST) {
+        g.mode = (ThemeMode)(id - C_THEME_SYS);
+        UpdateTheme();
+        return Restyle(g.dpi);
+    }
     switch (id) {
         case C_BACK: p.Back(); break;
         case C_FWD: p.Forward(); break;
@@ -509,13 +524,6 @@ void MainWindow::Command(int id) {
             break;
         case C_COMPACT:
             g.compact = !g.compact;
-            Restyle(g.dpi);
-            break;
-        case C_THEME_SYS:
-        case C_THEME_LIGHT:
-        case C_THEME_DARK:
-            g.mode = (ThemeMode)(id - C_THEME_SYS);
-            UpdateTheme();
             Restyle(g.dpi);
             break;
         case C_TOOLBAR:

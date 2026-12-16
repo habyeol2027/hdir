@@ -1,4 +1,4 @@
-// The grid of the thumbnail view, and reading thumbnails of files in a new folder under %TEMP%.
+// The grid of the thumbnail view, the arithmetic of scroll bars, and reading thumbnails of files in a new folder under %TEMP%.
 #include <windows.h>
 #include <objbase.h>
 
@@ -7,6 +7,7 @@
 
 #include "core/grid.h"
 #include "core/path_util.h"
+#include "core/scroll_span.h"
 #include "ui/thumbs.h"
 
 using namespace core;
@@ -24,6 +25,25 @@ static void TestGrid() {
     CHECK(Grid({4, 0}).Move(0, 1, 0) == 0 && Grid({4, 0}).Move(0, 0, 1) == 0);
     CHECK(g.At(0, 0, 0) == 0 && g.At(3, 1, 0) == 7 && g.At(1, 1, 1) == 9 && g.At(2, 1, 1) == -1 && g.At(4, 0, 0) == -1 && g.At(-1, 0, 0) == -1);
     CHECK(Grid::Retop(6, 4, 3) == 8 && Grid::Retop(8, 3, 4) == 6 && Grid::Retop(0, 1, 9) == 0);
+}
+
+static void TestScroll() {
+    ScrollSpan half{100, 50, 0};
+    CHECK(half.Needed() && half.MaxPos() == 50 && half.ThumbSize(200, 20) == 100 && half.ThumbAt(200, 20) == 0);
+    half.pos = 50;
+    CHECK(half.ThumbAt(200, 20) == 100);  // the end of the list is the end of the track
+    half.pos = 99;
+    CHECK(half.ThumbAt(200, 20) == 100);
+    CHECK(!ScrollSpan({50, 50, 0}).Needed() && !ScrollSpan({1, 0, 0}).Needed() && ScrollSpan({50, 50, 0}).ThumbSize(200, 20) == 0);
+    CHECK(ScrollSpan({50, 80, 0}).PosFrom(10, 200, 20) == 0);
+    ScrollSpan big{2000000000, 30, 1999999970};  // no overflow, and a thumb that can still be taken
+    CHECK(big.ThumbSize(500, 28) == 28 && big.ThumbAt(500, 28) == 472 && big.PosFrom(472, 500, 28) == big.MaxPos());
+    CHECK(big.PosFrom(-9, 500, 28) == 0 && big.PosFrom(9999, 500, 28) == big.MaxPos());
+    CHECK(big.ThumbSize(10, 28) == 10 && big.ThumbAt(10, 28) == 0 && big.PosFrom(5, 10, 28) == 0);  // a track shorter than it
+    for (int i = 0; i <= 50; ++i) {
+        ScrollSpan s{100, 50, i};
+        CHECK(s.PosFrom(s.ThumbAt(400, 20), 400, 20) == i);
+    }
 }
 
 static void Put(const std::wstring& p, const std::string& s) {
@@ -133,6 +153,7 @@ static void TestThumbs() {
 int wmain() {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     TestGrid();
+    TestScroll();
     TestThumbs();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;

@@ -14,7 +14,8 @@ struct Theme {
     bool dark = false;
     COLORREF window, surface, text, dim, border, accent, accentBg, inactiveBg, hover;
 };
-enum class ThemeMode { System, Light, Dark };
+enum class ThemeMode { System, Light, Dark, DeepBlue, Nord, Forest, Purple, Sepia, Sky };  // the settings hold the number
+constexpr int kThemes = 9;
 
 struct Favourite { std::wstring label, path; };
 

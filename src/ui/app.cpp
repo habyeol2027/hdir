@@ -4,6 +4,7 @@
 #include <uxtheme.h>
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 
 namespace ui {
@@ -37,8 +38,24 @@ void UpdateTheme() {
         dark = !light;
     }
     Theme& t = g.th;
-    t.dark = dark;
-    if (dark) {
+    // window, surface, text, dim, border, accent, accentBg, inactiveBg, hover
+    static const struct { bool dark; unsigned c[9]; } kColours[] = {
+        {true, {0x10294F, 0x163463, 0xEAF1FB, 0xA9C0DF, 0x335688, 0x6CC0FF, 0x245A9A, 0x23487D, 0x1C3E72}},   // DeepBlue
+        {true, {0x2E3440, 0x343B49, 0xECEFF4, 0xACB7C9, 0x4C566A, 0x9AD4E4, 0x2F5266, 0x434C5E, 0x3B4353}},   // Nord
+        {true, {0x14231C, 0x1A2D24, 0xE4F0E8, 0x9DB8A8, 0x2F4A3C, 0x6FD08C, 0x24573A, 0x274435, 0x203829}},   // Forest
+        {true, {0x1E1A2E, 0x262139, 0xECE8F8, 0xABA2C8, 0x40385E, 0xB69CFF, 0x47387A, 0x383057, 0x2F294A}},   // Purple
+        {false, {0xF1E7D6, 0xFBF5EA, 0x3B3024, 0x75644E, 0xD9C9AF, 0xA84F14, 0xF3D6B5, 0xE6D9C3, 0xF5ECDC}},  // Sepia
+        {false, {0xE1ECF8, 0xFAFCFF, 0x1B2A3D, 0x52677F, 0xBFD2E7, 0x1565C0, 0xC3DDF9, 0xD2E2F4, 0xEDF5FD}},  // Sky
+    };
+    static_assert(std::size(kColours) + (int)ThemeMode::DeepBlue == kThemes);
+    if (int i = (int)g.mode - (int)ThemeMode::DeepBlue; i >= 0) {
+        COLORREF* to[] = {&t.window, &t.surface, &t.text, &t.dim, &t.border, &t.accent, &t.accentBg, &t.inactiveBg, &t.hover};
+        for (int k = 0; k < 9; ++k) {
+            unsigned c = kColours[i].c[k];
+            *to[k] = RGB(c >> 16, c >> 8 & 255, c & 255);
+        }
+        dark = kColours[i].dark;
+    } else if (dark) {
         t.window = RGB(32, 32, 32);    t.surface = RGB(40, 40, 40);
         t.text = RGB(240, 240, 240);   t.dim = RGB(165, 165, 165);
         t.border = RGB(64, 64, 64);    t.accent = RGB(76, 194, 255);
@@ -51,6 +68,7 @@ void UpdateTheme() {
         t.accentBg = RGB(205, 230, 250); t.inactiveBg = RGB(232, 232, 232);
         t.hover = RGB(243, 246, 249);
     }
+    t.dark = dark;
     if (pSetAppMode) pSetAppMode(dark ? 2 : 3);  // ForceDark : ForceLight
     if (pFlushMenus) pFlushMenus();
 }
@@ -95,6 +113,11 @@ void ApplyThemeTo(HWND h) {
 void ApplyTitleBar(HWND h) {
     BOOL d = g.th.dark;
     DwmSetWindowAttribute(h, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &d, sizeof d);
+    // The themes with colours of their own extend to the title bar. Windows 10 ignores this.
+    bool own = g.mode >= ThemeMode::DeepBlue;
+    COLORREF back = own ? g.th.window : 0xFFFFFFFF /* DWMWA_COLOR_DEFAULT */, text = own ? g.th.text : 0xFFFFFFFF;
+    DwmSetWindowAttribute(h, 35 /* DWMWA_CAPTION_COLOR */, &back, sizeof back);
+    DwmSetWindowAttribute(h, 36 /* DWMWA_TEXT_COLOR */, &text, sizeof text);
 }
 
 static int TypeIcon(const wchar_t* name, DWORD attr) {

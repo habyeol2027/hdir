@@ -19,6 +19,7 @@
 #include "core/text_file.h"
 #include "ui/dialog.h"
 #include "ui/pdf.h"
+#include "ui/scrollbars.h"
 #include "ui/shell.h"
 #include "ui/widgets.h"
 
@@ -266,8 +267,9 @@ void Viewer::Create(HWND parent, std::function<void()> leave) {
     RECT m;
     GetWindowRect(g.main, &m);
     if (embedded_) m.left = m.top = -S(40);
-    CreateWindowExW(0, MAKEINTATOM(cls), L"HDir", (embedded_ ? WS_CHILD : WS_OVERLAPPEDWINDOW) | WS_VSCROLL | WS_HSCROLL, m.left + S(40),
+    CreateWindowExW(0, MAKEINTATOM(cls), L"HDir", (embedded_ ? WS_CHILD : WS_OVERLAPPEDWINDOW), m.left + S(40),
                     m.top + S(40), S(960), S(680), parent, nullptr, GetModuleHandleW(nullptr), this);
+    AttachBars(hwnd_);
     ApplyThemeTo(hwnd_);
     if (!embedded_) { ApplyTitleBar(hwnd_); open.push_back(this); }
     MakeFonts();
@@ -701,8 +703,8 @@ void Viewer::UpdateScroll() {
         h.nPage = b.right;
         h.nPos = left_;
     }
-    SetScrollInfo(hwnd_, SB_VERT, &v, TRUE);
-    SetScrollInfo(hwnd_, SB_HORZ, &h, TRUE);
+    SetBar(hwnd_, SB_VERT, v);
+    SetBar(hwnd_, SB_HORZ, h);
 }
 
 // ---- Painting ----
@@ -1127,7 +1129,7 @@ LRESULT Viewer::Handle(UINT m, WPARAM w, LPARAM l) {
                 case SB_PAGEDOWN: Scroll(Visible() - 1); break;
                 case SB_THUMBTRACK: {
                     SCROLLINFO s{sizeof s, SIF_ALL, 0, 0, 0, 0, 0};
-                    GetScrollInfo(hwnd_, SB_VERT, &s);
+                    GetBar(hwnd_, SB_VERT, s);
                     if (mode_ == V_PAGES) ScrollPages(s.nTrackPos);
                     else if (s.nTrackPos + (int)s.nPage >= 10000) GoEnd();
                     else GoTo(std::max(mode_ == V_HEX ? 0 : file_.begin(), (ull)((double)file_.size() * s.nTrackPos / 10000)));
@@ -1138,7 +1140,7 @@ LRESULT Viewer::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_HSCROLL: {
             if (mode_ != V_PAGES && (!IsText() || wrap_)) return 0;
             SCROLLINFO s{sizeof s, SIF_ALL, 0, 0, 0, 0, 0};
-            GetScrollInfo(hwnd_, SB_HORZ, &s);
+            GetBar(hwnd_, SB_HORZ, s);
             int x = left_;
             switch (LOWORD(w)) {
                 case SB_LINELEFT: x -= charW_ * 4; break;

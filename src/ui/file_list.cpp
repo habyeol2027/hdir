@@ -9,6 +9,7 @@
 
 #include "core/filter.h"
 #include "core/path_util.h"
+#include "ui/scrollbars.h"
 #include "ui/thumbs.h"
 #include "ui/widgets.h"
 
@@ -27,8 +28,9 @@ void FileList::Create(HWND parent) {
         wc.lpszClassName = L"HDirList";
         return RegisterClassW(&wc);
     }();
-    CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN, 0, 0, 0, 0, parent, nullptr,
+    CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 0, 0, parent, nullptr,
                     GetModuleHandleW(nullptr), this);
+    AttachBars(hwnd_);
     ApplyThemeTo(hwnd_);
 }
 
@@ -190,7 +192,7 @@ void FileList::UpdateScroll() {
     int lines = Cells().Lines();
     top_ = std::clamp(top_, 0, std::max(0, lines - Visible()));
     SCROLLINFO si{sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, std::max(0, lines - 1), (UINT)Visible(), top_, 0};
-    SetScrollInfo(hwnd_, SB_VERT, &si, TRUE);
+    SetBar(hwnd_, SB_VERT, si);
 }
 void FileList::ScrollTo(int t) {
     EndRename(false);
@@ -511,7 +513,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
 
         case WM_VSCROLL: {
             SCROLLINFO si{sizeof si, SIF_ALL, 0, 0, 0, 0, 0};
-            GetScrollInfo(hwnd_, SB_VERT, &si);
+            GetBar(hwnd_, SB_VERT, si);
             int t = top_;
             switch (LOWORD(w)) {
                 case SB_LINEUP: --t; break;
