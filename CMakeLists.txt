@@ -30,7 +30,7 @@ add_library(hdir_core STATIC
   src/core/filter.cpp src/core/text_file.cpp
   src/core/search.cpp src/core/multi_rename.cpp src/core/compare.cpp src/core/zip.cpp src/core/zip_crypto.cpp src/core/inflate64.cpp
   src/core/git_status.cpp src/core/document.cpp src/core/disk_usage.cpp src/core/highlight.cpp
-  src/core/text_diff.cpp src/core/checksum.cpp)
+  src/core/text_diff.cpp src/core/checksum.cpp src/core/toolbar.cpp)
 target_link_libraries(hdir_core PUBLIC zlib_static shell32 ole32 uuid bcrypt)
 target_include_directories(hdir_core PUBLIC src)
 
@@ -39,7 +39,7 @@ add_executable(hdir WIN32
   src/ui/panel.cpp src/ui/main_window.cpp src/ui/dialog.cpp src/ui/jobs.cpp
   src/ui/shell.cpp src/ui/viewer.cpp src/ui/tool_window.cpp src/ui/search_window.cpp
   src/ui/rename_window.cpp src/ui/compare_window.cpp src/ui/usage_window.cpp
-  src/ui/diff_window.cpp src/ui/checksum_window.cpp src/ui/palette.cpp src/ui/pdf.cpp res/hdir.rc)
+  src/ui/diff_window.cpp src/ui/checksum_window.cpp src/ui/palette.cpp src/ui/toolbar.cpp src/ui/pdf.cpp res/hdir.rc)
 target_link_libraries(hdir PRIVATE hdir_core
   comctl32 uxtheme dwmapi shell32 shlwapi ole32 gdi32 user32 advapi32 psapi
   msimg32 windowscodecs comdlg32)
@@ -77,6 +77,10 @@ add_executable(hdir_test_thumbs tests/test_thumbs.cpp src/ui/thumbs.cpp)
 target_link_libraries(hdir_test_thumbs PRIVATE hdir_core shell32 ole32 gdi32 user32 uuid)
 add_test(NAME thumbs COMMAND hdir_test_thumbs)
 
+add_executable(hdir_test_toolbar tests/test_toolbar.cpp)
+target_link_libraries(hdir_test_toolbar PRIVATE hdir_core)
+add_test(NAME toolbar COMMAND hdir_test_toolbar)
+
 # With only Windows itself in the path, a DLL of the toolchain that slipped in makes the tests fail.
 if(WIN32)
   set(test_path "$ENV{SystemRoot}/System32")
@@ -84,7 +88,7 @@ if(WIN32)
   if(GIT_CMD)
     string(APPEND test_path "\\;$ENV{ProgramFiles}/Git/cmd")
   endif()
-  set_tests_properties(core ops text drop tools extras compare thumbs PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
+  set_tests_properties(core ops text drop tools extras compare thumbs toolbar PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
 endif()
 
 # cpack --config build/CPackConfig.cmake: the ZIP to give away. The notices must go along with the program.

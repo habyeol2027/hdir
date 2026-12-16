@@ -30,6 +30,7 @@ void DragFiles(HWND hwnd, const std::wstring& dir, const Names& names);
 class DropTarget : public IDropTarget {
 public:
     std::function<std::wstring(POINT screen)> where;  // the folder under the mouse, "" for none
+    std::function<bool(POINT screen)> link;  // instead of where: files are registered here, neither copied nor moved
     std::function<void()> leave;
     std::function<void(const Names& files, const std::wstring& dest, bool move)> drop;
 

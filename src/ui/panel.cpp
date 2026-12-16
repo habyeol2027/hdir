@@ -345,6 +345,7 @@ void Panel::SetThumbs(int size) {
     tab().thumb = size;
     list_.SetThumbs(size);
     Layout();  // the button
+    if (onChange) onChange();
 }
 
 // ---- Tabs ----
@@ -782,6 +783,7 @@ void Panel::ToggleSidebar() {
     ShowWindow(tree_, sidebar_ ? SW_SHOW : SW_HIDE);
     Layout();
     if (sidebar_) SyncTree();
+    if (onChange) onChange();
 }
 
 HTREEITEM Panel::AddNode(HTREEITEM parent, const std::wstring& label, const std::wstring& path, int icon, bool kids,

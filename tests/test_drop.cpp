@@ -73,6 +73,21 @@ int wmain() {
     e = all;
     t.Drop(d, MK_CONTROL, {0, 0}, &e);
     CHECK(drops == 2 && !moved && e == DROPEFFECT_COPY);
+    // The toolbar: files are registered there, and the place can be refused.
+    ui::DropTarget bar;
+    bool room = true;
+    int added = 0;
+    bar.link = [&](POINT) { return room; };
+    bar.drop = [&](const ui::Names& f, const std::wstring& to, bool m) { ++added; CHECK(f.size() == 1 && f[0] == file && to.empty() && !m); };
+    auto link = [&](DWORD allowed) { DWORD x = allowed; bar.DragEnter(d, 0, {0, 0}, &x); bar.DragLeave(); return x; };
+    CHECK(link(all) == DROPEFFECT_LINK && link(DROPEFFECT_COPY | DROPEFFECT_MOVE) == DROPEFFECT_COPY && link(DROPEFFECT_MOVE) == DROPEFFECT_NONE);
+    e = all;
+    bar.Drop(d, 0, {0, 0}, &e);
+    CHECK(added == 1 && e == DROPEFFECT_NONE);
+    room = false;
+    e = all;
+    bar.Drop(d, 0, {0, 0}, &e);
+    CHECK(added == 1 && e == DROPEFFECT_NONE && link(all) == DROPEFFECT_NONE);
     d->Release();
 
     DeleteFileW(file.c_str());

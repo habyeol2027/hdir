@@ -31,9 +31,9 @@ enum Cmd {
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
     C_PALETTE, C_USAGE, C_SPACES, C_SPACE_SAVE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
-    C_DIFF, C_HASH, C_THUMBS
+    C_DIFF, C_HASH, C_THUMBS, C_TOOLBAR
 };
-enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK };
+enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
 
 // What the command palette offers. find: further words people may look for.
 static const struct { int id; const wchar_t *title, *keys, *find; } kCommands[] = {
@@ -88,7 +88,23 @@ static const struct { int id; const wchar_t *title, *keys, *find; } kCommands[] 
     {C_THEME_SYS, L"Windows 테마 따르기", L"", L"theme"},
     {C_THEME_LIGHT, L"밝은 테마", L"", L"theme light"},
     {C_THEME_DARK, L"어두운 테마", L"", L"theme dark 다크"},
+    {C_TOOLBAR, L"툴바 표시/숨기기", L"", L"toolbar 도구 모음"},
     {C_EDITOR, L"F4 편집기 선택", L"", L"editor"},
+};
+// Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
+// Left out: what is always on screen, at the left of it or in the bar at the bottom.
+static const struct { int id; const wchar_t* name; wchar_t glyph; } kTools[] = {
+    {C_SEARCH, L"search", 0xE773},       {C_QUICK, L"quickview", 0xE8FF},    {C_MULTI_RENAME, L"multirename", 0xE8AC},
+    {C_COMPARE, L"compare", 0xE89A},     {C_DIFF, L"difftext", 0xE9D5},      {C_HASH, L"checksum", 0xEA18},
+    {C_USAGE, L"diskusage", 0xEB05},     {C_PACK, L"pack", 0xF012},          {C_UNPACK, L"unpack", 0xE8DE},
+    {C_SPACES, L"workspaces", 0xE7C4},   {C_TERMINAL, L"terminal", 0xE756},  {C_NEWFILE, L"newfile", 0xE7C3},
+    {C_SELECT, L"select", 0xE762},       {C_DESELECT, L"deselect", 0xE8E6},  {C_INVERT, L"invert", 0xE8B3},
+    {C_DIR_SIZES, L"foldersizes", 0xE8EF}, {C_COPY_PATH, L"copypath", 0xE71B}, {C_COPY_NAME, L"copyname", 0xE8C1},
+    {C_CLIP_COPY, L"clipcopy", 0xE8C8},  {C_CLIP_CUT, L"clipcut", 0xE8C6},   {C_PASTE, L"paste", 0xE77F},
+    {C_UNDO, L"undo", 0xE7A7},           {C_RECENT, L"recent", 0xE81C},      {C_FAVS, L"favourites", 0xE734},
+    {C_FILTER, L"filter", 0xE71C},       {C_SIDEBAR, L"sidebar", 0xE90C},    {C_THUMBS, L"thumbnails", 0xE8A9},
+    {C_TAB_NEW, L"newtab", 0xE710},      {C_SWAP, L"swap", 0xE8AB},          {C_HIDDEN, L"hidden", 0xE7B3},
+    {C_GIT, L"git", 0xE943},
 };
 static int TopH() { return S(48); }
 static int BottomH() { return S(44); }
@@ -104,6 +120,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     editor_ = set_.Get("editor");
     g.git = set_.GetInt("git", 1) != 0;
     space_ = set_.Get("space");
+    toolbar_.visible = set_.GetInt("toolbar", 1) != 0;
+    toolbar_.items = LoadTools(set_);
     for (int i = 0, n = std::clamp(set_.GetInt("spaces", 0), 0, 100); i < n; ++i) {
         std::string k = "space" + std::to_string(i) + ".";
         Space w{set_.Get(k + "name"), {}};
@@ -152,6 +170,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
         {C_COPY, 0xE8C8, L"F5", L"복사 (F5)"},           {C_MOVE, 0xE72A, L"F6", L"이동 (F6)"},
         {C_NEWDIR, 0xE8F4, L"F7", L"새 폴더 (F7)"},      {C_DELETE, 0xE74D, L"F8", L"삭제 (F8)"},
         {C_CANCEL_JOBS, 0xE711, L"", L"작업 취소"}};
+    InitToolbar();
 
     for (Panel& panel : panels_) {
         Panel* p = &panel;
@@ -200,6 +219,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     Activate(set_.GetInt("activePanel", 0) == 1);
     SetFocus(cur().list().hwnd());
     UpdateWindow(hwnd_);
+    SetTimer(hwnd_, TIMER_ICONS, 300, nullptr);
     return true;
 }
 
@@ -222,6 +242,8 @@ void MainWindow::Save() {
     s.SetInt("split", split_);
     s.SetInt("activePanel", active_);
     s.SetInt("git", g.git);
+    s.SetInt("toolbar", toolbar_.visible);
+    SaveTools(s, toolbar_.items);
     s.Set("space", space_);
     s.SetInt("spaces", (int)spaces_.size());
     for (size_t i = 0; i < spaces_.size(); ++i) {
@@ -331,7 +353,8 @@ void MainWindow::Layout() {
         x += S(36);
     }
     btns_.Find(C_SETTINGS)->rc = {CW - S(44), y, CW - S(10), y + h};
-    search_ = {x + S(8), y, CW - S(54), y + h};
+    int end = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, CW - S(54) - S(188)) : toolbar_.Layout(x, y, h, x);
+    search_ = {end + S(8), y, CW - S(54), y + h};
 
     int by = CH - BottomH() + S(6);
     x = S(10);
@@ -373,6 +396,12 @@ void MainWindow::Paint() {
     r.left += S(26);
     Text(p.dc, L"명령, 파일, 폴더 찾기 (Ctrl+Shift+P)", r, t.dim, g.font);
     btns_.Paint(p.dc);
+    toolbar_.Paint(p.dc);
+    if (toolbar_.visible) {
+        RECT b = btns_.Find(C_REFRESH)->rc;
+        int x = b.right + S(5);
+        Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border);
+    }
     for (int id : {C_COPY, C_DELETE}) {
         RECT b = btns_.Find(id)->rc;
         int x = b.left - S(8);
@@ -425,6 +454,7 @@ void MainWindow::SettingsMenu() {
     add(C_HIDDEN, L"숨김 파일 표시\tCtrl+H", g.showHidden);
     add(C_GIT, L"Git 상태 표시", g.git);
     add(C_COMPACT, L"목록 촘촘하게", g.compact);
+    add(C_TOOLBAR, L"툴바 표시", toolbar_.visible);
     add(C_EDITOR, L"편집기 선택 (F4)…", false);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     add(C_SWAP, L"좌우 패널 바꾸기\tCtrl+U", false);
@@ -487,6 +517,10 @@ void MainWindow::Command(int id) {
             UpdateTheme();
             Restyle(g.dpi);
             break;
+        case C_TOOLBAR:
+            toolbar_.visible = !toolbar_.visible;
+            toolbar_.onEdit();
+            break;
         case C_SEARCH: Search(); break;
         case C_PALETTE: CommandPalette(); break;
         case C_USAGE: Usage(); break;
@@ -542,6 +576,65 @@ void MainWindow::Command(int id) {
         case C_UNDO: StartUndo(); break;
         case C_CANCEL_JOBS: jobs_.CancelAll(); break;
     }
+    InvalidateRect(hwnd_, nullptr, FALSE);  // buttons of what is switched on
+}
+
+static std::vector<std::wstring> FullPaths(const std::wstring& dir, const std::vector<std::wstring>& names) {
+    std::vector<std::wstring> v;
+    for (auto& n : names) v.push_back(JoinPath(dir, n));
+    return v;
+}
+
+// ---- Toolbar ----
+
+void MainWindow::InitToolbar() {
+    for (auto& t : kTools)
+        for (auto& c : kCommands)
+            if (c.id == t.id) toolbar_.offers.push_back({t.name, t.id, t.glyph, c.title, c.keys});
+    toolbar_.Attach(hwnd_);
+    toolbar_.onCommand = [this](int id) { Command(id); };
+    toolbar_.isOn = [this](int id) { return IsOn(id); };
+    toolbar_.onOpen = [this](const ToolItem& t) { OpenTool(t); };
+    toolbar_.onEdit = [this] { Layout(); Save(); };
+    toolbar_.folder = [this] { return cur().path(); };
+    toolDrop_.link = [this](POINT p) {
+        ScreenToClient(hwnd_, &p);
+        bool over = p.y >= 0 && p.y < TopH() && p.x > btns_.Find(C_REFRESH)->rc.right && p.x < search_.right && toolbar_.DragOver(p);
+        if (!over) toolbar_.DragLeave();
+        return over;
+    };
+    toolDrop_.leave = [this] { toolbar_.DragLeave(); };
+    toolDrop_.drop = [this](const Names& f, const std::wstring&, bool) { toolbar_.Drop(f); };
+    toolDrop_.Register(hwnd_);
+}
+
+bool MainWindow::IsOn(int id) {
+    switch (id) {
+        case C_QUICK: return quick_ != nullptr;
+        case C_SIDEBAR: return cur().sidebar();
+        case C_THUMBS: return cur().thumbs();
+        case C_HIDDEN: return g.showHidden;
+        case C_GIT: return g.git;
+    }
+    return false;
+}
+
+void MainWindow::OpenTool(const ToolItem& t) {
+    Panel& p = cur();
+    if (t.kind == ToolItem::Folder) return p.Go(t.target);
+    std::wstring dir = p.inArchive() ? ParentPath(p.archive()) : p.path();
+    std::vector<std::wstring> files;
+    if (t.pass && !p.inArchive()) {
+        // A folder only if it was marked: most programs cannot open the one the cursor happens to be on.
+        auto& v = p.list().items();
+        bool marked = std::any_of(v.begin(), v.end(), [](auto& e) { return e.marked; });
+        if (marked || (!v.empty() && !v[p.list().cursor()].isDir())) files = FullPaths(dir, p.list().Selected());
+    }
+    std::wstring args = ToolArguments(t, dir, files);
+    if (args.size() > 30000) return ShowStatus(L"선택한 파일이 너무 많아 프로그램에 넘길 수 없습니다.");
+    if ((INT_PTR)ShellExecuteW(hwnd_, nullptr, t.target.c_str(), args.c_str(), dir.c_str(), SW_SHOWNORMAL) <= 32)
+        ShowStatus(L"실행하지 못했습니다: " + t.target);
+    else if (t.pass && p.inArchive()) ShowStatus(L"ZIP 안의 파일은 넘기지 않고 실행했습니다.");
 }
 
 // ---- File operations ----
@@ -552,12 +645,6 @@ static std::wstring Listing(const std::vector<std::wstring>& names) {
     if (names.size() > 5) s += L"\n  … 외 " + std::to_wstring(names.size() - 5) + L"개";
     return s;
 }
-static std::vector<std::wstring> FullPaths(const std::wstring& dir, const std::vector<std::wstring>& names) {
-    std::vector<std::wstring> v;
-    for (auto& n : names) v.push_back(JoinPath(dir, n));
-    return v;
-}
-
 void MainWindow::Enqueue(Job j) {
     jobs_.Add(std::move(j));
     SetTimer(hwnd_, TIMER_PROGRESS, 100, nullptr);
@@ -966,6 +1053,8 @@ void MainWindow::CommandPalette() {
     for (auto& f : g.recent)
         if (!SamePath(f, cur().path())) v.push_back({L"최근 폴더", LeafName(f), f, [this, f] { cur().Go(f); }, true});
     for (auto& c : kCommands) v.push_back({L"명령", c.title, c.keys, [this, id = c.id] { Command(id); }, false, c.find});
+    for (auto& t : toolbar_.items)
+        if (t.kind == ToolItem::Program) v.push_back({L"도구", toolbar_.NameOf(t), t.target, [this, t] { OpenTool(t); }});
     std::wstring here = cur().path();
     for (auto& e : cur().list().items()) {
         if (e.isParent()) continue;
@@ -978,6 +1067,7 @@ void MainWindow::CommandPalette() {
                      }, true});
     }
     RECT a = search_;
+    a.left = std::min(a.left, a.right - S(420));  // the toolbar may leave little of it
     MapWindowPoints(hwnd_, nullptr, (POINT*)&a, 2);
     OpenPalette(a, std::move(v), [this, here](const std::wstring& q) {
         std::vector<PaletteItem> r;
@@ -1009,6 +1099,7 @@ void MainWindow::SpacesMenu() {
     if (!spaces_.empty()) AppendMenuW(m, MF_POPUP, (UINT_PTR)del, L"삭제(&D)");
     else DestroyMenu(del);
     POINT p{search_.left, search_.bottom + S(2)};
+    toolbar_.Below(C_SPACES, p);
     ClientToScreen(hwnd_, &p);
     int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
@@ -1299,6 +1390,10 @@ void MainWindow::WithTempCopy(const std::wstring& inner, std::function<void(cons
 
 bool MainWindow::PreTranslate(const MSG& m) {
     if (m.message != WM_KEYDOWN && m.message != WM_SYSKEYDOWN) return false;
+    if (toolbar_.dragging()) {
+        if (m.wParam == VK_ESCAPE) ReleaseCapture();
+        return true;
+    }
     if (!IsChild(hwnd_, m.hwnd)) return false;
     wchar_t cls[16];
     GetClassNameW(m.hwnd, cls, 16);
@@ -1390,6 +1485,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
         }
+        case WM_THUMB: InvalidateRect(hwnd_, nullptr, FALSE); return 0;
         case WM_APP_ASK: jobs_.OnAsk(l); return 0;
         case WM_APP_JOB_DONE: jobs_.OnDone(l); return 0;
         case WM_TIMER:
@@ -1402,6 +1498,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             }
             KillTimer(hwnd_, w);
             if (w == TIMER_QUICK) { UpdateQuickView(); return 0; }
+            if (w == TIMER_ICONS) { toolbar_.LoadIcons(); return 0; }
             message_.clear();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
@@ -1422,14 +1519,18 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
                 Layout();
             } else {
                 btns_.MouseMove(pt);
+                toolbar_.Move(pt);
             }
             return 0;
-        case WM_MOUSELEAVE: btns_.MouseLeave(); return 0;
-        case WM_LBUTTONUP: if (sizing_) ReleaseCapture(); return 0;
-        case WM_CAPTURECHANGED: sizing_ = false; return 0;
+        case WM_MOUSELEAVE: btns_.MouseLeave(); toolbar_.Leave(); return 0;
+        case WM_LBUTTONUP: if (sizing_) ReleaseCapture(); else toolbar_.Up(pt); return 0;
+        case WM_CAPTURECHANGED: sizing_ = false; toolbar_.Cancel(); return 0;
+        case WM_RBUTTONUP: if (pt.y < TopH()) toolbar_.Menu(pt); return 0;
         case WM_LBUTTONDOWN:
             if (const Button* b = btns_.Hit(pt)) {
                 if (b->enabled) Command(b->id);
+            } else if (toolbar_.Down(pt)) {
+                SetCapture(hwnd_);
             } else if (PtInRect(&search_, pt)) {
                 Command(C_PALETTE);
             } else if (OnSplitter(pt)) {

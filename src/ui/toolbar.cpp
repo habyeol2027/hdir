@@ -1,0 +1,371 @@
+#include "ui/toolbar.h"
+
+#include <commdlg.h>
+
+#include <algorithm>
+#include <climits>
+
+#include "core/path_util.h"
+#include "ui/dialog.h"
+#include "ui/thumbs.h"
+
+namespace ui {
+using namespace core;
+
+constexpr int kMore = INT_MAX;
+
+static std::wstring Escaped(std::wstring s) {  // for menus
+    for (size_t i = 0; (i = s.find(L'&', i)) != std::wstring::npos; i += 2) s.insert(i, 1, L'&');
+    return s;
+}
+
+void Toolbar::Attach(HWND parent) {
+    hwnd_ = parent;
+    row_.Attach(parent);
+}
+
+const Toolbar::Offer* Toolbar::OfferOf(const ToolItem& t) const {
+    if (t.kind == ToolItem::Command)
+        for (auto& o : offers) if (t.target == o.name) return &o;
+    return nullptr;
+}
+
+std::wstring Toolbar::NameOf(const ToolItem& t) const {
+    if (!t.label.empty()) return t.label;
+    if (const Offer* o = OfferOf(t)) return o->title;
+    std::wstring s = LeafName(t.target);
+    size_t dot = s.rfind(L'.');
+    return t.kind == ToolItem::Program && dot != std::wstring::npos && dot > 0 ? s.substr(0, dot) : s;
+}
+
+// ---- Appearance ----
+
+int Toolbar::Layout(int x, int y, int h, int right) {
+    row_.items.clear();
+    rects_.assign(items.size(), RECT{});
+    hidden_ = items.size();
+    area_ = {x, y, x, y + h};
+    if (!visible) { row_.UpdateTips(); return x; }
+
+    std::vector<int> w(items.size());
+    int total = 0;
+    bool apart = true;  // nothing to separate yet: such a line is not shown
+    HDC dc = GetDC(hwnd_);
+    for (size_t i = 0; i < items.size(); ++i) {
+        const ToolItem& t = items[i];
+        if (t.kind == ToolItem::Separator) w[i] = apart ? 0 : S(11);
+        else if (t.kind != ToolItem::Command || OfferOf(t))
+            w[i] = t.showName ? std::min(S(150), S(40) + TextWidth(dc, NameOf(t), g.font)) : S(36);
+        if (w[i]) apart = t.kind == ToolItem::Separator;
+        total += w[i];
+    }
+    ReleaseDC(hwnd_, dc);
+    bool more = x + total > right;
+    if (more) right -= S(36);
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (more && x + w[i] > right) { hidden_ = i; break; }
+        if (!w[i]) continue;
+        const ToolItem& t = items[i];
+        rects_[i] = {x, y, x + w[i] - (t.kind == ToolItem::Separator ? 0 : S(2)), y + h};
+        x += w[i];
+        if (t.kind == ToolItem::Separator) continue;
+        Button b{(int)i, 0, t.showName ? NameOf(t) : L"", NameOf(t), rects_[i]};
+        if (const Offer* o = OfferOf(t)) {
+            b.glyph = o->glyph;
+            if (!o->keys.empty()) b.tip += L" (" + o->keys + L")";
+        } else {
+            b.glyph = t.kind == ToolItem::Folder ? 0xE8B7 : t.pass ? 0xECAA : 0xE8A5;
+            b.tip += L" — " + t.target;
+        }
+        row_.items.push_back(std::move(b));
+    }
+    if (more) {
+        row_.items.push_back({kMore, 0xE712, L"", L"나머지 도구", {x, y, x + S(34), y + h}});
+        x += S(36);
+    }
+    area_.right = x;
+    row_.UpdateTips();
+    return x;
+}
+
+void Toolbar::Paint(HDC dc) {
+    if (!visible) return;
+    std::vector<Entry> entries;
+    std::vector<ThumbWish> wishes;
+    std::vector<Button*> who;
+    entries.reserve(row_.items.size());
+    for (Button& b : row_.items) {
+        if (b.id == kMore) continue;
+        const ToolItem& t = items[(size_t)b.id];
+        if (const Offer* o = OfferOf(t)) b.checked = isOn(o->id);
+        b.picture = nullptr;
+        if (t.kind != ToolItem::Program || !icons_) continue;
+        Entry e;
+        e.name = LeafName(t.target);
+        entries.push_back(e);
+        wishes.push_back({t.target, &entries.back()});
+        who.push_back(&b);
+    }
+    if (icons_) {
+        auto got = WantThumbs(hwnd_, wishes, S(16));
+        for (size_t i = 0; i < got.size(); ++i)
+            if (got[i] && got[i]->bmp) {
+                who[i]->picture = got[i]->bmp;
+                who[i]->size = {got[i]->w, got[i]->h};
+            }
+    }
+    row_.Paint(dc);
+    for (size_t i = 0; i < items.size(); ++i) {
+        const RECT& r = rects_[i];
+        if (items[i].kind != ToolItem::Separator || r.right <= r.left) continue;
+        int x = (r.left + r.right) / 2 - S(1);
+        Fill(dc, {x, r.top + S(6), x + std::max(1, S(1)), r.bottom - S(6)}, g.th.border);
+    }
+    if (marker_) {
+        int x = area_.left;
+        for (size_t i = 0; i < slot_ && i < rects_.size(); ++i)
+            if (rects_[i].right > rects_[i].left) x = rects_[i].right + (items[i].kind == ToolItem::Separator ? 0 : S(2));
+        x = std::max((int)area_.left, x - S(2));
+        Fill(dc, {x, area_.top + S(3), x + S(2), area_.bottom - S(3)}, g.th.accent);
+    }
+}
+
+void Toolbar::LoadIcons() {
+    icons_ = true;
+    Redraw();
+}
+
+void Toolbar::Redraw() { InvalidateRect(hwnd_, nullptr, FALSE); }
+
+bool Toolbar::Below(int id, POINT& p) const {
+    for (auto& b : row_.items)
+        if (b.id != kMore)
+            if (const Offer* o = OfferOf(items[(size_t)b.id]); o && o->id == id) {
+                p = {b.rc.left, b.rc.bottom + S(2)};
+                return true;
+            }
+    return false;
+}
+
+// ---- Mouse ----
+
+int Toolbar::ItemAt(POINT p) const {
+    for (size_t i = 0; i < rects_.size(); ++i) if (PtInRect(&rects_[i], p)) return (int)i;
+    return -1;
+}
+
+size_t Toolbar::SlotAt(int x) const {
+    size_t slot = 0;
+    for (size_t i = 0; i < rects_.size(); ++i)
+        if (rects_[i].right > rects_[i].left && x >= (rects_[i].left + rects_[i].right) / 2) slot = i + 1;
+    return slot;
+}
+
+bool Toolbar::Down(POINT p) {
+    const Button* b = row_.Hit(p);
+    if (b && b->id == kMore) { Overflow(); return false; }
+    pressed_ = ItemAt(p);
+    start_ = p;
+    return pressed_ >= 0;
+}
+
+void Toolbar::Move(POINT p) {
+    if (pressed_ < 0) return row_.MouseMove(p);
+    if (!dragging_ && std::abs(p.x - start_.x) < GetSystemMetricsForDpi(SM_CXDRAG, g.dpi) * 2) return;
+    dragging_ = marker_ = true;
+    slot_ = SlotAt(p.x);
+    Redraw();
+}
+
+void Toolbar::Up(POINT p) {
+    int i = pressed_;
+    bool moved = dragging_;
+    size_t slot = slot_;
+    ReleaseCapture();  // calls Cancel
+    if (i < 0 || (size_t)i >= items.size()) return;
+    if (!moved) { if (ItemAt(p) == i) Run((size_t)i); }
+    else if (p.y > area_.top - S(40) && p.y < area_.bottom + S(40) && MoveTool(items, (size_t)i, slot)) onEdit();
+}
+
+void Toolbar::Cancel() {
+    if (dragging_) Redraw();
+    pressed_ = -1;
+    dragging_ = marker_ = false;
+}
+
+void Toolbar::Run(size_t i) {
+    const ToolItem t = items[i];  // a copy: what it opens may change the list
+    if (const Offer* o = OfferOf(t)) onCommand(o->id);
+    else if (t.kind == ToolItem::Folder || t.kind == ToolItem::Program) onOpen(t);
+}
+
+void Toolbar::Overflow() {
+    HMENU m = CreatePopupMenu();
+    bool any = false;
+    for (size_t i = hidden_; i < items.size(); ++i) {
+        const Offer* o = OfferOf(items[i]);
+        if (items[i].kind == ToolItem::Command && !o) continue;
+        if (items[i].kind == ToolItem::Separator) {
+            if (any && i + 1 < items.size()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+            continue;
+        }
+        any = true;
+        AppendMenuW(m, MF_STRING | (o && isOn(o->id) ? MF_CHECKED : 0), i + 1,
+                    (Escaped(NameOf(items[i])) + (o && !o->keys.empty() ? L"\t" + o->keys : L"")).c_str());
+    }
+    POINT p{area_.right - S(2), area_.bottom + S(2)};
+    ClientToScreen(hwnd_, &p);
+    int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTALIGN, p.x, p.y, 0, hwnd_, nullptr);
+    DestroyMenu(m);
+    if (id) Run((size_t)id - 1);
+}
+
+// ---- Files dropped on it ----
+
+bool Toolbar::DragOver(POINT p) {
+    if (!visible || items.size() >= kMaxTools) return false;
+    slot_ = SlotAt(p.x);
+    marker_ = true;
+    Redraw();
+    return true;
+}
+
+void Toolbar::DragLeave() {
+    marker_ = false;
+    Redraw();
+}
+
+void Toolbar::Drop(const Names& files) {
+    size_t at = std::min(slot_, items.size()), n = 0;
+    for (auto& f : files) {
+        if (items.size() >= kMaxTools) break;
+        DWORD a = GetFileAttributesW(ToApiPath(f).c_str());
+        items.insert(items.begin() + (ptrdiff_t)(at + n++), ToolFor(f, a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)));
+    }
+    if (!n) return;
+    onEdit();
+    ShowStatus(n == 1 ? L"툴바에 추가했습니다: " + NameOf(items[at]) : L"툴바에 " + std::to_wstring(n) + L"개를 추가했습니다.");
+}
+
+// ---- Editing ----
+
+void Toolbar::Insert(size_t at, ToolItem t) {
+    if (items.size() >= kMaxTools) return ShowStatus(L"툴바에는 100개까지 둘 수 있습니다.");
+    items.insert(items.begin() + (ptrdiff_t)std::min(at, items.size()), std::move(t));
+    onEdit();
+}
+
+void Toolbar::EditText(size_t i, bool args) {
+    Dialog d;
+    d.title = args ? L"실행 인수" : L"버튼 이름";
+    d.text = args ? L"프로그램에 넘길 인수입니다. 비워 두어도 됩니다.\n\n{files}  선택한 파일이 들어갈 자리 (없으면 맨 뒤)\n{folder}  현재 폴더"
+                  : L"비워 두면 원래 이름을 씁니다.\n" + items[i].target;
+    d.hasInput = true;
+    d.input = args ? items[i].args : NameOf(items[i]);
+    if (args) {
+        d.check = L"선택한 파일 넘기기";
+        d.checked = items[i].pass;
+    }
+    d.buttons = {{IDOK, L"확인"}, {IDCANCEL, L"취소"}};
+    if (RunDialog(hwnd_, d) != IDOK) return;
+    std::wstring s = d.input;
+    s.erase(0, s.find_first_not_of(L' '));
+    s.erase(s.find_last_not_of(L' ') + 1);
+    ToolItem& t = items[i];
+    if (args) {
+        t.args = s;
+        t.pass = d.checked;
+    } else {
+        t.label.clear();
+        if (s != NameOf(t)) t.label = s;
+    }
+    onEdit();
+}
+
+void Toolbar::PickProgram(size_t at) {
+    std::wstring file(32768, L'\0');
+    OPENFILENAMEW o{};
+    o.lStructSize = sizeof o;
+    o.hwndOwner = hwnd_;
+    o.lpstrFilter = L"프로그램\0*.exe;*.com;*.bat;*.cmd;*.lnk\0모든 파일\0*.*\0";
+    o.lpstrFile = file.data();
+    o.nMaxFile = (DWORD)file.size();
+    o.lpstrTitle = L"툴바에 추가할 프로그램 선택";
+    o.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_NODEREFERENCELINKS;
+    if (GetOpenFileNameW(&o)) Insert(at, ToolFor(file.c_str(), false));
+}
+
+void Toolbar::Menu(POINT p) {
+    enum { NAME = 1, SHOWNAME, PASS, ARGS, REMOVE, FOLDER, PROGRAM, SEPARATOR, RESET, VISIBLE, OFFER = 100 };
+    row_.MouseLeave();
+    int i = visible ? ItemAt(p) : -1;
+    size_t at = i < 0 ? items.size() : (size_t)i + 1;  // new ones go after the one clicked
+    HMENU m = CreatePopupMenu(), add = CreatePopupMenu();
+    auto put = [&](int id, const std::wstring& s, bool on = false) { AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s.c_str()); };
+    if (i >= 0) {
+        const ToolItem& t = items[(size_t)i];
+        if (t.kind != ToolItem::Separator) {
+            put(SHOWNAME, L"아이콘 옆에 이름 표시", t.showName);
+            put(NAME, L"이름 바꾸기…");
+        }
+        if (t.kind == ToolItem::Program) {
+            put(PASS, L"선택한 파일 넘기기", t.pass);
+            put(ARGS, L"실행 인수…");
+        }
+        put(REMOVE, t.kind == ToolItem::Separator ? L"구분선 제거" : L"툴바에서 제거");
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    }
+    std::wstring here = folder();
+    if (visible) {
+        int n = 0;  // in one column: with more, Windows draws the menu in its old style, light even in dark mode
+        for (size_t k = 0; k < offers.size(); ++k) {
+            const Offer& o = offers[k];
+            if (std::any_of(items.begin(), items.end(), [&](auto& t) { return OfferOf(t) == &o; })) continue;
+            AppendMenuW(add, MF_STRING, OFFER + k, (o.title + (o.keys.empty() ? L"" : L"\t" + o.keys)).c_str());
+            ++n;
+        }
+        AppendMenuW(m, MF_POPUP | (n ? 0 : MF_GRAYED), (UINT_PTR)add, L"명령 추가");
+        if (!here.empty()) put(FOLDER, L"현재 폴더 추가: " + Escaped(LeafName(here)));
+        put(PROGRAM, L"프로그램 추가…");
+        put(SEPARATOR, L"구분선 추가");
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        put(RESET, L"기본값으로 되돌리기…");
+    } else {
+        DestroyMenu(add);
+    }
+    put(VISIBLE, L"툴바 표시", visible);
+    ClientToScreen(hwnd_, &p);
+    int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
+    DestroyMenu(m);
+    switch (id) {
+        case 0: return;
+        case NAME: return EditText((size_t)i, false);
+        case ARGS: return EditText((size_t)i, true);
+        case SHOWNAME: items[(size_t)i].showName ^= true; break;
+        case PASS: items[(size_t)i].pass ^= true; break;
+        case REMOVE: RemoveTool(items, (size_t)i); break;
+        case FOLDER: return Insert(at, ToolFor(here, true));
+        case PROGRAM: return PickProgram(at);
+        case SEPARATOR: return Insert(at, {});
+        case RESET: {
+            Dialog d;
+            d.title = L"툴바 기본값";
+            d.text = L"툴바를 처음 상태로 되돌립니다. 추가한 버튼과 바꾼 순서가 사라집니다.\n폴더와 프로그램 자체는 그대로 남습니다.";
+            d.buttons = {{IDOK, L"되돌리기"}, {IDCANCEL, L"취소"}};
+            d.defaultId = IDCANCEL;
+            if (RunDialog(hwnd_, d) != IDOK) return;
+            items = DefaultTools();
+            break;
+        }
+        case VISIBLE: visible = !visible; break;
+        default: {
+            ToolItem t;
+            t.kind = ToolItem::Command;
+            t.target = offers[(size_t)id - OFFER].name;
+            return Insert(at, std::move(t));
+        }
+    }
+    onEdit();
+}
+
+}  // namespace ui

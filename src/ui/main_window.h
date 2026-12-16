@@ -3,6 +3,7 @@
 
 #include "ui/jobs.h"
 #include "ui/panel.h"
+#include "ui/toolbar.h"
 #include "ui/tools.h"
 
 namespace ui {
@@ -43,6 +44,9 @@ private:
     void Paste();
     void View();
     void EditFile();
+    void InitToolbar();
+    bool IsOn(int id);
+    void OpenTool(const core::ToolItem& t);
     void RunEditor(const std::wstring& path);
     void StartNewFile();
     void SelectPattern(bool mark);
@@ -81,6 +85,8 @@ private:
     int split_ = 500;  // left share, in 1/1000
     bool sizing_ = false, ready_ = false;
     ButtonRow btns_;
+    Toolbar toolbar_;
+    DropTarget toolDrop_;
     RECT search_{}, status_{};
     std::wstring message_, pattern_ = L"*.*";
     bool patternDirs_ = false;

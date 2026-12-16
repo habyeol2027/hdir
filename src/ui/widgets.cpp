@@ -76,21 +76,31 @@ void ButtonRow::UpdateTips() {
 
 void ButtonRow::Paint(HDC dc) const {
     const Theme& t = g.th;
+    auto color = [&](const Button& b) { return !b.enabled ? t.border : b.checked ? t.accent : t.text; };
+    auto icon = [&](const Button& b, RECT r, UINT fmt) {
+        if (!b.picture) return Text(dc, std::wstring(1, b.glyph), r, color(b), g.glyph, fmt);
+        HDC mem = CreateCompatibleDC(dc);
+        HGDIOBJ old = SelectObject(mem, b.picture);
+        int x = fmt == DT_CENTER ? (r.left + r.right - b.size.cx) / 2 : r.left, y = (r.top + r.bottom - b.size.cy) / 2;
+        AlphaBlend(dc, x, y, b.size.cx, b.size.cy, mem, 0, 0, b.size.cx, b.size.cy, {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA});
+        SelectObject(mem, old);
+        DeleteDC(mem);
+    };
     for (size_t i = 0; i < items.size(); ++i) {
         const Button& b = items[i];
         if (b.rc.right <= b.rc.left) continue;
-        COLORREF c = !b.enabled ? t.border : b.checked ? t.accent : t.text;
+        COLORREF c = color(b);
         if (b.checked) Round(dc, b.rc, t.accentBg, t.accentBg);
         else if ((int)i == hot_ && b.enabled) Round(dc, b.rc, t.inactiveBg, t.inactiveBg);
         RECT r = b.rc;
         if (b.glyph && b.text.empty()) {
-            Text(dc, std::wstring(1, b.glyph), r, c, g.glyph, DT_CENTER);
+            icon(b, r, DT_CENTER);
         } else {
             r.left += S(8);
             if (b.glyph) {
                 RECT q = r;
                 q.right = q.left + S(18);
-                Text(dc, std::wstring(1, b.glyph), q, c, g.glyph, DT_LEFT | DT_NOCLIP);
+                icon(b, q, DT_LEFT | DT_NOCLIP);
                 if (b.bar) {
                     int mid = (r.top + r.bottom) / 2, x = b.bar > 0 ? q.left + S(17) : q.left - S(2);
                     Fill(dc, {x, mid - S(7), x + std::max(1, S(1)), mid + S(7)}, c);

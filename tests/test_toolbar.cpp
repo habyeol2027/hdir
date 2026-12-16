@@ -1,0 +1,113 @@
+// The toolbar's list, how it is saved, and the command lines of its programs.
+#include <windows.h>
+#include <shellapi.h>
+
+#include <cstdio>
+
+#include "core/path_util.h"
+#include "core/toolbar.h"
+
+using namespace core;
+static int fails = 0, checks = 0;
+#define CHECK(x) do { ++checks; if (!(x)) { ++fails; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
+
+static ToolItem Cmd(const wchar_t* n) {
+    ToolItem t;
+    t.kind = ToolItem::Command;
+    t.target = n;
+    return t;
+}
+static std::wstring Order(const ToolItems& v) {
+    std::wstring s;
+    for (auto& t : v) s += t.kind == ToolItem::Separator ? L"|" : t.target;
+    return s;
+}
+
+static void TestSettings() {
+    Settings none;
+    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 10);
+
+    ToolItems v = DefaultTools();
+    v.push_back(ToolFor(L"C:\\한글=폴더", true));
+    v.back().label = L"내 : 사진 ";
+    v.back().showName = true;
+    v.push_back(ToolFor(L"C:\\a b\\편집기.EXE", false));
+    v.back().args = L"-x \"{folder}\" {files}";
+    v.push_back(Cmd(L"from-a-newer-version"));  // must survive
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    std::wstring file = NormalizePath(tmp) + L"\\hdir_toolbar_" + std::to_wstring(GetCurrentProcessId()) + L".ini";
+    Settings s, t;
+    SaveTools(s, v);
+    CHECK(s.Save(file) && t.Load(file) && LoadTools(t) == v);
+    CHECK(DeleteFileW(file.c_str()));
+
+    Settings empty;  // emptied by the user: not the default ones again
+    SaveTools(empty, {});
+    CHECK(LoadTools(empty).empty());
+
+    Settings bad;
+    bad.SetInt("tools", 1000000);
+    bad.Set("tool0", L"nonsense:x");
+    bad.Set("tool1", L"folder:");
+    bad.Set("tool2", L"folder");
+    bad.Set("tool3", L"command:search");
+    CHECK(Order(LoadTools(bad)) == L"search");
+}
+
+static void TestKinds() {
+    CHECK(ToolFor(L"C:\\x.exe", true).kind == ToolItem::Folder);  // a folder of that name
+    CHECK(ToolFor(L"C:\\x.zip", false).kind == ToolItem::Folder);
+    CHECK(ToolFor(L"C:\\x.lnk", false).pass && ToolFor(L"C:\\X.Cmd", false).pass);
+    CHECK(!ToolFor(L"C:\\x.txt", false).pass && !ToolFor(L"C:\\a.exe\\x", false).pass);
+    CHECK(ToolFor(L"C:\\x.txt", false).kind == ToolItem::Program);
+}
+
+static void TestMove() {
+    const ToolItems abc{Cmd(L"a"), Cmd(L"b"), Cmd(L"c")};
+    auto moved = [&](size_t from, size_t slot) {
+        ToolItems v = abc;
+        bool did = MoveTool(v, from, slot);
+        CHECK(did == (v != abc));
+        return Order(v);
+    };
+    CHECK(moved(0, 3) == L"bca" && moved(2, 0) == L"cab" && moved(0, 2) == L"bac" && moved(2, 1) == L"acb");
+    CHECK(moved(1, 1) == L"abc" && moved(1, 2) == L"abc" && moved(5, 0) == L"abc" && moved(0, 9) == L"abc");
+
+    ToolItem sep;
+    auto removed = [](ToolItems v, size_t at) { RemoveTool(v, at); return Order(v); };
+    CHECK(removed({Cmd(L"a"), sep, Cmd(L"b"), sep, Cmd(L"c")}, 2) == L"a|c");
+    CHECK(removed({Cmd(L"a"), sep, Cmd(L"b")}, 0) == L"b" && removed({Cmd(L"a"), sep, Cmd(L"b")}, 2) == L"a");
+    CHECK(removed({Cmd(L"a"), sep, Cmd(L"b")}, 1) == L"ab" && removed({Cmd(L"a"), Cmd(L"b"), sep, Cmd(L"c")}, 1) == L"a|c");
+    CHECK(removed({Cmd(L"a")}, 0).empty() && removed({Cmd(L"a")}, 3) == L"a");
+}
+
+static void TestArguments() {
+    ToolItem t = ToolFor(L"C:\\p.exe", false);
+    const std::vector<std::wstring> one{L"C:\\a b.txt"}, two{L"C:\\a b.txt", L"D:\\"};
+    auto args = [&](const wchar_t* a, const std::vector<std::wstring>& f) { t.args = a; return ToolArguments(t, L"C:\\", f); };
+    CHECK(args(L"", {}).empty() && args(L"-n", {}) == L"-n" && args(L"{files}", {}).empty());
+    CHECK(args(L"", one) == L"\"C:\\a b.txt\"" && args(L"", two) == L"\"C:\\a b.txt\" \"D:\\\\\"");
+    CHECK(args(L"-n", one) == L"-n \"C:\\a b.txt\"" && args(L"{files} -n", one) == L"\"C:\\a b.txt\" -n");
+    CHECK(args(L"\"{files}\"", one) == L"\"C:\\a b.txt\"" && args(L"\"{files}\"", {}) == L"\"\"");
+    CHECK(args(L"-d {folder}", {}) == L"-d \"C:\\\\\"" && args(L"-d \"{folder}\"", {}) == L"-d \"C:\\\\\"");
+    CHECK(args(L"%TEMP% {other}", {}) == L"%TEMP% {other}");
+    t.pass = false;
+    CHECK(args(L"-n", one) == L"-n" && args(L"a {files} b", one) == L"a  b");
+    // As a program sees it.
+    t.pass = true;
+    std::wstring line = L"p " + args(L"-d {folder}", two);
+    int n = 0;
+    LPWSTR* v = CommandLineToArgvW(line.c_str(), &n);
+    CHECK(n == 5 && std::wstring(v[2]) == L"C:\\" && v[3] == two[0] && v[4] == two[1]);
+    LocalFree(v);
+}
+
+int wmain() {
+    TestSettings();
+    TestKinds();
+    TestMove();
+    TestArguments();
+    printf("%d checks, %d failed\n", checks, fails);
+    return fails != 0;
+}

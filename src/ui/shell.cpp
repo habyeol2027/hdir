@@ -256,6 +256,10 @@ HRESULT DropTarget::QueryInterface(REFIID id, void** v) {
 
 // Explorer's rule: move within a drive, copy between drives; Ctrl copies, Shift moves.
 DWORD DropTarget::Effect(DWORD keys, POINTL p, DWORD allowed, std::wstring& dest) {
+    if (link) {
+        if (files_.empty() || !link({p.x, p.y})) return DROPEFFECT_NONE;
+        return allowed & DROPEFFECT_LINK ? DROPEFFECT_LINK : allowed & DROPEFFECT_COPY;
+    }
     dest = files_.empty() || !where ? L"" : where({p.x, p.y});
     if (dest.empty()) return DROPEFFECT_NONE;
     bool ctrl = keys & MK_CONTROL, shift = keys & MK_SHIFT;

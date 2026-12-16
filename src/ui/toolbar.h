@@ -1,0 +1,73 @@
+#pragma once
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "core/toolbar.h"
+#include "ui/shell.h"
+#include "ui/widgets.h"
+
+namespace ui {
+
+// The user's buttons in the top row of the main window, which owns and draws it. Buttons are moved by
+// dragging, and changed with the right mouse button.
+class Toolbar {
+public:
+    struct Offer {  // a command that can be put on the bar
+        const wchar_t* name;
+        int id;
+        wchar_t glyph;
+        std::wstring title, keys;
+    };
+    std::vector<Offer> offers;
+    core::ToolItems items;
+    bool visible = true;
+    std::function<void(int id)> onCommand;
+    std::function<bool(int id)> isOn;                      // commands that are switched on
+    std::function<void(const core::ToolItem&)> onOpen;     // a folder or a program
+    std::function<void()> onEdit;                          // to be laid out again and saved
+    std::function<std::wstring()> folder;                  // that "add this folder" is about
+
+    void Attach(HWND parent);
+    int Layout(int x, int y, int h, int right);  // returns where it ends
+    void Paint(HDC dc);
+    void LoadIcons();  // of the programs, in the background; until then they have a plain one
+
+    bool Down(POINT p);  // true: wants the mouse until Up or Cancel
+    void Move(POINT p);
+    void Up(POINT p);
+    void Cancel();
+    void Leave() { row_.MouseLeave(); }
+    bool dragging() const { return dragging_; }
+
+    bool DragOver(POINT p);  // files from outside: shows where they would go
+    void DragLeave();
+    void Drop(const Names& files);
+
+    void Menu(POINT p);
+    std::wstring NameOf(const core::ToolItem& t) const;
+    bool Below(int id, POINT& p) const;  // where the menu of a command opens; false: it is not on the bar
+
+private:
+    const Offer* OfferOf(const core::ToolItem& t) const;
+    size_t SlotAt(int x) const;
+    int ItemAt(POINT p) const;
+    void Run(size_t i);
+    void Overflow();
+    void Insert(size_t at, core::ToolItem t);
+    void EditText(size_t i, bool args);
+    void PickProgram(size_t at);
+    void Redraw();
+
+    HWND hwnd_ = nullptr;
+    ButtonRow row_;             // the ids are indexes into items, or kMore
+    std::vector<RECT> rects_;   // of each item, empty when it is not shown
+    size_t hidden_ = 0;         // the first item without room
+    RECT area_{};
+    int pressed_ = -1;
+    POINT start_{};
+    size_t slot_ = 0;
+    bool dragging_ = false, marker_ = false, icons_ = false;
+};
+
+}  // namespace ui
