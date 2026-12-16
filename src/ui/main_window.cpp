@@ -99,7 +99,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.mode = (ThemeMode)std::clamp(set_.GetInt("theme", 0), 0, 2);
     g.showHidden = set_.GetInt("showHidden", 0) != 0;
     g.compact = set_.GetInt("compact", 0) != 0;
-    g.thumb = std::clamp(set_.GetInt("thumb", 128), 96, 256);
+    g.thumb = std::clamp(set_.GetInt("thumb", 128), 32, 256);
     split_ = std::clamp(set_.GetInt("split", 500), 150, 850);
     editor_ = set_.Get("editor");
     g.git = set_.GetInt("git", 1) != 0;

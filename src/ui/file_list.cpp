@@ -138,7 +138,7 @@ int FileList::Cols() const {
     if (!thumb_) return 1;
     RECT r;
     GetClientRect(hwnd_, &r);
-    return std::max(1, ((int)r.right - S(8)) / (S(thumb_) + S(16)));
+    return std::max(1, ((int)r.right - S(8)) / std::max(S(84), S(thumb_) + S(16)));
 }
 RECT FileList::CellRect(int i) const {  // relative to the window, also when scrolled out of it
     RECT r;
@@ -261,7 +261,9 @@ void FileList::BeginRename() {
         at = CellRect(cursor_);
         h = S(23);
         at.top += S(thumb_) + S(12);
-        InflateRect(&at, -S(2), 0);
+        InflateRect(&at, std::max(-S(2), (S(180) - (int)(at.right - at.left)) / 2), 0);  // room to type in a narrow cell
+        int dx = at.left < S(4) ? S(4) - at.left : std::min(0, (int)(r.right - S(4) - at.right));
+        OffsetRect(&at, dx, 0);
     }
     edit_ = CreateWindowExW(0, L"EDIT", e.name.c_str(), WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, at.left, at.top,
                             at.right - at.left, h, hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
@@ -323,11 +325,13 @@ wchar_t FileList::GitMark(const core::Entry& e, COLORREF& c) const {
 
 void FileList::PaintThumbs(HDC dc, const RECT& rc) {
     const Theme& t = g.th;
-    static IImageList* big = [] {  // the same numbers as in g.icons
+    auto icons = [](int size) {  // the same numbers as in g.icons
         IImageList* l = nullptr;
-        SHGetImageList(SHIL_EXTRALARGE, __uuidof(IImageList), (void**)&l);
+        SHGetImageList(size, __uuidof(IImageList), (void**)&l);
         return l;
-    }();
+    };
+    static IImageList *large = icons(SHIL_LARGE), *extra = icons(SHIL_EXTRALARGE);  // 32 and 48
+    IImageList* big = thumb_ < 48 ? large : extra;
     const int side = S(thumb_), n = (int)items_.size(), first = std::min(n, top_ * Cols());
     const int last = std::min(n, first + (((int)rc.bottom - HeadH()) / RowH() + 1) * Cols());
     std::vector<ThumbWish> wishes;

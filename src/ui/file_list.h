@@ -78,7 +78,8 @@ private:
     void Toggle(int i);
     void Find(wchar_t c);
     void Changed();
-    int RowH() const { return thumb_ ? S(thumb_) + S(50) : S(g.compact ? 21 : 27); }
+    // Small thumbnails leave names little width, so those get three lines instead of two.
+    int RowH() const { return thumb_ ? S(thumb_) + S(thumb_ < 96 ? 60 : 50) : S(g.compact ? 21 : 27); }
     int Cols() const;
     core::Grid Cells() const { return {Cols(), (int)items_.size()}; }
     RECT CellRect(int i) const;

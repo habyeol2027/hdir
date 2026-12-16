@@ -18,7 +18,7 @@ constexpr UINT WM_LOADED = WM_APP + 10, WM_TREE_LOADED = WM_APP + 11, WM_END_EDI
 enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER, ID_VIEW };
 enum { TIMER_LOADING = 1, TIMER_CHANGED };
 
-constexpr int kThumbSizes[] = {96, 128, 192, 256};
+constexpr int kThumbSizes[] = {32, 48, 64, 96, 128, 192, 256}, kThumbLast = 6;
 
 struct Panel::Loaded {
     unsigned gen;
@@ -89,7 +89,7 @@ void Panel::LoadSettings(const Settings& s, const std::string& p, const std::wst
         tabs_[i].path = NormalizePath(s.Get(k), L"C:\\");
         tabs_[i].sort.by = (SortBy)std::clamp(s.GetInt(k + ".sort", 0), 0, 3);
         tabs_[i].sort.desc = s.GetInt(k + ".desc", 0) != 0;
-        if (int v = s.GetInt(k + ".thumb", 0); v > 0) tabs_[i].thumb = std::clamp(v, kThumbSizes[0], kThumbSizes[3]);
+        if (int v = s.GetInt(k + ".thumb", 0); v > 0) tabs_[i].thumb = std::clamp(v, kThumbSizes[0], kThumbSizes[kThumbLast]);
     }
     tab_ = std::clamp(s.GetInt(p + "active", 0), 0, n - 1);
     sideW_ = std::clamp(s.GetInt(p + "sideWidth", 200), 100, 800);
@@ -337,8 +337,8 @@ void Panel::ToggleThumbs() { SetThumbs(tab().thumb ? 0 : g.thumb); }
 
 void Panel::ZoomThumbs(int step) {
     int i = 0;
-    while (i < 3 && kThumbSizes[i] < tab().thumb) ++i;
-    SetThumbs(g.thumb = kThumbSizes[std::clamp(i + step, 0, 3)]);
+    while (i < kThumbLast && kThumbSizes[i] < tab().thumb) ++i;
+    SetThumbs(g.thumb = kThumbSizes[std::clamp(i + step, 0, kThumbLast)]);
 }
 
 void Panel::SetThumbs(int size) {
