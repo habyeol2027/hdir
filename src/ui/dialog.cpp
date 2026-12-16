@@ -95,18 +95,20 @@ int RunDialog(HWND mainWindow, Dialog& d) {
     State s{d};
 
     // Measure first
-    int pad = S(20), W = S(440), inner = W - 2 * pad;
+    int pad = S(20), W = S(440);
     HDC dc = GetDC(owner);
-    HGDIOBJ old = SelectObject(dc, g.font);
-    RECT tr{0, 0, inner, 0};
-    DrawTextW(dc, d.text.c_str(), -1, &tr, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL);
-    SelectObject(dc, old);
     std::vector<int> bw;
     int total = 0;
     for (auto& b : d.buttons) {
         bw.push_back(std::max(S(84), TextWidth(dc, b.text, g.font) + S(28)));
         total += bw.back() + S(8);
     }
+    W = std::max({W, 2 * pad + total - S(8), 2 * pad + S(24) + TextWidth(dc, d.check, g.font)});  // some languages are long
+    int inner = W - 2 * pad;
+    HGDIOBJ old = SelectObject(dc, g.font);
+    RECT tr{0, 0, inner, 0};
+    DrawTextW(dc, d.text.c_str(), -1, &tr, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL);
+    SelectObject(dc, old);
     ReleaseDC(owner, dc);
     int H = pad + tr.bottom + S(14) + (d.hasInput ? S(28) + S(26) : 0) + (d.check.empty() ? 0 : S(30)) + S(30) + pad;
 

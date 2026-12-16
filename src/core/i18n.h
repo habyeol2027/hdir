@@ -49,6 +49,7 @@ struct UiLanguage {
     int (*form)(unsigned long long n);   // which of them to take
     const Translation* table;            // null: not translated yet, or English
     size_t count;
+    const wchar_t* font = L"Segoe UI";   // has the shapes of the characters that this language wants
     bool ready() const;                  // can be chosen
 };
 const std::vector<UiLanguage>& UiLanguages();

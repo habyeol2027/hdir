@@ -25,14 +25,14 @@ const std::vector<UiLanguage>& UiLanguages() {
     static const std::vector<UiLanguage> v = {
         {L"ko", L"한국어", 0x0412, 1, OneForm, kKorean, kKoreanCount},
         {L"en", L"English", 0x0409, 2, OneOrMore, nullptr, 0},
-        {L"de", L"Deutsch", 0x0407, 2, OneOrMore, nullptr, 0},
-        {L"es", L"Español", 0x0C0A, 2, OneOrMore, nullptr, 0},
-        {L"fr", L"Français", 0x040C, 2, French, nullptr, 0},
-        {L"mn", L"Монгол", 0x0450, 1, OneForm, nullptr, 0},
-        {L"ru", L"Русский", 0x0419, 3, Russian, nullptr, 0},
-        {L"ja", L"日本語", 0x0411, 1, OneForm, nullptr, 0},
-        {L"zh-hans", L"简体中文", 0x0804, 1, OneForm, nullptr, 0},
-        {L"zh-hant", L"繁體中文", 0x0404, 1, OneForm, nullptr, 0},
+        {L"de", L"Deutsch", 0x0407, 2, OneOrMore, kGerman, kGermanCount},
+        {L"es", L"Español", 0x0C0A, 2, OneOrMore, kSpanish, kSpanishCount},
+        {L"fr", L"Français", 0x040C, 2, French, kFrench, kFrenchCount},
+        {L"mn", L"Монгол", 0x0450, 1, OneForm, kMongolian, kMongolianCount},
+        {L"ru", L"Русский", 0x0419, 3, Russian, kRussian, kRussianCount},
+        {L"ja", L"日本語", 0x0411, 1, OneForm, kJapanese, kJapaneseCount, L"Yu Gothic UI"},
+        {L"zh-hans", L"简体中文", 0x0804, 1, OneForm, kChineseSimplified, kChineseSimplifiedCount, L"Microsoft YaHei UI"},
+        {L"zh-hant", L"繁體中文", 0x0404, 1, OneForm, kChineseTraditional, kChineseTraditionalCount, L"Microsoft JhengHei UI"},
     };
     return v;
 }

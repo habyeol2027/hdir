@@ -124,8 +124,10 @@ private:
         int cx = PlaceCheck(sub_, x + lab, y);
         cx = PlaceCheck(hidden_, cx, y);
         int sw = ButtonWidth(sizeB_, 130, kSizes, kDrop), dw = ButtonWidth(dateB_, 130, kDates, kDrop);
-        Place(sizeB_, cx + S(6), y, sw, S(27));
-        Place(dateB_, cx + S(12) + sw, y, dw, S(27));
+        cx += S(6);
+        if (cx + sw + S(6) + dw > right) { cx = x + lab; y += S(32); }  // a line of their own
+        Place(sizeB_, cx, y, sw, S(27));
+        Place(dateB_, cx + sw + S(6), y, dw, S(27));
         y += row + S(4);
         Place(grid_.hwnd(), x, y, right - x, h - y - S(40));
     }

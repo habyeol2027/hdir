@@ -188,11 +188,16 @@ static void TestTexts() {
 
     SetLanguage(L"en");
     CHECK(korean == std::wstring(L"취소"));  // stays valid
-    SetLanguage(L"de");                      // not translated yet: as if nothing had been chosen
+    for (auto& l : UiLanguages()) {
+        SetLanguage(l.code);
+        CHECK(l.ready() ? &CurrentLanguage() == &l : CurrentLanguage().ready());
+    }
+    SetLanguage(L"ru");
+    CHECK(Tr(L"{0} {0:file|files}", 1) == L"1 файл" && Tr(L"{0} {0:file|files}", 23) == L"23 файла" && Tr(L"{0} {0:file|files}", 11) == L"11 файлов");
+    SetLanguage(L"fr");
+    CHECK(Tr(L"{0} {0:file|files}", 0) == L"0 fichier" && Tr(L"{0} {0:file|files}", 2) == L"2 fichiers");
+    SetLanguage(L"");  // as Windows
     std::wstring windows = CurrentLanguage().code;
-    CHECK(CurrentLanguage().ready());
-    SetLanguage(L"");
-    CHECK(windows == CurrentLanguage().code);
     SetLanguage(L"nonsense");
     CHECK(windows == CurrentLanguage().code);
 }

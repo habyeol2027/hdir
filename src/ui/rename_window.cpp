@@ -90,8 +90,11 @@ private:
             Place(i == 4 ? start_ : i == 5 ? step_ : digits_, cx + lw, y, S(52), e);
             cx += lw + S(66);
         }
-        cx = PlaceCheck(regex_, std::max(cx, mid), y);
-        Place(caseB_, cx, y, std::min(right - cx, ButtonWidth(caseB_, 180, kCases, kDrop)), S(27));
+        int need = CheckW(regex_) + ButtonWidth(caseB_, 180, kCases, kDrop);
+        if (std::max(cx, mid) + need <= right) cx = std::max(cx, mid);
+        else if (cx + need > right) { cx = x + lab; y += S(32); }  // a line of their own
+        cx = PlaceCheck(regex_, cx, y);
+        Place(caseB_, cx, y, need - CheckW(regex_), S(27));
         y += row;
         Place(hint_, x, y - S(4), right - x, S(20));
         y += S(22);

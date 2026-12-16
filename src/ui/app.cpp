@@ -77,22 +77,48 @@ void UpdateTheme() {
 
 static int CALLBACK Found(const LOGFONTW*, const TEXTMETRICW*, DWORD, LPARAM p) { *(bool*)p = true; return 0; }
 
+static bool HasFont(const wchar_t* face) {
+    bool found = false;
+    LOGFONTW lf{};
+    lf.lfCharSet = DEFAULT_CHARSET;
+    wcscpy(lf.lfFaceName, face);
+    HDC dc = GetDC(nullptr);
+    EnumFontFamiliesExW(dc, &lf, Found, (LPARAM)&found, 0);
+    ReleaseDC(nullptr, dc);
+    return found;
+}
+
+static const wchar_t* fontOf = nullptr;  // the language font last asked for
+
 void UpdateFonts() {
     for (HFONT* f : {&g.font, &g.bold, &g.glyph})
         if (*f) DeleteObject(*f);
     auto make = [](const wchar_t* face, int px, int weight) {
         return CreateFontW(-S(px), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, face);
     };
-    g.font = make(L"Segoe UI", 12, FW_NORMAL);
-    g.bold = make(L"Segoe UI", 12, FW_SEMIBOLD);
-    bool fluent = false;  // Windows 11 only; Windows 10 has MDL2 with the same code points
-    LOGFONTW lf{};
-    lf.lfCharSet = DEFAULT_CHARSET;
-    wcscpy(lf.lfFaceName, L"Segoe Fluent Icons");
-    HDC dc = GetDC(nullptr);
-    EnumFontFamiliesExW(dc, &lf, Found, (LPARAM)&fluent, 0);
-    ReleaseDC(nullptr, dc);
+    const wchar_t* face = fontOf = core::CurrentLanguage().font;
+    if (wcscmp(face, L"Segoe UI") && !HasFont(face)) face = L"Segoe UI";
+    g.font = make(face, 12, FW_NORMAL);
+    g.bold = make(face, 12, FW_SEMIBOLD);
+    bool fluent = HasFont(L"Segoe Fluent Icons");  // Windows 11 only; Windows 10 has MDL2 with the same code points
     g.glyph = make(fluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets", 16, FW_NORMAL);
+}
+
+void ChangeLanguageFont() {
+    if (fontOf && !wcscmp(fontOf, core::CurrentLanguage().font)) return;
+    HFONT old = g.font;
+    UpdateFonts();
+    EnumThreadWindows(GetCurrentThreadId(), [](HWND h, LPARAM p) {
+        EnumChildWindows(h, [](HWND c, LPARAM p) {
+            if ((HFONT)SendMessageW(c, WM_GETFONT, 0, 0) != (HFONT)p) return TRUE;
+            bool edit = SendMessageW(c, WM_GETDLGCODE, 0, 0) & DLGC_HASSETSEL;
+            LRESULT margins = edit ? SendMessageW(c, EM_GETMARGINS, 0, 0) : 0;
+            SendMessageW(c, WM_SETFONT, (WPARAM)g.font, 0);
+            if (edit) SendMessageW(c, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, margins);  // a new font resets them
+            return TRUE;
+        }, p);
+        return TRUE;
+    }, (LPARAM)old);
 }
 
 void ScaleWindow(HWND h, UINT oldDpi) {

@@ -252,6 +252,7 @@ void MainWindow::ChangeLanguage(const std::wstring& code) {
         for (auto& k : kKnown) if (g.favs[i].label == Tr(k.label)) known.push_back({i, k.label});
     language_ = code;
     SetLanguage(code);
+    ChangeLanguageFont();
     for (auto& [i, label] : known) g.favs[i].label = Tr(label);
     Tips();
     for (Panel* p : p_) p->LanguageChanged();
