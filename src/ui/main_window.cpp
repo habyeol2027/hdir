@@ -133,6 +133,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     split_ = std::clamp(set_.GetInt("split", 500), 150, 850);
     const core::ColumnWidths usual;
     g.columns.size = std::clamp(set_.GetInt("sizeWidth", usual.size), usual.kMin, usual.kMaxWidth);
+    g.columns.space = std::clamp(set_.GetInt("columnSpace", 0), -2 * usual.kMaxWidth, 2 * usual.kMaxWidth);
     g.columns.date = std::clamp(set_.GetInt("dateWidth", usual.date), usual.kMin, usual.kMaxWidth);
     editor_ = set_.Get("editor");
     g.git = set_.GetInt("git", 1) != 0;
@@ -289,6 +290,7 @@ void MainWindow::Save() {
     s.SetInt("split", split_);
     s.SetInt("sizeWidth", g.columns.size);
     s.SetInt("dateWidth", g.columns.date);
+    s.SetInt("columnSpace", g.columns.space);
     s.SetInt("activePanel", active_);
     s.SetInt("git", g.git);
     s.SetInt("toolbar", toolbar_.visible);

@@ -171,9 +171,8 @@ bool FileList::OnName(int i, POINT p) const {
         int half = std::min<int>(w, c.right - c.left) / 2 + S(2), mid = (c.left + c.right) / 2;
         return p.y >= c.top + S(thumb_) + S(6) && p.x >= mid - half && p.x <= mid + half;
     }
-    int cs, cd, x = S(10) + S(16) + S(8);
-    Columns(c.right + S(4), cs, cd);
-    return p.x >= x - S(2) && p.x <= std::min<int>(x + w + S(2), c.right + S(4) - cs - cd - S(6));
+    int x = S(10) + S(16) + S(8);
+    return p.x >= x - S(2) && p.x <= std::min<int>(x + w + S(2), Columns(c.right + S(4)).size - S(6));
 }
 void FileList::CancelSlowClick() {
     renameOnUp_ = false;
@@ -240,24 +239,19 @@ void FileList::Find(wchar_t c) {
     }
 }
 
-void FileList::Columns(int w, int& size, int& date) const {
+FileList::Edges FileList::Columns(int w) const {
     auto c = g.columns.Fit(MulDiv(w, 96, (int)g.dpi));
-    size = S(c.size);
-    date = S(c.date);
-}
-int FileList::Width96() const {
-    RECT r;
-    GetClientRect(hwnd_, &r);
-    return MulDiv(r.right, 96, (int)g.dpi);
+    int end = w - S(c.space), date = end - S(c.date);
+    return {date - S(c.size), date, end};
 }
 core::ColumnWidths::Line FileList::HeadLine(int x, int y) const {
-    if (y < 0 || y >= HeadH()) return core::ColumnWidths::None;
+    using W = core::ColumnWidths;
+    if (y < 0 || y >= HeadH()) return W::None;
     RECT r;
     GetClientRect(hwnd_, &r);
-    int cs, cd;
-    Columns(r.right, cs, cd);
+    Edges e = Columns(r.right);
     auto at = [&](int edge) { return std::abs(x - (edge - HeadGap())) <= S(4); };
-    return cd && at(r.right - cd) ? core::ColumnWidths::SizeDate : cs && at(r.right - cd - cs) ? core::ColumnWidths::NameSize : core::ColumnWidths::None;
+    return e.date < e.end && at(e.end) ? W::DateEnd : e.size < e.date && at(e.date) ? W::SizeEnd : e.size < e.date && at(e.size) ? W::NameEnd : W::None;
 }
 
 std::vector<std::wstring> FileList::Selected() const {
@@ -296,10 +290,9 @@ void FileList::BeginRename() {
     const auto& e = items_[cursor_];
     RECT r;
     GetClientRect(hwnd_, &r);
-    int cs, cd, text = 0, y = HeadH() + (cursor_ - top_) * RowH(), h = std::min(S(23), RowH()), x = S(10) + S(16) + S(4);
-    Columns(r.right, cs, cd);
+    int text = 0, y = HeadH() + (cursor_ - top_) * RowH(), h = std::min(S(23), RowH()), x = S(10) + S(16) + S(4);
     editing_ = e.name;
-    RECT at{x, y + (RowH() - h) / 2, r.right - cs - cd - S(6), 0};
+    RECT at{x, y + (RowH() - h) / 2, Columns(r.right).size - S(6), 0};
     if (thumb_) {
         // Just over the name, with as many lines as that has; a longer one scrolls.
         HDC dc = GetDC(hwnd_);
@@ -450,8 +443,8 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
 void FileList::Paint() {
     Painter p(hwnd_);
     const Theme& t = g.th;
-    int w = p.rc.right, rh = RowH(), hh = HeadH(), cs, cd;
-    Columns(w, cs, cd);
+    int w = p.rc.right, rh = RowH(), hh = HeadH();
+    auto [xSize, xDate, xEnd] = Columns(w);
     Fill(p.dc, p.rc, drop_ == DropAll ? t.hover : t.surface);
 
     auto head = [&](const wchar_t* s, RECT r, SortBy by, UINT fmt) {
@@ -459,15 +452,19 @@ void FileList::Paint() {
         if (sort.by == by) x += sort.desc ? L" ↓" : L" ↑";
         Text(p.dc, x, r, sort.by == by ? t.text : t.dim, g.font, fmt);
     };
-    int pad = S(10), xDate = w - cd, xSize = xDate - cs;
+    int pad = S(10);
+    // Text of a column that goes beyond the edge keeps to the part that is in view.
+    int sizeEnd = std::min(xDate, w) - pad, dateEnd = std::min(xEnd, w) - pad;
+    bool cs = xSize < sizeEnd, cd = xDate < dateEnd;
     head(sort.by == SortBy::Ext ? Tr(L"Name (by extension)") : Tr(L"Name"), {pad, 0, xSize, hh},
          sort.by == SortBy::Ext ? SortBy::Ext : SortBy::Name, DT_LEFT);
-    if (cs) head(Tr(L"Size"), {xSize, 0, xDate - pad, hh}, SortBy::Size, DT_RIGHT);
-    if (cd) head(Tr(L"Date modified"), {xDate, 0, w - pad, hh}, SortBy::Date, DT_LEFT);
+    if (cs) head(Tr(L"Size"), {xSize, 0, sizeEnd, hh}, SortBy::Size, DT_RIGHT);
+    if (cd) head(Tr(L"Date modified"), {xDate, 0, dateEnd, hh}, SortBy::Date, DT_LEFT);
     Fill(p.dc, {0, hh - 1, w, hh}, t.border);
     auto line = [&](int x) { Fill(p.dc, {x - HeadGap(), S(5), x - HeadGap() + std::max(1, S(1)), hh - S(5)}, t.border); };
     if (cs) line(xSize);
-    if (cd) line(xDate);
+    if (xSize < xDate) line(xDate);
+    if (xDate < xEnd) line(xEnd);
 
     if (items_.empty()) {
         if (blank && !loading) return;
@@ -500,9 +497,9 @@ void FileList::Paint() {
         }
         Text(p.dc, e.name, {pad + iw + S(8), y, nameEnd, y + rh}, c, e.marked ? g.bold : g.font);
         if (e.isParent()) continue;
-        if (cs && e.sizing == core::Entry::Counting) Text(p.dc, L"…", {xSize, y, xDate - pad, y + rh}, t.dim, g.font, DT_RIGHT);
-        else if (cs && (!e.isDir() || e.sizing == core::Entry::Known)) Text(p.dc, core::FormatSize(e.size), {xSize, y, xDate - pad, y + rh}, t.dim, g.font, DT_RIGHT);
-        if (cd) Text(p.dc, DateText(e.mtime), {xDate, y, w - pad, y + rh}, t.dim, g.font);
+        if (cs && e.sizing == core::Entry::Counting) Text(p.dc, L"…", {xSize, y, sizeEnd, y + rh}, t.dim, g.font, DT_RIGHT);
+        else if (cs && (!e.isDir() || e.sizing == core::Entry::Known)) Text(p.dc, core::FormatSize(e.size), {xSize, y, sizeEnd, y + rh}, t.dim, g.font, DT_RIGHT);
+        if (cd) Text(p.dc, DateText(e.mtime), {xDate, y, dateEnd, y + rh}, t.dim, g.font);
     }
 }
 
@@ -610,7 +607,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             break;
         case WM_MOUSEMOVE: {
             if (sizing_) {
-                g.columns = sizedFrom_.Drag(sizing_, MulDiv(GET_X_LPARAM(l) - press_.x, 96, (int)g.dpi), Width96());
+                g.columns = sizedFrom_.Drag(sizing_, MulDiv(GET_X_LPARAM(l) - press_.x, 96, (int)g.dpi), sizedIn_);
                 if (onColumns) onColumns();
                 return 0;
             }
@@ -639,19 +636,21 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             if (m == WM_XBUTTONDOWN) break;
             if (y < HeadH()) {
                 if (m != WM_LBUTTONDOWN || !onSort) return 0;
+                RECT r;
+                GetClientRect(hwnd_, &r);
                 if (auto line = HeadLine(x, y)) {
                     sizing_ = line;
                     sizedFrom_ = g.columns;
                     press_ = {x, y};
+                    sizedIn_ = MulDiv(r.right, 96, (int)g.dpi);
                     SetCapture(hwnd_);
                     return 0;
                 }
-                RECT r;
-                GetClientRect(hwnd_, &r);
-                int cs, cd;
-                Columns(r.right, cs, cd);
+                Edges e = Columns(r.right);
                 x += HeadGap();
-                onSort(cd && x >= r.right - cd ? SortBy::Date : cs && x >= r.right - cd - cs ? SortBy::Size : SortBy::Name);
+                if (x < e.size) onSort(SortBy::Name);
+                else if (x < e.date) onSort(SortBy::Size);
+                else if (x < e.end) onSort(SortBy::Date);
                 return 0;
             }
             int i = HitRow(x, y);
