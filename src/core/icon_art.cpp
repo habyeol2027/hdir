@@ -78,9 +78,6 @@ Shapes ShapesOf(const std::wstring& n) {
         return Paper(3, 1, 17, 19, kGray) + Shapes{{Box, 0xF9D0CE, {4, 4, 16, 9, 0}}, {Box, 0xC5EBCF, {4, 11, 16, 16, 0}},
             {Line, kRed, {6, 6.5f, 9, 6.5f, 1.5f}}, {Line, kRed, {11, 6.5f, 14, 6.5f, 1.2f}},
             {Line, kGreen, {6, 13.5f, 9, 13.5f, 1.5f}}, {Line, kGreen, {7.5f, 12, 7.5f, 15, 1.5f}}, {Line, kGreen, {11, 13.5f, 14, 13.5f, 1.2f}}};
-    if (n == L"checksum")
-        return {{Box, kGreen, {3, 2, 17, 11, 1.5f}}, {Lens, kGreen, {10, 10, 7, 9}}, {Tri, kGreen, {3, 10, 17, 10, 10, 19}},
-                {Line, kWhite, {6.5f, 9.5f, 9, 12, 2}}, {Line, kWhite, {9, 12, 13.5f, 6.8f, 2}}};
     if (n == L"diskusage") return {{Disc, kBlue, {9, 11, 8}}, {Wedge, kWhite, {9, 11, 8.1f}}, {Wedge, kOrange, {10.5f, 9.5f, 8}}};
     if (n == L"pack") return Folder() + Zipper();
     if (n == L"unpack")

@@ -33,7 +33,7 @@ enum Cmd {
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
     C_PALETTE, C_USAGE, C_SPACES, C_SPACE_SAVE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
-    C_DIFF, C_HASH, C_THUMBS, C_TOOLBAR
+    C_DIFF, C_THUMBS, C_TOOLBAR
 };
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
 
@@ -44,7 +44,6 @@ static const struct { int id; Msg title, keys, find; } kCommands[] = {
     {C_MULTI_RENAME, Mark(L"Rename multiple files"), L"Ctrl+M", Mark(L"batch bulk many")},
     {C_COMPARE, Mark(L"Compare and synchronize the two folders"), L"Shift+F2", Mark(L"sync mirror")},
     {C_DIFF, Mark(L"Compare the text of two files"), L"Ctrl+F2", Mark(L"diff differences")},
-    {C_HASH, Mark(L"Calculate and check checksums"), L"Ctrl+Shift+K", Mark(L"hash sha256 md5 crc integrity")},
     {C_USAGE, Mark(L"Disk usage"), L"Ctrl+Shift+D", Mark(L"size space folder")},
     {C_PACK, Mark(L"Compress to ZIP"), L"Alt+F5", L"pack archive"},
     {C_UNPACK, Mark(L"Extract archives"), L"Alt+F9", Mark(L"unzip unpack 7z rar tar")},
@@ -104,7 +103,7 @@ static const struct { int id; Msg title, keys, find; } kCommands[] = {
 // Left out: what is always on screen, at the left of it or in the bar at the bottom.
 static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_SEARCH, L"search"}, {C_QUICK, L"quickview"}, {C_MULTI_RENAME, L"multirename"},
-    {C_COMPARE, L"compare"}, {C_DIFF, L"difftext"}, {C_HASH, L"checksum"},
+    {C_COMPARE, L"compare"}, {C_DIFF, L"difftext"},
     {C_USAGE, L"diskusage"}, {C_PACK, L"pack"}, {C_UNPACK, L"unpack"},
     {C_SPACES, L"workspaces"}, {C_TERMINAL, L"terminal"}, {C_NEWFILE, L"newfile"},
     {C_SELECT, L"select"}, {C_DESELECT, L"deselect"}, {C_INVERT, L"invert"},
@@ -485,7 +484,6 @@ void MainWindow::SettingsMenu() {
     add(C_MULTI_RENAME, Keyed(std::wstring(Tr(L"Rename multiple files")) + L"…", L"Ctrl+M"), false);
     add(C_COMPARE, Keyed(std::wstring(Tr(L"Compare and synchronize the two folders")) + L"…", L"Shift+F2"), false);
     add(C_DIFF, Keyed(std::wstring(Tr(L"Compare the text of two files")) + L"…", L"Ctrl+F2"), false);
-    add(C_HASH, Keyed(std::wstring(Tr(L"Calculate and check checksums")) + L"…", L"Ctrl+Shift+K"), false);
     add(C_USAGE, Keyed(std::wstring(Tr(L"Disk usage")) + L"…", L"Ctrl+Shift+D"), false);
     add(C_PACK, Keyed(std::wstring(Tr(L"Compress to ZIP")) + L"…", L"Alt+F5"), false);
     add(C_UNPACK, Keyed(std::wstring(Tr(L"Extract archives")) + L"…", L"Alt+F9"), false);
@@ -591,7 +589,6 @@ void MainWindow::Command(int id) {
         case C_MULTI_RENAME: MultiRename(); break;
         case C_COMPARE: Compare(); break;
         case C_DIFF: CompareText(); break;
-        case C_HASH: Checksums(); break;
         case C_PACK: Pack(); break;
         case C_UNPACK: Unpack(); break;
         case C_VIEW: View(); break;
@@ -1346,18 +1343,6 @@ void MainWindow::CompareText() {
     else OpenTextCompare(here[0], other);
 }
 
-void MainWindow::Checksums() {
-    Panel& p = cur();
-    if (ReadOnly(p)) return;
-    auto names = p.list().Selected();
-    if (names.empty()) return ShowStatus(Tr(L"Nothing is selected."));
-    OpenChecksums(FullPaths(p.path(), names), {[this](const std::wstring& path) {
-                                                   SetForegroundWindow(hwnd_);
-                                                   cur().Go(ParentPath(path), LeafName(path));
-                                               },
-                                               [this] { for (Panel* q : p_) q->Refresh(); }});
-}
-
 void MainWindow::Pack() {
     Panel* p = &cur();
     if (ReadOnly(*p)) return;
@@ -1496,7 +1481,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP}, {VK_PRIOR, 1, C_UP},
         {'T', 1, C_TAB_NEW}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN},
         {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_PALETTE}, {'Q', 1, C_QUICK}, {'W', 3, C_SPACES}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {VK_F7, 4, C_SEARCH},
-        {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {'K', 3, C_HASH}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
+        {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE}};
     auto down = [](int vk) { return GetKeyState(vk) < 0 ? 1 : 0; };
     int mod = down(VK_CONTROL) | down(VK_SHIFT) << 1 | down(VK_MENU) << 2;

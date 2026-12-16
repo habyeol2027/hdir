@@ -33,6 +33,7 @@ ToolItems LoadTools(const Settings& s) {
             t.kind = (ToolItem::Kind)j;
             if (kind.size() < all.size()) t.target = all.substr(kind.size() + 1);
             if (t.kind != ToolItem::Separator && t.target.empty()) continue;
+            if (t.kind == ToolItem::Command && t.target == L"checksum") continue;  // a command of earlier versions
             t.label = s.Get(k + ".label");
             t.args = s.Get(k + ".args");
             t.pass = s.GetInt(k + ".pass", 0) != 0;

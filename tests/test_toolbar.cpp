@@ -54,6 +54,7 @@ static void TestSettings() {
     bad.Set("tool1", L"folder:");
     bad.Set("tool2", L"folder");
     bad.Set("tool3", L"command:search");
+    bad.Set("tool4", L"command:checksum");  // no longer there
     CHECK(Order(LoadTools(bad)) == L"search");
 }
 
@@ -108,7 +109,7 @@ static void TestArguments() {
 static void TestIcons() {
     for (auto& t : DefaultTools()) if (t.kind == ToolItem::Command) CHECK(!DrawIcon(t.target, 20).empty());
     std::set<std::vector<uint32_t>> all;
-    const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"quickview", L"multirename", L"compare", L"difftext", L"checksum",
+    const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"quickview", L"multirename", L"compare", L"difftext",
         L"diskusage", L"pack", L"unpack", L"workspaces", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
         L"copyname", L"clipcopy", L"clipcut", L"paste", L"undo", L"recent", L"favourites", L"filter", L"sidebar", L"thumbnails", L"newtab", L"swap",
         L"hidden", L"git"};
