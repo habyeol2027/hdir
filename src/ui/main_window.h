@@ -3,6 +3,7 @@
 
 #include "ui/jobs.h"
 #include "ui/panel.h"
+#include "ui/tools.h"
 
 namespace ui {
 
@@ -46,7 +47,9 @@ private:
     void SelectPattern(bool mark);
     void CopyNames(bool paths);
     void ChooseEditor();
-    void Search();
+    void Search(const std::wstring& name = L"");
+    bool RunFound(HWND owner, FoundAction a, const std::vector<std::wstring>& found, SearchHost::Done done);
+    bool AskFolder(HWND owner, const std::wstring& verb, const std::wstring& does, const std::vector<std::wstring>& names, std::wstring& dest);
     void CommandPalette();
     void Usage();
     void SpacesMenu();

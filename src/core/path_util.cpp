@@ -87,6 +87,31 @@ bool SamePath(const std::wstring& a, const std::wstring& b) {
     return CompareStringOrdinal(a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), TRUE) == CSTR_EQUAL;
 }
 
+static std::wstring Lowered(std::wstring s) {
+    CharLowerBuffW(s.data(), (DWORD)s.size());
+    return s;
+}
+void PathSet::Add(const std::wstring& p) { low_.insert(Lowered(p)); }
+bool PathSet::Has(const std::wstring& p) const { return low_.count(Lowered(p)) != 0; }
+bool PathSet::HasAbove(const std::wstring& path) const {
+    for (std::wstring p = Lowered(path); !IsRoot(p);) {
+        p = ParentPath(p);
+        if (low_.count(p)) return true;
+    }
+    return false;
+}
+std::vector<std::wstring> WithoutNested(const std::vector<std::wstring>& paths) {
+    PathSet all, taken;
+    for (auto& p : paths) all.Add(p);
+    std::vector<std::wstring> v;
+    for (auto& p : paths) {
+        if (all.HasAbove(p) || taken.Has(p)) continue;
+        taken.Add(p);
+        v.push_back(p);
+    }
+    return v;
+}
+
 void PushRecent(std::vector<std::wstring>& v, const std::wstring& path, size_t max) {
     if (path.empty()) return;
     std::wstring p = path;  // it may be one of the list itself

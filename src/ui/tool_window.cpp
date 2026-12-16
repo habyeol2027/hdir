@@ -34,8 +34,9 @@ int Grid::Visible() const {
 
 void Grid::SetRows(int n, bool keep) {
     rows_ = n;
-    if (!keep) cursor_ = top_ = 0;
+    if (!keep) cursor_ = top_ = anchor_ = 0;
     cursor_ = std::clamp(cursor_, 0, std::max(0, n - 1));
+    anchor_ = std::clamp(anchor_, 0, std::max(0, n - 1));
     ScrollTo(top_);
 }
 
@@ -50,6 +51,32 @@ void Grid::MoveTo(int r) {
     if (!rows_) return;
     cursor_ = std::clamp(r, 0, rows_ - 1);
     ScrollTo(std::clamp(top_, cursor_ - Visible() + 1, cursor_));
+}
+
+std::vector<int> Grid::Selected() const {
+    std::vector<int> v;
+    for (int i = 0; marked && i < rows_; ++i)
+        if (marked(i)) v.push_back(i);
+    if (v.empty() && rows_) v.push_back(cursor_);
+    return v;
+}
+
+bool Grid::AnyMarked() const {
+    for (int i = 0; marked && i < rows_; ++i)
+        if (marked(i)) return true;
+    return false;
+}
+
+void Grid::MarkRange(int from, int to) {
+    for (int i = 0; i < rows_; ++i) mark(i, i >= from && i <= to);
+    Redraw();
+    if (onMarks) onMarks();
+}
+
+void Grid::Step(int r) {
+    MoveTo(r);
+    if (mark && GetKeyState(VK_SHIFT) < 0) MarkRange(std::min(anchor_, cursor_), std::max(anchor_, cursor_));
+    else anchor_ = cursor_;
 }
 
 std::vector<int> Grid::Edges(int width) const {
@@ -74,7 +101,10 @@ void Grid::Paint() {
     bool focused = GetFocus() == hwnd_;
     int y = HeadH();
     for (int r = top_; r < rows_ && y < p.rc.bottom; ++r, y += RowH()) {
-        if (r == cursor_) Fill(p.dc, {0, y, p.rc.right, y + RowH()}, focused ? t.accentBg : t.inactiveBg);
+        bool on = marked && marked(r);
+        COLORREF bg = on ? (focused ? t.accentBg : t.inactiveBg) : t.surface;
+        if (mark && r == cursor_) Round(p.dc, {S(2), y, p.rc.right - S(2), y + RowH()}, bg, focused ? t.accent : t.border, 3);
+        else if (mark ? on : r == cursor_) Fill(p.dc, {0, y, p.rc.right, y + RowH()}, focused ? t.accentBg : t.inactiveBg);
         for (size_t c = 0; c < columns.size(); ++c) {
             RECT q = cell((int)c, y, RowH());
             if (!c && icon && g.icons) {
@@ -94,7 +124,7 @@ void Grid::Paint() {
                 Text(p.dc, s, {q.left + w, y, q.right, y + RowH()}, t.dim, g.font, DT_RIGHT);
                 continue;
             }
-            Text(p.dc, text(r, (int)c), q, color ? color(r, (int)c) : c ? t.dim : t.text, g.font, columns[c].align);
+            Text(p.dc, text(r, (int)c), q, color ? color(r, (int)c) : c ? t.dim : on ? t.accent : t.text, g.font, columns[c].align);
         }
     }
 }
@@ -120,6 +150,9 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             auto* k = (MSG*)l;
             return DLGC_WANTARROWS | (k && k->message == WM_KEYDOWN && k->wParam == VK_RETURN ? DLGC_WANTMESSAGE : 0);
         }
+        case WM_RBUTTONDOWN:
+            if (!onMenu) break;
+            [[fallthrough]];
         case WM_LBUTTONDOWN:
         case WM_LBUTTONDBLCLK: {
             SetFocus(hwnd_);
@@ -128,24 +161,68 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             auto x = Edges(c.right);
             int px = GET_X_LPARAM(l), y = GET_Y_LPARAM(l), col = (int)(std::upper_bound(x.begin(), x.end(), px) - x.begin()) - 1;
             col = std::clamp(col, 0, (int)columns.size() - 1);
-            if (y < HeadH()) { if (onHead) onHead(col); return 0; }
+            if (y < HeadH()) { if (onHead && m != WM_RBUTTONDOWN) onHead(col); return 0; }
             int r = top_ + (y - HeadH()) / RowH();
-            if (r >= rows_) return 0;
+            if (r >= rows_) {
+                if (mark && AnyMarked()) MarkRange(0, -1);
+                return 0;
+            }
+            if (mark) {
+                if (w & MK_SHIFT) MarkRange(std::min(anchor_, r), std::max(anchor_, r));
+                else if (w & MK_CONTROL) {
+                    // Click, then Ctrl+click: both end up marked, as in the file list.
+                    if (cursor_ != r && !AnyMarked()) mark(cursor_, true);
+                    mark(r, !marked(r));
+                    anchor_ = r;
+                    if (onMarks) onMarks();
+                } else {
+                    if (AnyMarked() && (m != WM_RBUTTONDOWN || !marked(r))) MarkRange(0, -1);
+                    anchor_ = r;
+                }
+            }
             MoveTo(r);
+            if (m == WM_RBUTTONDOWN) return 0;
             if (onClick) onClick(r, col);
             if (m == WM_LBUTTONDBLCLK && onOpen) onOpen(r);
+            return 0;
+        }
+        case WM_CONTEXTMENU: {
+            if (!onMenu || !rows_) break;
+            POINT q{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+            if (l == -1) {  // from the keyboard: at the cursor row
+                MoveTo(cursor_);
+                q = {S(40), HeadH() + (cursor_ - top_ + 1) * RowH()};
+                ClientToScreen(hwnd_, &q);
+            } else {
+                POINT c = q;
+                ScreenToClient(hwnd_, &c);
+                if (c.y < HeadH() || top_ + (c.y - HeadH()) / RowH() >= rows_) return 0;
+            }
+            onMenu(q);
             return 0;
         }
         case WM_KEYDOWN:
             if (rows_ && onKey && onKey(cursor_, w)) return 0;
             switch (w) {
-                case VK_UP: MoveTo(cursor_ - 1); return 0;
-                case VK_DOWN: MoveTo(cursor_ + 1); return 0;
-                case VK_PRIOR: MoveTo(cursor_ - Visible() + 1); return 0;
-                case VK_NEXT: MoveTo(cursor_ + Visible() - 1); return 0;
-                case VK_HOME: MoveTo(0); return 0;
-                case VK_END: MoveTo(rows_ - 1); return 0;
+                case VK_UP: Step(cursor_ - 1); return 0;
+                case VK_DOWN: Step(cursor_ + 1); return 0;
+                case VK_PRIOR: Step(cursor_ - Visible() + 1); return 0;
+                case VK_NEXT: Step(cursor_ + Visible() - 1); return 0;
+                case VK_HOME: Step(0); return 0;
+                case VK_END: Step(rows_ - 1); return 0;
                 case VK_RETURN: if (rows_ && onOpen) onOpen(cursor_); return 0;
+                case VK_INSERT:
+                case VK_SPACE:
+                    if (!mark || !rows_) break;
+                    mark(cursor_, !marked(cursor_));
+                    if (onMarks) onMarks();
+                    MoveTo(cursor_ + (w == VK_INSERT));
+                    anchor_ = cursor_;
+                    return 0;
+                case 'A':
+                    if (!mark || GetKeyState(VK_CONTROL) >= 0) break;
+                    MarkRange(0, rows_ - 1);
+                    return 0;
             }
             break;
         case WM_MOUSEWHEEL: {

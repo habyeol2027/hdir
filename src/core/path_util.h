@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 #include <string>
 #include <vector>
 
@@ -17,6 +18,19 @@ bool SamePath(const std::wstring& a, const std::wstring& b);
 
 // Puts a folder at the front of a list of recent ones, where each appears once.
 void PushRecent(std::vector<std::wstring>& list, const std::wstring& path, size_t max);
+
+// Paths without regard to case.
+class PathSet {
+public:
+    void Add(const std::wstring& path);
+    bool Has(const std::wstring& path) const;
+    bool HasAbove(const std::wstring& path) const;  // a folder that path is in, at any depth
+
+private:
+    std::set<std::wstring> low_;
+};
+// Leaves out repeated paths and those inside a folder that is in the list itself.
+std::vector<std::wstring> WithoutNested(const std::vector<std::wstring>& paths);
 
 struct Crumb { std::wstring label, path; };
 std::vector<Crumb> Breadcrumbs(const std::wstring& path);

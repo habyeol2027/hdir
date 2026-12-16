@@ -20,6 +20,11 @@ public:
     std::function<void(int row, int col)> onClick;
     std::function<void(int col)> onHead;
     std::function<bool(int row, WPARAM key)> onKey;   // true: handled
+    // With these two, several rows can be marked, by the same keys and clicks as in the file list.
+    std::function<bool(int row)> marked;
+    std::function<void(int row, bool on)> mark;
+    std::function<void()> onMarks;                    // after a change
+    std::function<void(POINT screen)> onMenu;         // for the marked rows, or the one at the cursor
     std::wstring empty;                               // shown when there are no rows
 
     HWND Create(HWND parent);
@@ -27,6 +32,9 @@ public:
     void SetRows(int n, bool keepPosition);
     void Select(int row) { MoveTo(row); }
     int cursor() const { return rows_ ? cursor_ : -1; }
+    std::vector<int> Selected() const;                // the marked rows, or else the one at the cursor
+    bool AnyMarked() const;
+    void MarkRange(int from, int to);                 // these and no others; from > to: none
     void Redraw() { InvalidateRect(hwnd_, nullptr, FALSE); }
 
 private:
@@ -35,13 +43,14 @@ private:
     void Paint();
     void ScrollTo(int top);
     void MoveTo(int row);
+    void Step(int row);  // by a key; marks the rows on the way when Shift is down
     std::vector<int> Edges(int width) const;
     int RowH() const { return S(g.compact ? 21 : 25); }
     int HeadH() const { return S(26); }
     int Visible() const;
 
     HWND hwnd_ = nullptr;
-    int rows_ = 0, cursor_ = 0, top_ = 0, wheel_ = 0;
+    int rows_ = 0, cursor_ = 0, top_ = 0, wheel_ = 0, anchor_ = 0;
 };
 
 // Base of the search, rename and comparison windows. Deletes itself when it is closed.

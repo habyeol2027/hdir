@@ -9,9 +9,16 @@
 
 namespace ui {
 
-// reveal: show this file or folder in the active panel.
+enum class FoundAction { Copy, Move, Recycle, Erase };
+struct SearchHost {
+    std::function<void(const std::wstring&)> reveal;  // show this file or folder in the active panel
+    // Asks the user and starts the job; false: the user said no. done is called when the job has ended,
+    // with a sentence for the user and those of the paths that are no longer there. all: nothing was left out.
+    using Done = std::function<void(const std::wstring& said, bool all, const std::vector<std::wstring>& gone)>;
+    std::function<bool(HWND owner, FoundAction, const std::vector<std::wstring>& paths, Done done)> run;
+};
 // name: search for it at once, unless it is empty.
-void OpenSearch(const std::wstring& folder, std::function<void(const std::wstring&)> reveal, const std::wstring& name = L"");
+void OpenSearch(const std::wstring& folder, SearchHost host, const std::wstring& name = L"");
 
 using RenameList = std::vector<std::pair<std::wstring, std::wstring>>;
 void OpenMultiRename(const std::wstring& dir, std::vector<core::RenameItemIn> items, std::vector<std::wstring> present,

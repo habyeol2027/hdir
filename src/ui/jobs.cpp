@@ -14,6 +14,7 @@ using namespace core;
 
 namespace {
 struct Question {
+    HWND owner;
     const Conflict* conflict = nullptr;
     const std::wstring* path = nullptr;
     std::wstring* password = nullptr;  // asked for, with path
@@ -26,27 +27,30 @@ enum { B_OVERWRITE = 100, B_KEEP, B_SKIP, B_RETRY };
 
 void JobQueue::Launch(std::shared_ptr<Running> r) {
     r->started = GetTickCount64();
-    HWND main = main_;
-    std::thread([r, main] {
+    HWND main = main_, owner = r->job.owner ? r->job.owner : main_;
+    std::thread([r, main, owner] {
         HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         Hooks h;
-        h.owner = main;
+        h.owner = owner;
         // If the window is gone, SendMessage fails and the default answer is Cancel.
-        h.conflict = [main](const Conflict& c) {
+        h.conflict = [main, owner](const Conflict& c) {
             Question q;
+            q.owner = owner;
             q.conflict = &c;
             SendMessageW(main, WM_APP_ASK, 0, (LPARAM)&q);
             return q.answer;
         };
-        h.error = [main](const std::wstring& path, DWORD err) {
+        h.error = [main, owner](const std::wstring& path, DWORD err) {
             Question q;
+            q.owner = owner;
             q.path = &path;
             q.err = err;
             SendMessageW(main, WM_APP_ASK, 0, (LPARAM)&q);
             return q.answer;
         };
-        h.password = [main](const std::wstring& path, bool wrong, std::wstring& password) {
+        h.password = [main, owner](const std::wstring& path, bool wrong, std::wstring& password) {
             Question q;
+            q.owner = owner;
             q.path = &path;
             q.password = &password;
             q.wrong = wrong;
@@ -137,6 +141,7 @@ static std::wstring Describe(const FileInfo& i) {
 void JobQueue::OnAsk(LPARAM l) {
     auto& q = *(Question*)l;
     Dialog d;
+    HWND owner = IsWindow(q.owner) ? q.owner : main_;
     if (q.password) {
         std::wstring zip, inner;
         SplitArchive(*q.path, zip, inner);
@@ -146,7 +151,7 @@ void JobQueue::OnAsk(LPARAM l) {
         if (q.wrong) d.problem = L"암호가 맞지 않습니다. 다시 입력하세요.";
         d.validate = [](const std::wstring& s) { return s.empty() ? L"암호를 입력하세요." : L""; };
         d.buttons = {{IDOK, L"확인"}, {B_SKIP, L"건너뛰기"}, {IDCANCEL, L"취소"}};
-        int id = RunDialog(main_, d);
+        int id = RunDialog(owner, d);
         *q.password = d.input;
         q.answer.choice = id == IDOK ? Choice::Retry : id == B_SKIP ? Choice::Skip : Choice::Cancel;
         return;
@@ -169,7 +174,7 @@ void JobQueue::OnAsk(LPARAM l) {
         d.defaultId = B_RETRY;
     }
     d.check = q.conflict ? L"남은 항목에도 모두 적용" : L"남은 오류는 모두 건너뛰기";
-    int id = RunDialog(main_, d);
+    int id = RunDialog(owner, d);
     q.answer.all = d.checked;
     switch (id) {
         case B_OVERWRITE: q.answer.choice = Choice::Overwrite; break;

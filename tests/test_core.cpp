@@ -38,6 +38,15 @@ int wmain() {
     CHECK(FormatSize(1023) == L"1023 B");
     CHECK(FormatSize(1536 * 1024) == L"1.5 MB");
 
+    {
+        std::vector<std::wstring> in{L"C:\\a\\x.txt", L"C:\\A", L"C:\\ab\\y", L"C:\\a\\b\\c", L"c:\\AB\\Y", L"C:\\z"};
+        CHECK(WithoutNested(in) == (std::vector<std::wstring>{L"C:\\A", L"C:\\ab\\y", L"C:\\z"}));
+        CHECK(WithoutNested({}).empty() && WithoutNested({L"C:\\", L"C:\\q"}).size() == 1);
+        CHECK(WithoutNested({L"\\\\srv\\share\\d\\f", L"\\\\SRV\\share\\D"}).size() == 1);
+        PathSet set;
+        set.Add(L"C:\\한글\\Dir");
+        CHECK(set.Has(L"c:\\한글\\DIR") && !set.HasAbove(L"C:\\한글\\dir") && set.HasAbove(L"C:\\한글\\dir\\a\\b") && !set.HasAbove(L"C:\\한글\\dir2"));
+    }
     std::vector<std::wstring> v;
     for (auto p : {L"C:\\a", L"C:\\b", L"c:\\A", L"C:\\c", L"C:\\d"}) PushRecent(v, p, 3);
     CHECK((v == std::vector<std::wstring>{L"C:\\d", L"C:\\c", L"c:\\A"}));

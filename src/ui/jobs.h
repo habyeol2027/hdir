@@ -16,6 +16,7 @@ struct Job {
     std::wstring verb;  // "복사"
     std::function<core::OpResult(core::Hooks&, core::Progress&)> run;  // worker thread
     std::function<void(const core::OpResult&)> done;                   // UI thread
+    HWND owner = nullptr;  // the window its questions belong to, when not the main one
 };
 
 // Runs file operations one after another in the background.

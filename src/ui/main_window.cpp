@@ -551,17 +551,21 @@ void MainWindow::Enqueue(Job j) {
     Layout();
 }
 
-void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp, const std::wstring& focus) {
-    if (!r.undo.steps.empty()) {
-        undo_.push_back(r.undo);
-        if (undo_.size() > 50) undo_.erase(undo_.begin());
-    }
+static std::wstring Outcome(const std::wstring& verb, const OpResult& r) {
     std::wstring s = verb + (r.cancelled ? L" 취소됨" : L" 완료");
     if (r.done) s += L": " + std::to_wstring(r.done) + L"개";
     if (r.skipped) s += L", 건너뜀 " + std::to_wstring(r.skipped) + L"개";
     if (r.overwritten) s += L", 덮어씀 " + std::to_wstring(r.overwritten) + L"개 (되돌릴 수 없음)";
     if (!r.note.empty()) s = r.done ? s + L" — " + r.note : r.note;
-    ShowStatus(s);
+    return s;
+}
+
+void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp, const std::wstring& focus) {
+    if (!r.undo.steps.empty()) {
+        undo_.push_back(r.undo);
+        if (undo_.size() > 50) undo_.erase(undo_.begin());
+    }
+    ShowStatus(Outcome(verb, r));
     std::vector<std::wstring> dirs{p_[0]->path(), p_[1]->path()};
     for (auto& s2 : r.undo.steps) {  // places outside the two panels, such as a typed destination
         std::wstring d = ParentPath(s2.a);
@@ -575,6 +579,33 @@ void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp
     if (closing_ && !jobs_.busy()) PostMessageW(hwnd_, WM_CLOSE, 0, 0);
 }
 
+// dest: in: where a relative path starts, out: the folder.
+bool MainWindow::AskFolder(HWND owner, const std::wstring& verb, const std::wstring& does, const std::vector<std::wstring>& names, std::wstring& dest) {
+    Panel* other = p_[!active_];
+    Dialog d;
+    d.title = verb;
+    d.text = std::to_wstring(names.size()) + L"개 항목을 다음 폴더로 " + does + Listing(names);
+    d.hasInput = true;
+    d.input = other->inArchive() ? ParentPath(other->archive()) : other->path();
+    d.buttons = {{IDOK, verb}, {IDCANCEL, L"취소"}};
+    d.validate = [](const std::wstring& s) {
+        return s.find_first_not_of(L" \"") == std::wstring::npos ? L"폴더 경로를 입력하세요." : L"";
+    };
+    if (RunDialog(owner, d) != IDOK) return false;
+    dest = NormalizePath(d.input, dest);
+    return true;
+}
+
+static bool AskDelete(HWND owner, bool permanent, const std::vector<std::wstring>& names) {
+    Dialog d;
+    d.title = permanent ? L"완전히 삭제" : L"삭제";
+    d.text = std::to_wstring(names.size()) +
+             (permanent ? L"개 항목을 완전히 삭제합니다. 되돌릴 수 없습니다." : L"개 항목을 휴지통으로 보냅니다.") + Listing(names);
+    d.buttons = {{IDOK, d.title}, {IDCANCEL, L"취소"}};
+    d.defaultId = permanent ? IDCANCEL : IDOK;
+    return RunDialog(owner, d) == IDOK;
+}
+
 void MainWindow::StartTransfer(bool move) {
     Panel* from = &cur();
     auto names = from->list().Selected();
@@ -584,17 +615,8 @@ void MainWindow::StartTransfer(bool move) {
     if (!unpack && p_[!active_]->inArchive())
         return ShowStatus(L"기존 ZIP 파일에는 추가할 수 없습니다. 새 ZIP은 Alt+F5로 만드세요.");
     std::wstring verb = unpack ? L"압축 풀기" : move ? L"이동" : L"복사", base = from->path();
-    Dialog d;
-    d.title = verb;
-    d.text = std::to_wstring(names.size()) + L"개 항목을 다음 폴더로 " + (unpack ? std::wstring(L"꺼냅니다.") : verb + L"합니다.") + Listing(names);
-    d.hasInput = true;
-    d.input = p_[!active_]->inArchive() ? ParentPath(p_[!active_]->archive()) : p_[!active_]->path();
-    d.buttons = {{IDOK, verb}, {IDCANCEL, L"취소"}};
-    d.validate = [](const std::wstring& s) {
-        return s.find_first_not_of(L" \"") == std::wstring::npos ? L"폴더 경로를 입력하세요." : L"";
-    };
-    if (RunDialog(hwnd_, d) != IDOK) return;
-    std::wstring dest = NormalizePath(d.input, unpack ? ParentPath(from->archive()) : base);
+    std::wstring dest = unpack ? ParentPath(from->archive()) : base;
+    if (!AskFolder(hwnd_, verb, unpack ? L"꺼냅니다." : verb + L"합니다.", names, dest)) return;
     if (unpack) {
         for (auto& n : names) n = from->Inner(n);
         return Extract(from->archive(), names, dest, from);
@@ -719,13 +741,7 @@ void MainWindow::StartDelete(bool permanent) {
     if (ReadOnly(cur())) return;
     auto names = cur().list().Selected();
     if (names.empty()) return ShowStatus(L"선택한 항목이 없습니다.");
-    Dialog d;
-    d.title = permanent ? L"완전히 삭제" : L"삭제";
-    d.text = std::to_wstring(names.size()) +
-             (permanent ? L"개 항목을 완전히 삭제합니다. 되돌릴 수 없습니다." : L"개 항목을 휴지통으로 보냅니다.") + Listing(names);
-    d.buttons = {{IDOK, d.title}, {IDCANCEL, L"취소"}};
-    d.defaultId = permanent ? IDCANCEL : IDOK;
-    if (RunDialog(hwnd_, d) != IDOK) return;
+    if (!AskDelete(hwnd_, permanent, names)) return;
     auto src = FullPaths(cur().path(), names);
     Enqueue({L"삭제", [=](Hooks& h, Progress& p) { return DeleteItems(src, permanent, h, p); },
              [this](const OpResult& r) { Finished(L"삭제", r); }});
@@ -833,12 +849,47 @@ bool MainWindow::ReadOnly(const Panel& p) {
     return p.inArchive();
 }
 
-void MainWindow::Search() {
+void MainWindow::Search(const std::wstring& name) {
     Panel& p = cur();
-    OpenSearch(p.inArchive() ? ParentPath(p.archive()) : p.path(), [this](const std::wstring& path) {
+    SearchHost host;
+    host.reveal = [this](const std::wstring& path) {
         SetForegroundWindow(hwnd_);
         cur().Go(ParentPath(path), LeafName(path));
-    });
+    };
+    host.run = [this](HWND owner, FoundAction a, const std::vector<std::wstring>& paths, SearchHost::Done done) {
+        return RunFound(owner, a, paths, std::move(done));
+    };
+    OpenSearch(p.inArchive() ? ParentPath(p.archive()) : p.path(), std::move(host), name);
+}
+
+bool MainWindow::RunFound(HWND owner, FoundAction a, const std::vector<std::wstring>& found, SearchHost::Done done) {
+    auto src = WithoutNested(found);  // what is inside a chosen folder goes along with it
+    bool move = a == FoundAction::Move, transfer = move || a == FoundAction::Copy;
+    std::wstring verb = !transfer ? L"삭제" : move ? L"이동" : L"복사";
+    std::wstring dest = cur().inArchive() ? ParentPath(cur().archive()) : cur().path();
+    std::vector<std::wstring> names;  // the same name can be there twice, so each with its folder
+    for (auto& s : src) names.push_back(LeafName(s) + L"  (" + LeafName(ParentPath(s)) + L")");
+    if (transfer ? !AskFolder(owner, verb, verb + L"합니다.", names, dest) : !AskDelete(owner, a == FoundAction::Erase, names)) return false;
+    auto gone = std::make_shared<std::vector<std::wstring>>();
+    Enqueue({verb, [=](Hooks& h, Progress& p) {
+                 std::vector<std::wstring> there;  // the list can be older than the disk
+                 for (auto& s : src) if (Stat(s).exists()) there.push_back(s);
+                 OpResult r;
+                 if (!there.empty())
+                     r = !transfer ? DeleteItems(there, a == FoundAction::Erase, h, p) : move ? MoveItems(there, dest, h, p) : CopyItems(there, dest, h, p);
+                 if (there.size() < src.size()) {
+                     r.skipped += (int)(src.size() - there.size());
+                     if (r.note.empty()) r.note = L"이미 없어진 항목이 있습니다.";
+                 }
+                 for (auto& s : src) if (!Stat(s).exists()) gone->push_back(s);
+                 return r;
+             },
+             [=, this](const OpResult& r) {
+                 Finished(verb, r);
+                 done(Outcome(verb, r), !r.skipped && !r.cancelled, *gone);
+             },
+             owner});
+    return true;
 }
 
 void MainWindow::Usage() {
@@ -877,13 +928,7 @@ void MainWindow::CommandPalette() {
             std::wstring p = NormalizePath(q, here);
             r.push_back({L"이동", p, L"", [this, p] { cur().Go(p); }, true});
         }
-        std::wstring base = cur().inArchive() ? ParentPath(cur().archive()) : here;
-        r.push_back({L"검색", L"'" + q + L"' 이름을 하위 폴더까지 찾기", L"", [this, q, base] {
-                         OpenSearch(base, [this](const std::wstring& path) {
-                             SetForegroundWindow(hwnd_);
-                             cur().Go(ParentPath(path), LeafName(path));
-                         }, q);
-                     }});
+        r.push_back({L"검색", L"'" + q + L"' 이름을 하위 폴더까지 찾기", L"", [this, q] { Search(q); }});
         return r;
     });
 }
