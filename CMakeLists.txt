@@ -76,3 +76,11 @@ if(WIN32)
   endif()
   set_tests_properties(core ops text drop tools extras PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
 endif()
+
+# cpack --config build/CPackConfig.cmake: the ZIP to give away. The notices must go along with the program.
+install(TARGETS hdir DESTINATION .)
+install(FILES LICENSE.txt THIRD-PARTY-NOTICES.txt DESTINATION .)
+set(CPACK_GENERATOR ZIP)
+set(CPACK_PACKAGE_FILE_NAME "HDir-${PROJECT_VERSION}-x64")
+set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}")
+include(CPack)

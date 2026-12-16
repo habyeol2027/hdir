@@ -12,6 +12,7 @@ BEGIN
       VALUE "CompanyName", "Habyeol software"
       VALUE "FileDescription", "HDir file manager"
       VALUE "FileVersion", "0.1.0"
+      VALUE "LegalCopyright", "Copyright (C) 2026 Habyeol software. Freeware."
       VALUE "ProductName", "HDir"
       VALUE "ProductVersion", "0.1.0"
       VALUE "OriginalFilename", "hdir.exe"

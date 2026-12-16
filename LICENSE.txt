@@ -1,0 +1,26 @@
+﻿HDir 0.1.0 이용 조건
+Copyright (C) 2026 Habyeol software
+
+1. HDir은 개인, 회사, 학교, 공공기관 등 누구나 무료로 사용할 수 있습니다.
+2. 수정하지 않은 상태로, 이 파일과 THIRD-PARTY-NOTICES.txt를 함께 담아 무료로
+   다시 배포할 수 있습니다. 돈을 받고 파는 것은 허용하지 않습니다.
+3. HDir은 있는 그대로 제공되며 어떤 보증도 하지 않습니다. 법이 허용하는 범위에서,
+   저작권자는 HDir을 사용하거나 사용하지 못해 생긴 자료 손실 등의 손해에 책임을
+   지지 않습니다.
+4. HDir에 포함된 외부 소프트웨어에는 위 조건 대신 THIRD-PARTY-NOTICES.txt에 적힌
+   각자의 조건이 적용됩니다.
+
+------------------------------------------------------------------------------
+
+HDir 0.1.0 Terms of Use (translation; the Korean text prevails)
+Copyright (C) 2026 Habyeol software
+
+1. Anyone, including companies, schools and public bodies, may use HDir free of
+   charge.
+2. You may redistribute HDir free of charge, unmodified and together with this
+   file and THIRD-PARTY-NOTICES.txt. Selling it is not permitted.
+3. HDir is provided "as is", without warranty of any kind. To the extent
+   permitted by law, the copyright holder is not liable for any damage, loss of
+   data included, arising from the use of HDir or the inability to use it.
+4. The third-party software in HDir is governed by its own terms, found in
+   THIRD-PARTY-NOTICES.txt, instead of the terms above.
