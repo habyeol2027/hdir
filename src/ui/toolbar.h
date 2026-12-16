@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,6 @@ public:
     struct Offer {  // a command that can be put on the bar
         const wchar_t* name;
         int id;
-        wchar_t glyph;
         std::wstring title, keys;
     };
     std::vector<Offer> offers;
@@ -58,6 +58,7 @@ private:
     void EditText(size_t i, bool args);
     void PickProgram(size_t at);
     void Redraw();
+    HBITMAP Picture(const std::wstring& name);
 
     HWND hwnd_ = nullptr;
     ButtonRow row_;             // the ids are indexes into items, or kMore
@@ -67,6 +68,8 @@ private:
     int pressed_ = -1;
     POINT start_{};
     size_t slot_ = 0;
+    std::map<std::wstring, HBITMAP> pictures_;  // drawn by HDir itself, pictureSize_ pixels wide
+    int pictureSize_ = 0;
     bool dragging_ = false, marker_ = false, icons_ = false;
 };
 

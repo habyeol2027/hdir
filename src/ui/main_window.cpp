@@ -92,19 +92,20 @@ static const struct { int id; const wchar_t *title, *keys, *find; } kCommands[] 
     {C_EDITOR, L"F4 편집기 선택", L"", L"editor"},
 };
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
+// core/icon_art.cpp has an icon for each.
 // Left out: what is always on screen, at the left of it or in the bar at the bottom.
-static const struct { int id; const wchar_t* name; wchar_t glyph; } kTools[] = {
-    {C_SEARCH, L"search", 0xE773},       {C_QUICK, L"quickview", 0xE8FF},    {C_MULTI_RENAME, L"multirename", 0xE8AC},
-    {C_COMPARE, L"compare", 0xE89A},     {C_DIFF, L"difftext", 0xE9D5},      {C_HASH, L"checksum", 0xEA18},
-    {C_USAGE, L"diskusage", 0xEB05},     {C_PACK, L"pack", 0xF012},          {C_UNPACK, L"unpack", 0xE8DE},
-    {C_SPACES, L"workspaces", 0xE7C4},   {C_TERMINAL, L"terminal", 0xE756},  {C_NEWFILE, L"newfile", 0xE7C3},
-    {C_SELECT, L"select", 0xE762},       {C_DESELECT, L"deselect", 0xE8E6},  {C_INVERT, L"invert", 0xE8B3},
-    {C_DIR_SIZES, L"foldersizes", 0xE8EF}, {C_COPY_PATH, L"copypath", 0xE71B}, {C_COPY_NAME, L"copyname", 0xE8C1},
-    {C_CLIP_COPY, L"clipcopy", 0xE8C8},  {C_CLIP_CUT, L"clipcut", 0xE8C6},   {C_PASTE, L"paste", 0xE77F},
-    {C_UNDO, L"undo", 0xE7A7},           {C_RECENT, L"recent", 0xE81C},      {C_FAVS, L"favourites", 0xE734},
-    {C_FILTER, L"filter", 0xE71C},       {C_SIDEBAR, L"sidebar", 0xE90C},    {C_THUMBS, L"thumbnails", 0xE8A9},
-    {C_TAB_NEW, L"newtab", 0xE710},      {C_SWAP, L"swap", 0xE8AB},          {C_HIDDEN, L"hidden", 0xE7B3},
-    {C_GIT, L"git", 0xE943},
+static const struct { int id; const wchar_t* name; } kTools[] = {
+    {C_SEARCH, L"search"}, {C_QUICK, L"quickview"}, {C_MULTI_RENAME, L"multirename"},
+    {C_COMPARE, L"compare"}, {C_DIFF, L"difftext"}, {C_HASH, L"checksum"},
+    {C_USAGE, L"diskusage"}, {C_PACK, L"pack"}, {C_UNPACK, L"unpack"},
+    {C_SPACES, L"workspaces"}, {C_TERMINAL, L"terminal"}, {C_NEWFILE, L"newfile"},
+    {C_SELECT, L"select"}, {C_DESELECT, L"deselect"}, {C_INVERT, L"invert"},
+    {C_DIR_SIZES, L"foldersizes"}, {C_COPY_PATH, L"copypath"}, {C_COPY_NAME, L"copyname"},
+    {C_CLIP_COPY, L"clipcopy"}, {C_CLIP_CUT, L"clipcut"}, {C_PASTE, L"paste"},
+    {C_UNDO, L"undo"}, {C_RECENT, L"recent"}, {C_FAVS, L"favourites"},
+    {C_FILTER, L"filter"}, {C_SIDEBAR, L"sidebar"}, {C_THUMBS, L"thumbnails"},
+    {C_TAB_NEW, L"newtab"}, {C_SWAP, L"swap"}, {C_HIDDEN, L"hidden"},
+    {C_GIT, L"git"},
 };
 static int TopH() { return S(48); }
 static int BottomH() { return S(44); }
@@ -590,7 +591,7 @@ static std::vector<std::wstring> FullPaths(const std::wstring& dir, const std::v
 void MainWindow::InitToolbar() {
     for (auto& t : kTools)
         for (auto& c : kCommands)
-            if (c.id == t.id) toolbar_.offers.push_back({t.name, t.id, t.glyph, c.title, c.keys});
+            if (c.id == t.id) toolbar_.offers.push_back({t.name, t.id, c.title, c.keys});
     toolbar_.Attach(hwnd_);
     toolbar_.onCommand = [this](int id) { Command(id); };
     toolbar_.isOn = [this](int id) { return IsOn(id); };

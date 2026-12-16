@@ -93,11 +93,11 @@ void ButtonRow::Paint(HDC dc) const {
         if (b.checked) Round(dc, b.rc, t.accentBg, t.accentBg);
         else if ((int)i == hot_ && b.enabled) Round(dc, b.rc, t.inactiveBg, t.inactiveBg);
         RECT r = b.rc;
-        if (b.glyph && b.text.empty()) {
+        if ((b.glyph || b.picture) && b.text.empty()) {
             icon(b, r, DT_CENTER);
         } else {
             r.left += S(8);
-            if (b.glyph) {
+            if (b.glyph || b.picture) {
                 RECT q = r;
                 q.right = q.left + S(18);
                 icon(b, q, DT_LEFT | DT_NOCLIP);
@@ -105,9 +105,9 @@ void ButtonRow::Paint(HDC dc) const {
                     int mid = (r.top + r.bottom) / 2, x = b.bar > 0 ? q.left + S(17) : q.left - S(2);
                     Fill(dc, {x, mid - S(7), x + std::max(1, S(1)), mid + S(7)}, c);
                 }
-                r.left += S(23);
+                r.left += b.picture ? b.size.cx + S(6) : S(23);
             }
-            Text(dc, b.text, r, b.enabled && !b.glyph ? t.text : t.dim, g.font);
+            Text(dc, b.text, r, b.enabled && (!b.glyph || b.checked) ? t.text : t.dim, g.font);
         }
     }
 }

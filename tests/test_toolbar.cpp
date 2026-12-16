@@ -3,7 +3,9 @@
 #include <shellapi.h>
 
 #include <cstdio>
+#include <set>
 
+#include "core/icon_art.h"
 #include "core/path_util.h"
 #include "core/toolbar.h"
 
@@ -103,11 +105,36 @@ static void TestArguments() {
     LocalFree(v);
 }
 
+static void TestIcons() {
+    for (auto& t : DefaultTools()) if (t.kind == ToolItem::Command) CHECK(!DrawIcon(t.target, 20).empty());
+    std::set<std::vector<uint32_t>> all;
+    const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"quickview", L"multirename", L"compare", L"difftext", L"checksum",
+        L"diskusage", L"pack", L"unpack", L"workspaces", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
+        L"copyname", L"clipcopy", L"clipcut", L"paste", L"undo", L"recent", L"favourites", L"filter", L"sidebar", L"thumbnails", L"newtab", L"swap",
+        L"hidden", L"git"};
+    for (auto* n : names)
+        for (int px : {20, 25, 30, 40, 60}) {
+            auto v = DrawIcon(n, px);
+            CHECK(v.size() == (size_t)px * px);
+            bool ok = true, solid = false, clear = false;
+            for (uint32_t c : v) {
+                uint32_t a = c >> 24;
+                ok = ok && (c >> 16 & 255) <= a && (c >> 8 & 255) <= a && (c & 255) <= a;  // or AlphaBlend garbles it
+                solid = solid || a == 255;
+                clear = clear || a == 0;
+            }
+            CHECK(ok && solid && clear);
+            if (px == 20) CHECK(all.insert(v).second);  // no two alike
+        }
+    CHECK(DrawIcon(L"from-a-newer-version", 20).empty() && DrawIcon(L"search", 0).empty());
+}
+
 int wmain() {
     TestSettings();
     TestKinds();
     TestMove();
     TestArguments();
+    TestIcons();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

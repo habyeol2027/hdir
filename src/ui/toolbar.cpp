@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <climits>
+#include <cstring>
 
+#include "core/icon_art.h"
 #include "core/path_util.h"
 #include "ui/dialog.h"
 #include "ui/thumbs.h"
@@ -13,6 +15,7 @@ namespace ui {
 using namespace core;
 
 constexpr int kMore = INT_MAX;
+constexpr int kIcon = 20;  // the width of the icons
 
 static std::wstring Escaped(std::wstring s) {  // for menus
     for (size_t i = 0; (i = s.find(L'&', i)) != std::wstring::npos; i += 2) s.insert(i, 1, L'&');
@@ -55,7 +58,7 @@ int Toolbar::Layout(int x, int y, int h, int right) {
         const ToolItem& t = items[i];
         if (t.kind == ToolItem::Separator) w[i] = apart ? 0 : S(11);
         else if (t.kind != ToolItem::Command || OfferOf(t))
-            w[i] = t.showName ? std::min(S(150), S(40) + TextWidth(dc, NameOf(t), g.font)) : S(36);
+            w[i] = t.showName ? std::min(S(150), S(44) + TextWidth(dc, NameOf(t), g.font)) : S(36);
         if (w[i]) apart = t.kind == ToolItem::Separator;
         total += w[i];
     }
@@ -71,10 +74,8 @@ int Toolbar::Layout(int x, int y, int h, int right) {
         if (t.kind == ToolItem::Separator) continue;
         Button b{(int)i, 0, t.showName ? NameOf(t) : L"", NameOf(t), rects_[i]};
         if (const Offer* o = OfferOf(t)) {
-            b.glyph = o->glyph;
             if (!o->keys.empty()) b.tip += L" (" + o->keys + L")";
         } else {
-            b.glyph = t.kind == ToolItem::Folder ? 0xE8B7 : t.pass ? 0xECAA : 0xE8A5;
             b.tip += L" — " + t.target;
         }
         row_.items.push_back(std::move(b));
@@ -98,7 +99,8 @@ void Toolbar::Paint(HDC dc) {
         if (b.id == kMore) continue;
         const ToolItem& t = items[(size_t)b.id];
         if (const Offer* o = OfferOf(t)) b.checked = isOn(o->id);
-        b.picture = nullptr;
+        b.picture = Picture(t.kind == ToolItem::Command ? t.target : t.kind == ToolItem::Folder ? L"folder" : t.pass ? L"program" : L"document");
+        b.size = {S(kIcon), S(kIcon)};
         if (t.kind != ToolItem::Program || !icons_) continue;
         Entry e;
         e.name = LeafName(t.target);
@@ -107,7 +109,7 @@ void Toolbar::Paint(HDC dc) {
         who.push_back(&b);
     }
     if (icons_) {
-        auto got = WantThumbs(hwnd_, wishes, S(16));
+        auto got = WantThumbs(hwnd_, wishes, S(kIcon));
         for (size_t i = 0; i < got.size(); ++i)
             if (got[i] && got[i]->bmp) {
                 who[i]->picture = got[i]->bmp;
@@ -128,6 +130,24 @@ void Toolbar::Paint(HDC dc) {
         x = std::max((int)area_.left, x - S(2));
         Fill(dc, {x, area_.top + S(3), x + S(2), area_.bottom - S(3)}, g.th.accent);
     }
+}
+
+HBITMAP Toolbar::Picture(const std::wstring& name) {
+    int px = S(kIcon);
+    if (px != pictureSize_) {
+        for (auto& p : pictures_) if (p.second) DeleteObject(p.second);
+        pictures_.clear();
+        pictureSize_ = px;
+    }
+    auto [it, fresh] = pictures_.emplace(name, nullptr);
+    if (!fresh) return it->second;
+    auto pixels = DrawIcon(name, px);
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), px, -px, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+    void* bits = nullptr;
+    if (!pixels.empty()) it->second = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (it->second) memcpy(bits, pixels.data(), pixels.size() * 4);
+    return it->second;
 }
 
 void Toolbar::LoadIcons() {
