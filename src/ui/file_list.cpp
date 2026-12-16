@@ -276,21 +276,40 @@ void FileList::BeginRename() {
     const auto& e = items_[cursor_];
     RECT r;
     GetClientRect(hwnd_, &r);
-    int cs, cd, y = HeadH() + (cursor_ - top_) * RowH(), h = std::min(S(23), RowH()), x = S(10) + S(16) + S(4);
+    int cs, cd, text = 0, y = HeadH() + (cursor_ - top_) * RowH(), h = std::min(S(23), RowH()), x = S(10) + S(16) + S(4);
     Columns(r.right, cs, cd);
     editing_ = e.name;
     RECT at{x, y + (RowH() - h) / 2, r.right - cs - cd - S(6), 0};
     if (thumb_) {
+        // Just over the name, with as many lines as that has; a longer one scrolls.
+        HDC dc = GetDC(hwnd_);
+        HGDIOBJ f = SelectObject(dc, g.font);
+        TEXTMETRICW tm{};
+        GetTextMetricsW(dc, &tm);
+        SelectObject(dc, f);
+        ReleaseDC(hwnd_, dc);
         at = CellRect(cursor_);
-        h = S(23);
         at.top += S(thumb_) + S(5);
-        InflateRect(&at, std::max(-S(2), (S(180) - (int)(at.right - at.left)) / 2), 0);  // room to type in a narrow cell
-        int dx = at.left < S(4) ? S(4) - at.left : std::min(0, (int)(r.right - S(4) - at.right));
-        OffsetRect(&at, dx, 0);
+        text = (thumb_ < 96 ? 3 : 2) * tm.tmHeight;
+        h = text + 2;
     }
-    edit_ = CreateWindowExW(0, L"EDIT", e.name.c_str(), WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, at.left, at.top,
-                            at.right - at.left, h, hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
+    edit_ = CreateWindowExW(0, L"EDIT", e.name.c_str(),
+                            WS_CHILD | WS_VISIBLE | WS_BORDER | (thumb_ ? ES_MULTILINE | ES_CENTER | ES_AUTOVSCROLL : ES_AUTOHSCROLL),
+                            at.left, at.top, at.right - at.left, h, hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(edit_, WM_SETFONT, (WPARAM)g.font, 0);
+    if (thumb_) {
+        // The control keeps some of its height for itself, and shows only lines that fit in full.
+        RECT in;
+        for (int i = 0; i < 2; ++i) {
+            GetClientRect(edit_, &in);
+            InflateRect(&in, -1 - S(1), -1);
+            SendMessageW(edit_, EM_SETRECT, 0, (LPARAM)&in);
+            SendMessageW(edit_, EM_GETRECT, 0, (LPARAM)&in);
+            int lacks = text - (int)(in.bottom - in.top);
+            if (lacks <= 0) break;
+            SetWindowPos(edit_, nullptr, 0, 0, at.right - at.left, h += lacks, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    }
     SetWindowSubclass(edit_, EditProc, 1, (DWORD_PTR)this);
     int stem = e.isDir() ? (int)e.name.size() : (int)(e.ext() - e.name.c_str());
     SendMessageW(edit_, EM_SETSEL, 0, stem);
@@ -303,6 +322,7 @@ void FileList::EndRename(bool commit) {
     edit_ = nullptr;
     std::wstring s(GetWindowTextLengthW(e), L'\0');
     GetWindowTextW(e, s.data(), (int)s.size() + 1);
+    std::erase_if(s, [](wchar_t c) { return c == L'\r' || c == L'\n' || c == L'\t'; });  // pasted into the box of several lines
     bool focused = GetFocus() == e;
     DestroyWindow(e);
     if (focused) SetFocus(hwnd_);
@@ -315,7 +335,7 @@ LRESULT CALLBACK FileList::EditProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR
         PostMessageW(self->hwnd_, WM_END_RENAME, w == VK_RETURN, (LPARAM)h);
         return 0;
     }
-    if (m == WM_CHAR && (w == L'\r' || w == 27)) return 0;
+    if (m == WM_CHAR && (w == L'\r' || w == L'\n' || w == L'\t' || w == 27)) return 0;
     // Clicking elsewhere in HDir accepts the name, as in Explorer; switching programs does not.
     if (m == WM_KILLFOCUS) PostMessageW(self->hwnd_, WM_END_RENAME, w && GetAncestor((HWND)w, GA_ROOT) == g.main, (LPARAM)h);
     if (m == WM_NCDESTROY) RemoveWindowSubclass(h, EditProc, 1);
