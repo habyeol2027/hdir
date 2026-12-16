@@ -37,6 +37,7 @@ inline int S(int px) { return MulDiv(px, (int)g.dpi, 96); }
 void InitDarkMode();               // before the first window is created
 void UpdateTheme();                // recomputes g.th from g.mode and Windows
 void UpdateFonts();                // after g.dpi changes
+void ScaleWindow(HWND h, UINT oldDpi);  // resizes a window of its own after g.dpi changes
 void ApplyThemeTo(HWND control);   // scroll bars and common controls
 void ApplyTitleBar(HWND top);
 

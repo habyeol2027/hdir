@@ -380,11 +380,12 @@ void MainWindow::Paint() {
     Text(p.dc, StatusText(), status_, message_.empty() ? t.dim : t.text, g.font, DT_RIGHT);
 }
 
-void MainWindow::Restyle() {
+void MainWindow::Restyle(UINT oldDpi) {
     ApplyTitleBar(hwnd_);
     p_[0]->Restyle();
     p_[1]->Restyle();
-    ToolWindow::RestyleAll();
+    ToolWindow::RestyleAll(oldDpi);
+    RestyleViewers(oldDpi);
     if (quick_) { QuickView(); QuickView(); }  // made anew in the new colours
     Layout();
     RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME);
@@ -466,14 +467,14 @@ void MainWindow::Command(int id) {
             break;
         case C_COMPACT:
             g.compact = !g.compact;
-            Restyle();
+            Restyle(g.dpi);
             break;
         case C_THEME_SYS:
         case C_THEME_LIGHT:
         case C_THEME_DARK:
             g.mode = (ThemeMode)(id - C_THEME_SYS);
             UpdateTheme();
-            Restyle();
+            Restyle(g.dpi);
             break;
         case C_SEARCH: Search(); break;
         case C_PALETTE: CommandPalette(); break;
@@ -1209,18 +1210,19 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_SIZE: if (ready_ && w != SIZE_MINIMIZED) Layout(); return 0;
         case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {S(640), S(400)}; return 0;
         case WM_DPICHANGED: {
+            UINT was = g.dpi;
             g.dpi = HIWORD(w);
             UpdateFonts();
             const RECT* r = (RECT*)l;
             SetWindowPos(hwnd_, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
-            if (ready_) Restyle();
+            if (ready_) Restyle(was);
             return 0;
         }
         case WM_SETTINGCHANGE:
             if (l && !wcscmp((const wchar_t*)l, L"ImmersiveColorSet") && g.mode == ThemeMode::System && ready_) {
                 bool was = g.th.dark;
                 UpdateTheme();
-                if (was != g.th.dark) Restyle();
+                if (was != g.th.dark) Restyle(g.dpi);
             }
             return 0;
         case WM_ACTIVATE:

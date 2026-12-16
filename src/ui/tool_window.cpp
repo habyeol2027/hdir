@@ -78,8 +78,10 @@ void Grid::Paint() {
         for (size_t c = 0; c < columns.size(); ++c) {
             RECT q = cell((int)c, y, RowH());
             if (!c && icon && g.icons) {
-                ImageList_Draw(g.icons, icon(r), p.dc, q.left, y + (RowH() - 16) / 2, ILD_TRANSPARENT);
-                q.left += S(22);
+                int iw = 16, ih = 16;
+                ImageList_GetIconSize(g.icons, &iw, &ih);
+                ImageList_Draw(g.icons, icon(r), p.dc, q.left, y + (RowH() - ih) / 2, ILD_TRANSPARENT);
+                q.left += iw + S(6);
             }
             if (double v = c == 1 && bar ? bar(r) : -1; v >= 0) {
                 int w = q.right - q.left - S(48), m = S(8);
@@ -182,10 +184,23 @@ bool ToolWindow::Translate(MSG* m) {
     return false;
 }
 
-void ToolWindow::RestyleAll() {
+static void SetEditMargins(HWND h) { SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(4), S(4))); }
+
+void ToolWindow::RestyleAll(UINT oldDpi) {
     for (HWND h : Open()) {
         ApplyTitleBar(h);
         EnumChildWindows(h, [](HWND c, LPARAM) { ApplyThemeTo(c); return TRUE; }, 0);
+        if (oldDpi != g.dpi) {
+            EnumChildWindows(h, [](HWND c, LPARAM) {
+                SendMessageW(c, WM_SETFONT, (WPARAM)g.font, 0);
+                if (SendMessageW(c, WM_GETDLGCODE, 0, 0) & DLGC_HASSETSEL) SetEditMargins(c);
+                return TRUE;
+            }, 0);
+            ScaleWindow(h, oldDpi);
+            RECT c;
+            GetClientRect(h, &c);
+            if (!IsIconic(h)) ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->Layout(c.right, c.bottom);
+        }
         RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
     }
 }
@@ -233,7 +248,7 @@ HWND ToolWindow::Add(const wchar_t* cls, const std::wstring& text, DWORD style, 
 HWND ToolWindow::Label(const std::wstring& t) { return Add(L"STATIC", t, SS_NOPREFIX | SS_CENTERIMAGE | SS_ENDELLIPSIS, -1); }
 HWND ToolWindow::Edit(int id, const std::wstring& t, const wchar_t* cue) {
     HWND h = Add(L"EDIT", t, WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, id);
-    SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(4), S(4)));
+    SetEditMargins(h);
     if (*cue) SendMessageW(h, EM_SETCUEBANNER, TRUE, (LPARAM)cue);
     if (!focus_) focus_ = h;
     return h;

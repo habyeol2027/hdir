@@ -468,6 +468,10 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
         }
         if (!r.cancelled) p.bytes = before + w.e->size;
     }
+    if (!r.done && !r.note.empty() && !r.cancelled) {  // only empty folders would stay, and look like a success
+        for (auto d = made.rbegin(); d != made.rend(); ++d) RemoveDirectoryW(ToApiPath(*d).c_str());  // the inner ones first
+        std::erase_if(r.undo.steps, [](const UndoStep& u) { return !Stat(u.a).exists(); });
+    }
     return r;
 }
 

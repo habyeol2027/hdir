@@ -75,6 +75,18 @@ void UpdateFonts() {
     g.glyph = make(fluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets", 16, FW_NORMAL);
 }
 
+void ScaleWindow(HWND h, UINT oldDpi) {
+    WINDOWPLACEMENT p{};
+    p.length = sizeof p;
+    if (!GetWindowPlacement(h, &p)) return;
+    RECT& r = p.rcNormalPosition;
+    r.right = r.left + MulDiv(r.right - r.left, (int)g.dpi, (int)oldDpi);
+    r.bottom = r.top + MulDiv(r.bottom - r.top, (int)g.dpi, (int)oldDpi);
+    if (p.showCmd == SW_SHOWMINIMIZED) p.showCmd = SW_SHOWMINNOACTIVE;
+    else if (p.showCmd == SW_SHOWNORMAL) p.showCmd = SW_SHOWNOACTIVATE;
+    SetWindowPlacement(h, &p);
+}
+
 void ApplyThemeTo(HWND h) {
     if (pAllowDark) pAllowDark(h, g.th.dark);
     SetWindowTheme(h, g.th.dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);

@@ -53,7 +53,7 @@ public:
 
     // Tab, Enter and Esc for all tool windows. true: the message has been dealt with.
     static bool Translate(MSG* m);
-    static void RestyleAll();  // the theme changed
+    static void RestyleAll(UINT oldDpi);  // the theme or g.dpi changed
 
 protected:
     void Create(const std::wstring& title, int w, int h);  // calls Build

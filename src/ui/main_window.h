@@ -26,7 +26,7 @@ private:
     void UpdateButtons();
     void Activate(int i);
     void SettingsMenu();
-    void Restyle();
+    void Restyle(UINT oldDpi);  // after the theme or g.dpi changed
     void Save();
     void CheckMeasure();
     void StartTransfer(bool move);

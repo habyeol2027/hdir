@@ -323,6 +323,25 @@ static void TestZip() {
     Dir(P(L"out5"));
     r = ExtractItems(zip, {L""}, P(L"out5"), h, p3);
     CHECK(r.done == 3 && Count(P(L"out5")) == 2);
+    // encrypted files and unknown methods: nothing can be read, so no empty folders stay to look like a success
+    for (int kind = 0; kind < 2; ++kind) {
+        bad = raw;
+        for (size_t i = 0; (i = bad.find("PK\1\2", i)) != std::string::npos; i += 4) {
+            if (kind) bad[i + 10] = 9;  // Deflate64
+            else bad[i + 8] |= 1;
+        }
+        Put(P(L"locked.zip"), bad);
+        Dir(P(L"out6"));
+        Dir(P(L"out6\\폴더"));
+        r = ExtractItems(P(L"locked.zip"), {L""}, P(L"out6\\새\\것"), h, p3);
+        CHECK(!r.done && r.skipped == 3 && r.undo.steps.empty() && Count(P(L"out6")) == 1);
+        CHECK(r.note.find(kind ? L"지원하지 않는 압축 방식" : L"암호가 걸린") == 0);
+        r = ExtractItems(P(L"locked.zip"), {L"폴더"}, P(L"out6"), h, p3);
+        CHECK(r.skipped == 2 && Has(P(L"out6\\폴더")) && Count(P(L"out6\\폴더")) == 0);  // what was there before stays
+    }
+    Dir(P(L"out7"));
+    r = ExtractItems(zip, {L"폴더\\빈 폴더"}, P(L"out7"), h, p3);
+    CHECK(Has(P(L"out7\\빈 폴더")) && r.undo.steps.size() == 1);
     // cancelled packing leaves nothing
     Progress stop;
     stop.cancel = true;

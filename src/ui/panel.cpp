@@ -973,6 +973,8 @@ void Panel::SetActive(bool a) {
 
 void Panel::Restyle() {
     ApplyThemeTo(list_.hwnd());
+    for (HWND e : {edit_, filter_})
+        if (e) SendMessageW(e, WM_SETFONT, (WPARAM)g.font, TRUE);
     if (tree_) {
         ApplyThemeTo(tree_);
         SendMessageW(tree_, WM_SETFONT, (WPARAM)g.font, TRUE);

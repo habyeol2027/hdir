@@ -136,16 +136,21 @@ struct Row {
     std::vector<unsigned> at;  // byte offset from off for every character, plus the end
 };
 
+class Viewer;
+std::vector<Viewer*> open;  // those with a window of their own
+
 class Viewer {
 public:
     Viewer(std::vector<std::wstring> f, size_t i) : files_(std::move(f)), index_(i) {}
     void Create(HWND parent = nullptr, std::function<void()> leave = nullptr);
     void Show(const std::wstring& path, const std::wstring& message);
     HWND hwnd() const { return hwnd_; }
+    void Restyle(UINT oldDpi);
 
 private:
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);
     LRESULT Handle(UINT, WPARAM, LPARAM);
+    void MakeFonts();
     void Load();
     void StartImage();
     void StartDocument();
@@ -220,6 +225,32 @@ private:
     double pageY_ = 0, zoom_ = 1, scale_ = 1;
 };
 
+void Viewer::MakeFonts() {
+    for (HFONT f : {mono_, wide_})
+        if (f) DeleteObject(f);
+    mono_ = CreateFontW(-S(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, FIXED_PITCH, L"Consolas");
+    wide_ = CreateFontW(-S(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Malgun Gothic");
+    HDC dc = GetDC(hwnd_);
+    HGDIOBJ o = SelectObject(dc, mono_);
+    TEXTMETRICW tm;
+    GetTextMetricsW(dc, &tm);
+    SelectObject(dc, o);
+    ReleaseDC(hwnd_, dc);
+    rowH_ = tm.tmHeight + S(3);
+    charW_ = tm.tmAveCharWidth;
+}
+
+void Viewer::Restyle(UINT oldDpi) {
+    ApplyTitleBar(hwnd_);
+    ApplyThemeTo(hwnd_);
+    if (oldDpi != g.dpi) {
+        MakeFonts();
+        ScaleWindow(hwnd_, oldDpi);
+        if (!IsIconic(hwnd_)) Layout();
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
 void Viewer::Create(HWND parent, std::function<void()> leave) {
     embedded_ = parent != nullptr;
     leave_ = std::move(leave);
@@ -238,17 +269,8 @@ void Viewer::Create(HWND parent, std::function<void()> leave) {
     CreateWindowExW(0, MAKEINTATOM(cls), L"HDir", (embedded_ ? WS_CHILD : WS_OVERLAPPEDWINDOW) | WS_VSCROLL | WS_HSCROLL, m.left + S(40),
                     m.top + S(40), S(960), S(680), parent, nullptr, GetModuleHandleW(nullptr), this);
     ApplyThemeTo(hwnd_);
-    if (!embedded_) ApplyTitleBar(hwnd_);
-    mono_ = CreateFontW(-S(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, FIXED_PITCH, L"Consolas");
-    wide_ = CreateFontW(-S(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Malgun Gothic");
-    HDC dc = GetDC(hwnd_);
-    HGDIOBJ o = SelectObject(dc, mono_);
-    TEXTMETRICW tm;
-    GetTextMetricsW(dc, &tm);
-    SelectObject(dc, o);
-    ReleaseDC(hwnd_, dc);
-    rowH_ = tm.tmHeight + S(3);
-    charW_ = tm.tmAveCharWidth;
+    if (!embedded_) { ApplyTitleBar(hwnd_); open.push_back(this); }
+    MakeFonts();
     btns_.Attach(hwnd_);
     btns_.items = {{V_DOC, 0, L"문서", L"문서의 글자 보기 (4)"}, {V_PAGES, 0, L"쪽", L"쪽 모양 그대로 보기 (4)"},
                    {V_TEXT, 0, L"텍스트", L"텍스트로 보기 (1)"}, {V_HEX, 0, L"16진수", L"16진수로 보기 (2)"},
@@ -1019,6 +1041,7 @@ LRESULT CALLBACK Viewer::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SetWindowLongPtrW(h, GWLP_USERDATA, 0);
         *self->stop_ = true;
         self->StopPdf();
+        std::erase(open, self);
         if (self->mono_) DeleteObject(self->mono_);
         if (self->wide_) DeleteObject(self->wide_);
         delete self;
@@ -1190,6 +1213,10 @@ LRESULT Viewer::Handle(UINT m, WPARAM w, LPARAM l) {
 
 void OpenViewer(std::vector<std::wstring> files, size_t index) {
     if (index < files.size()) (new Viewer(std::move(files), index))->Create();  // deleted with its window
+}
+
+void RestyleViewers(UINT oldDpi) {
+    for (Viewer* v : open) v->Restyle(oldDpi);
 }
 
 HWND CreatePreview(HWND parent, std::function<void()> leave) {
