@@ -7,6 +7,7 @@
 namespace ui {
 
 enum { ID_INPUT = 900, ID_CHECK, ID_CHECK_TEXT, ID_PROBLEM };
+constexpr wchar_t kDot = L'●';
 
 namespace {
 struct State {
@@ -61,6 +62,10 @@ static LRESULT CALLBACK DlgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_COMMAND: {
             int id = LOWORD(w);
             if (id == ID_INPUT && HIWORD(w) == EN_CHANGE) SetWindowTextW(s->problem, L"");
+            if (id == ID_CHECK && HIWORD(w) == BN_CLICKED && s->d.secret) {
+                SendMessageW(s->input, EM_SETPASSWORDCHAR, SendMessageW(s->check, BM_GETCHECK, 0, 0) == BST_CHECKED ? 0 : kDot, 0);
+                InvalidateRect(s->input, nullptr, TRUE);
+            }
             if (id == ID_CHECK_TEXT && HIWORD(w) == STN_CLICKED) SendMessageW(s->check, BM_CLICK, 0, 0);
             if (HIWORD(w) != BN_CLICKED) return 0;
             for (auto& b : s->d.buttons) if (b.id == id) { Choose(*s, id); return 0; }
@@ -81,6 +86,7 @@ int RunDialog(HWND mainWindow, Dialog& d) {
         wc.lpszClassName = L"HDirDialog";
         return RegisterClassW(&wc);
     }();
+    if (d.secret) d.check = L"암호 표시";
     HWND owner = GetLastActivePopup(mainWindow);  // a question can arrive while another one is open
     HINSTANCE inst = GetModuleHandleW(nullptr);
     State s{d};
@@ -121,10 +127,11 @@ int RunDialog(HWND mainWindow, Dialog& d) {
     add(L"STATIC", d.text, SS_NOPREFIX | SS_EDITCONTROL, pad, y, inner, tr.bottom, -1);
     y += tr.bottom + S(14);
     if (d.hasInput) {
-        s.input = add(L"EDIT", d.input, WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, pad, y, inner, S(26), ID_INPUT);
+        s.input = add(L"EDIT", d.input, WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL | (d.secret ? ES_PASSWORD : 0), pad, y, inner, S(26), ID_INPUT);
+        if (d.secret) SendMessageW(s.input, EM_SETPASSWORDCHAR, kDot, 0);
         SendMessageW(s.input, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(4), S(4)));
         y += S(28);
-        s.problem = add(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS, pad, y + S(3), inner, S(18), ID_PROBLEM);
+        s.problem = add(L"STATIC", d.problem, SS_NOPREFIX | SS_ENDELLIPSIS, pad, y + S(3), inner, S(18), ID_PROBLEM);
         y += S(26);
     }
     if (!d.check.empty()) {

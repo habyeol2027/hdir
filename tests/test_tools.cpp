@@ -335,7 +335,7 @@ static void TestZip() {
         Dir(P(L"out6\\폴더"));
         r = ExtractItems(P(L"locked.zip"), {L""}, P(L"out6\\새\\것"), h, p3);
         CHECK(!r.done && r.skipped == 3 && r.undo.steps.empty() && Count(P(L"out6")) == 1);
-        CHECK(r.note.find(kind ? L"지원하지 않는 압축 방식" : L"암호가 걸린") == 0);
+        CHECK(r.note.find(kind ? L"지원하지 않는 압축 방식" : L"암호를 몰라") == 0);
         r = ExtractItems(P(L"locked.zip"), {L"폴더"}, P(L"out6"), h, p3);
         CHECK(r.skipped == 2 && Has(P(L"out6\\폴더")) && Count(P(L"out6\\폴더")) == 0);  // what was there before stays
     }
@@ -351,6 +351,115 @@ static void TestZip() {
     CHECK(FindFirstFileW(P(L"~hdir*").c_str(), &fd) == INVALID_HANDLE_VALUE);
 }
 
+// Made with 7-Zip 26.06 from a.txt ("secret text " 40 times), d\\b.txt ("x") and the empty d\\empty;
+// the Korean ones with a script, as 7-Zip refuses such passwords: CP949 and UTF-8.
+static const char k_aes256[] =
+    "504b0304330001006300000021000000000039000000e001000005000b00612e7478740199070002004145030800ae1550e6d05e7d1c03ec6656a8d1"
+    "66c6a830309b3a069b19ed671d98bf6a8285033687d8abbde049328d1096945de9602abbf87783deec7424504b030414000000000000002100000000"
+    "00000000000000000002000000642f504b030433000100630000002100000000001d0000000100000007000b00642f622e7478740199070002004145"
+    "030000c74ac86fdd60d3e629c54efc1d2a0299c87b9cc019953a9e4f26d85719504b030433000100630000002100000000001c000000000000000700"
+    "0b00642f656d7074790199070002004145030000053aad05fd6cfbbb647173d72ee97899cfdcdf7385d1168c5599c71c504b01023f00330001006300"
+    "000021000000000039000000e001000005000b000000000000002000000000000000612e7478740199070002004145030800504b01023f0014000000"
+    "000000002100000000000000000000000000020000000000000000001000000067000000642f504b01023f0033000100630000002100000000001d00"
+    "00000100000007000b000000000000002000000087000000642f622e7478740199070002004145030000504b01023f00330001006300000021000000"
+    "00001c0000000000000007000b0000000000000020000000d4000000642f656d7074790199070002004145030000504b05060000000004000400ee00"
+    "0000200100000000";
+static const char k_aes128[] =
+    "504b03043300010063000000210000000000150000000100000007000b00642f622e7478740199070002004145010000ae8f4d7d00a011462481e25e"
+    "0243d5ac6ba62bb8f1504b01023f003300010063000000210000000000150000000100000007000b000000000000002000000000000000642f622e74"
+    "78740199070002004145010000504b0506000000000100010040000000450000000000";
+static const char k_pk[] =
+    "504b03041400010008000000210077cf917729000000e001000005000000612e747874fec64e67d522ad6a09bb7ca97411cefe9e848b4e9cd8de493a"
+    "05022b6023eb6d8bfe1c17d2f1717938504b03041400000000000000210000000000000000000000000002000000642f504b03041400010000000000"
+    "21008316dc8c0d0000000100000007000000642f622e747874ab54e0e93e2c1c70b64125fca5504b030414000100000000002100000000000c000000"
+    "0000000007000000642f656d707479a5a8c504a873839f29f74539504b01023f001400010008000000210077cf917729000000e00100000500000000"
+    "00000000002000000000000000612e747874504b01023f00140000000000000021000000000000000000000000000200000000000000000010000000"
+    "4c000000642f504b01023f00140001000000000021008316dc8c0d0000000100000007000000000000000000200000006c000000642f622e74787450"
+    "4b01023f0014000100000000002100000000000c0000000000000007000000000000000000200000009e000000642f656d707479504b050600000000"
+    "04000400cd000000cf0000000000";
+static const char k_korean_pk[] =
+    "504b03041400010008000060905d77cf91771f000000e001000005000000612e747874acc6d89688df7c05705e22757a2f3e93fafdbd27d23160404b"
+    "54cf68a096da504b010214001400010008000060905d77cf91771f000000e0010000050000000000000000000000000000000000612e747874504b05"
+    "06000000000100010033000000420000000000";
+static const char k_korean_utf8[] =
+    "504b03041400010008000060905d77cf91771f000000e001000005000000612e747874d0a3aa7b2978b7e24755e998c99bba8d87c49bb88385961eff"
+    "8ba33378d46d504b010214001400010008000060905d77cf91771f000000e0010000050000000000000000000000000000000000612e747874504b05"
+    "06000000000100010033000000420000000000";
+static std::string Unhex(const char* h) {
+    std::string s;
+    for (; *h; h += 2) s += (char)strtol(std::string(h, 2).c_str(), nullptr, 16);
+    return s;
+}
+static void TestZipPassword() {
+    std::string text;
+    for (int i = 0; i < 40; ++i) text += "secret text ";
+    int asked = 0, wrongs = 0;
+    std::vector<wstring> answers;  // L"" skips, none left: cancels
+    Hooks h = Quiet(Choice::KeepBoth);
+    h.password = [&](const wstring&, bool wrong, wstring& pw) {
+        wrongs += wrong;
+        if ((size_t)asked >= answers.size()) return ++asked, Choice::Cancel;
+        pw = answers[asked++];
+        return pw.empty() ? Choice::Skip : Choice::Retry;
+    };
+    int dir = 0;
+    auto folder = [&] { return P(L"pw") + std::to_wstring(dir); };
+    auto run = [&](const std::string& zip, std::vector<wstring> a) {
+        answers = std::move(a);
+        asked = wrongs = 0;
+        ++dir;
+        Put(folder() + L".zip", zip);
+        Progress p;
+        auto r = ExtractItems(folder() + L".zip", {L""}, folder(), h, p);
+        if (!r.cancelled) CHECK(p.bytes == p.totalBytes);
+        return r;
+    };
+    auto out = [&](const wchar_t* n) { return folder() + L"\\" + n; };
+
+    // Passwords that worked are remembered, so what must fail comes first.
+    for (auto* k : {k_aes256, k_pk}) {
+        auto r = run(Unhex(k), {});
+        CHECK(r.cancelled && asked == 1 && !r.done && r.undo.steps.empty() && !Has(folder()));
+        r = run(Unhex(k), {L"wrong", L""});
+        CHECK(!r.cancelled && asked == 2 && wrongs == 1 && !r.done && r.skipped == 3);
+        CHECK(!Has(folder()) && r.note.find(L"암호를 몰라") == 0);
+    }
+    // the old method: a wrong password that its check byte lets pass must not give a wrong file
+    std::vector<wstring> many;
+    for (int i = 0; i < 1500; ++i) many.push_back(L"w" + std::to_wstring(i));
+    many.push_back(L"");
+    auto r = run(Unhex(k_korean_pk), many);
+    CHECK(asked == 1501 && !r.done && r.skipped == 1);
+
+    r = run(Unhex(k_korean_pk), {L"암호"});
+    CHECK(asked == 1 && r.done == 1 && Get(out(L"a.txt")) == text);
+    r = run(Unhex(k_korean_utf8), {L"암호"});
+    CHECK(asked <= 1 && r.done == 1 && Get(out(L"a.txt")) == text);
+    r = run(Unhex(k_aes256), {L"no", L"pass 1"});
+    CHECK(asked == 2 && wrongs == 1 && r.done == 3 && !r.skipped);
+    CHECK(Get(out(L"a.txt")) == text && Get(out(L"d\\b.txt")) == "x" && Has(out(L"d\\empty")) && r.undo.steps.size() == 1);
+    for (auto* k : {k_pk, k_aes128, k_aes256}) {
+        r = run(Unhex(k), {});
+        CHECK(!asked && !r.skipped && Get(out(L"d\\b.txt")) == "x" && (k == k_aes128 || Get(out(L"a.txt")) == text));
+    }
+    // damaged data, the signature included, is told from a wrong password
+    std::string raw = Unhex(k_aes256);
+    size_t data = 30 + (unsigned char)raw[26] + (unsigned char)raw[28] + 18, packed = (unsigned char)raw[18];
+    for (size_t at : {data + 2, data - 18 + packed - 1}) {
+        std::string bad = raw;
+        bad[at] ^= 1;
+        r = run(bad, {});
+        CHECK(!asked && r.skipped == 1 && r.note.find(L"손상된") == 0 && !Has(out(L"a.txt")));
+    }
+    // no hook, no question
+    h.password = nullptr;
+    raw = Unhex(k_pk);
+    auto u = raw.find("PK\1\2");
+    raw[u + 8] |= 0x40;  // PKWARE's strong encryption
+    r = run(raw, {});
+    CHECK(r.skipped == 1 && r.note.find(L"지원하지 않는 암호") == 0);
+}
+
 int wmain() {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     wchar_t tmp[MAX_PATH];
@@ -361,6 +470,7 @@ int wmain() {
     TestRename();
     TestCompare();
     TestZip();
+    TestZipPassword();
     Wipe(root);
     CHECK(!Has(root));
     printf("%d checks, %d failed\n", checks, fails);

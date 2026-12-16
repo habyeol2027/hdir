@@ -61,6 +61,9 @@ struct Answer {
 struct Hooks {
     std::function<Answer(const Conflict&)> conflict;
     std::function<Answer(const std::wstring& path, DWORD err)> error;
+    // For an encrypted file in an archive. wrong: the last answer did not fit. Retry: use password;
+    // Skip: leave out every file whose password is unknown.
+    std::function<Choice(const std::wstring& path, bool wrong, std::wstring& password)> password;
     HWND owner = nullptr;  // for the shell's own "delete permanently?" question
 };
 

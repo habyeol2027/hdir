@@ -14,6 +14,9 @@ struct ZipEntry {
     unsigned long long size = 0, packed = 0, offset = 0;
     unsigned crc = 0;
     unsigned short method = 0, flags = 0;
+    unsigned char aes = 0;    // 1, 2, 3: AES with 128, 192, 256 bits
+    bool noCrc = false;       // crc is not set; the AES signature does its work
+    unsigned dosTime = 0;
     FILETIME mtime{};
     bool encrypted() const { return flags & 1; }
 };
@@ -35,6 +38,7 @@ std::shared_ptr<const ZipFile> OpenZip(const std::wstring& path, DWORD* err);  /
 DWORD ReadZipFile(const std::wstring& zip, const std::wstring& inner, unsigned long long limit, std::string& out);
 ListResult ListZip(const ZipFile& z, const std::wstring& inner, ListOptions opt);
 
+// Passwords that worked are kept in memory, never on disk, and tried first on the next encrypted file.
 // items: paths inside the archive, files or folders; "" stands for all of it. They arrive in dest under their own names.
 OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Hooks& h, Progress& p);
 OpResult PackItems(const std::vector<std::wstring>& src, const std::wstring& zip, Hooks& h, Progress& p);

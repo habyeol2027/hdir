@@ -1149,7 +1149,7 @@ void MainWindow::WithTempCopy(const std::wstring& inner, std::function<void(cons
     jobs_.Quick({L"", [=](Hooks& h, Progress& q) { return ExtractItems(zip, {inner}, dir, h, q); },
                  [=](const OpResult& r) {
                      if (r.done) { ShowStatus(L""); use(JoinPath(dir, LeafName(inner))); }
-                     else ShowStatus(r.note.empty() ? L"파일을 꺼내지 못했습니다." : r.note);
+                     else ShowStatus(r.cancelled ? L"" : r.note.empty() ? L"파일을 꺼내지 못했습니다." : r.note);
                  }});
 }
 

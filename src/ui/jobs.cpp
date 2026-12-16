@@ -6,6 +6,7 @@
 #include <thread>
 
 #include "core/path_util.h"
+#include "core/zip.h"
 #include "ui/dialog.h"
 
 namespace ui {
@@ -15,6 +16,8 @@ namespace {
 struct Question {
     const Conflict* conflict = nullptr;
     const std::wstring* path = nullptr;
+    std::wstring* password = nullptr;  // asked for, with path
+    bool wrong = false;
     DWORD err = 0;
     Answer answer;
 };
@@ -41,6 +44,14 @@ void JobQueue::Launch(std::shared_ptr<Running> r) {
             q.err = err;
             SendMessageW(main, WM_APP_ASK, 0, (LPARAM)&q);
             return q.answer;
+        };
+        h.password = [main](const std::wstring& path, bool wrong, std::wstring& password) {
+            Question q;
+            q.path = &path;
+            q.password = &password;
+            q.wrong = wrong;
+            SendMessageW(main, WM_APP_ASK, 0, (LPARAM)&q);
+            return q.answer.choice;
         };
         r->result = r->job.run(h, r->progress);
         if (SUCCEEDED(com)) CoUninitialize();
@@ -126,6 +137,20 @@ static std::wstring Describe(const FileInfo& i) {
 void JobQueue::OnAsk(LPARAM l) {
     auto& q = *(Question*)l;
     Dialog d;
+    if (q.password) {
+        std::wstring zip, inner;
+        SplitArchive(*q.path, zip, inner);
+        d.title = L"암호 입력";
+        d.text = LeafName(zip) + L"\n암호가 걸린 파일입니다: " + inner;
+        d.hasInput = d.secret = true;
+        if (q.wrong) d.problem = L"암호가 맞지 않습니다. 다시 입력하세요.";
+        d.validate = [](const std::wstring& s) { return s.empty() ? L"암호를 입력하세요." : L""; };
+        d.buttons = {{IDOK, L"확인"}, {B_SKIP, L"건너뛰기"}, {IDCANCEL, L"취소"}};
+        int id = RunDialog(main_, d);
+        *q.password = d.input;
+        q.answer.choice = id == IDOK ? Choice::Retry : id == B_SKIP ? Choice::Skip : Choice::Cancel;
+        return;
+    }
     if (q.conflict) {
         const Conflict& c = *q.conflict;
         int newer = CompareFileTime(&c.from.mtime, &c.to.mtime);

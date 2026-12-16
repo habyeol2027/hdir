@@ -8,6 +8,7 @@
 #include <set>
 
 #include "core/path_util.h"
+#include "core/zip_crypto.h"
 
 namespace core {
 using ull = unsigned long long;
@@ -129,6 +130,7 @@ DWORD ReadDirectory(const std::wstring& path, ull size, ZipFile& z) {
         e.packed = U4(h + 20);
         e.size = U4(h + 24);
         e.offset = U4(h + 42);
+        e.dosTime = U2(h + 12);
         e.mtime = FromDos(U2(h + 14), U2(h + 12));
         std::string name((const char*)h + 46, n);
         std::wstring wide;
@@ -152,6 +154,11 @@ DWORD ReadDirectory(const std::wstring& path, ull size, ZipFile& z) {
                 std::wstring u = ToWide(std::string((const char*)v + 5, l - 5), CP_UTF8, MB_ERR_INVALID_CHARS);
                 if (!u.empty() && crc32(0, h + 46, (uInt)n) == U4(v + 1)) wide = u;
             }
+            else if (id == 0x9901 && l >= 7 && e.method == 99 && v[4] >= 1 && v[4] <= 3) {
+                e.aes = v[4];
+                e.noCrc = U2(v) == 2;
+                e.method = (unsigned short)U2(v + 5);
+            }
             q = v + l;
         }
         e.dir = !wide.empty() && (wide.back() == L'/' || wide.back() == L'\\');
@@ -166,21 +173,38 @@ DWORD ReadDirectory(const std::wstring& path, ull size, ZipFile& z) {
     return 0;
 }
 
-constexpr DWORD E_ENCRYPTED = 0x20000001, E_METHOD = 0x20000002, E_DAMAGED = 0x20000003;  // ours, not Windows'
+constexpr DWORD E_ENCRYPTED = 0x20000001, E_METHOD = 0x20000002, E_DAMAGED = 0x20000003,
+                E_PASSWORD = 0x20000004;  // ours, not Windows'
 
-// Hands the content of one entry to write(bytes, count) and checks it.
+// Hands the content of one entry to write(bytes, count) and checks it. An encrypted one needs a password;
+// E_PASSWORD: it is wrong. fits: it seems right, but E_DAMAGED can still mean that it is not.
 template <class F>
-DWORD Unpack(File& f, const ZipFile& z, const ZipEntry& e, F write, Progress& p) {
-    if (e.encrypted()) return E_ENCRYPTED;
+DWORD Unpack(File& f, const ZipFile& z, const ZipEntry& e, F write, Progress& p, const std::string* password = nullptr, bool* fits = nullptr) {
+    if (e.encrypted() && (!password || e.flags & 0x40)) return E_ENCRYPTED;
     if (e.method != 0 && e.method != 8) return E_METHOD;
     unsigned char h[30];
     ull at = z.shift + e.offset;
     if (!f.Read(at, h, 30) || U4(h) != 0x04034b50) return E_DAMAGED;
     at += 30 + U2(h + 26) + U2(h + 28);
+    ull left = e.packed, made = 0;
+    std::unique_ptr<ZipCipher> cipher;
+    if (e.encrypted()) {
+        unsigned char lock[32];
+        size_t n = e.aes ? AesHeader(e.aes) : kPkHeader;
+        if (left < n || !f.Read(at, lock, n)) return E_DAMAGED;
+        unsigned char crcByte = (unsigned char)(e.crc >> 24);
+        cipher = e.aes ? OpenAesCipher(*password, lock, e.aes)
+                       : OpenPkCipher(*password, lock, crcByte, e.flags & 8 ? (unsigned char)(e.dosTime >> 8) : crcByte);
+        if (!cipher) return E_PASSWORD;
+        if (fits) *fits = true;
+        at += n;
+        left -= n;
+        if (left < cipher->TrailerSize()) return E_DAMAGED;
+        left -= cipher->TrailerSize();
+    }
     Bytes in(256 * 1024), buf(256 * 1024);
     z_stream s{};
     if (e.method == 8 && inflateInit2(&s, -MAX_WBITS) != Z_OK) return ERROR_NOT_ENOUGH_MEMORY;
-    ull left = e.packed, made = 0;
     uLong crc = 0;
     DWORD err = 0;
     auto put = [&](const unsigned char* b, size_t n) {
@@ -197,6 +221,7 @@ DWORD Unpack(File& f, const ZipFile& z, const ZipEntry& e, F write, Progress& p)
         if (!f.Read(at, in.data(), n)) { err = E_DAMAGED; break; }
         at += n;
         left -= n;
+        if (cipher) cipher->Decrypt(in.data(), n);
         if (e.method == 0) { err = put(in.data(), n); continue; }
         s.next_in = in.data();
         s.avail_in = (uInt)n;
@@ -210,12 +235,17 @@ DWORD Unpack(File& f, const ZipFile& z, const ZipEntry& e, F write, Progress& p)
         if (state == Z_STREAM_END) break;
     }
     if (e.method == 8) inflateEnd(&s);
-    if (!err && (made != e.size || crc != e.crc)) err = E_DAMAGED;
+    if (!err && (made != e.size || (crc != e.crc && !e.noCrc))) err = E_DAMAGED;
+    if (!err && cipher && cipher->TrailerSize()) {
+        unsigned char sign[16];
+        if (left || !f.Read(at, sign, cipher->TrailerSize()) || !cipher->Genuine(sign)) err = E_DAMAGED;
+    }
     return err;
 }
 
 std::wstring Reason(DWORD e) {
-    return e == E_ENCRYPTED ? L"암호가 걸린 파일은 풀 수 없습니다: "
+    return e == E_ENCRYPTED ? L"지원하지 않는 암호 방식입니다: "
+           : e == E_PASSWORD ? L"암호를 몰라 건너뛰었습니다: "
            : e == E_METHOD  ? L"지원하지 않는 압축 방식입니다: "
                             : L"손상된 파일입니다: ";
 }
@@ -255,6 +285,65 @@ struct Asker {
         ++r.skipped;
         return false;
     }
+};
+
+// Finds the password for every encrypted entry of one extraction.
+class Locksmith {
+public:
+    Locksmith(Hooks& h, OpResult& r) : h_(h), r_(r) {}
+
+    // As Unpack, into a new file.
+    DWORD Unpack(File& f, const ZipFile& z, const ZipEntry& e, File& out, Progress& p) {
+        auto write = [&](const unsigned char* b, size_t n) { return out.Write(b, n); };
+        if (!e.encrypted() || e.flags & 0x40 || (e.method != 0 && e.method != 8)) return core::Unpack(f, z, e, write, p);
+        std::vector<std::string> keys = good_;
+        {
+            std::lock_guard<std::mutex> l(lock_);
+            for (auto& w : known_) for (auto& k : PasswordBytes(w)) keys.push_back(k);
+        }
+        std::wstring typed;
+        ull before = p.bytes;
+        for (bool wrong = false;; wrong = true) {
+            bool damaged = false;
+            for (auto& k : keys) {
+                p.bytes = before;
+                SetFilePointerEx(out.h, {}, nullptr, FILE_BEGIN);
+                SetEndOfFile(out.h);
+                bool fits = false, proven = std::find(good_.begin(), good_.end(), k) != good_.end();
+                DWORD err = core::Unpack(f, z, e, write, p, &k, &fits);
+                if (!err) {
+                    if (!proven) good_.insert(good_.begin(), k);
+                    if (!typed.empty()) Remember(typed);
+                    return 0;
+                }
+                if (err != E_PASSWORD && (err != E_DAMAGED || !fits)) return err;
+                // The old method lets one wrong password in 256 pass, so damage may only mean a wrong one.
+                if (err == E_DAMAGED && (e.aes || proven)) damaged = true;
+            }
+            p.bytes = before;
+            if (damaged) return E_DAMAGED;
+            if (skip_ || !h_.password) return E_PASSWORD;
+            Choice c = h_.password(JoinPath(z.path, e.path), wrong, typed);
+            if (c == Choice::Cancel) { r_.cancelled = true; return ERROR_CANCELLED; }
+            if (c != Choice::Retry) { skip_ = true; return E_PASSWORD; }
+            keys = PasswordBytes(typed);
+        }
+    }
+
+private:
+    static void Remember(const std::wstring& w) {
+        std::lock_guard<std::mutex> l(lock_);
+        std::erase(known_, w);
+        known_.insert(known_.begin(), w);
+        if (known_.size() > 8) known_.pop_back();
+    }
+    static inline std::mutex lock_;
+    static inline std::vector<std::wstring> known_;  // until the program ends; the latest first
+
+    Hooks& h_;
+    OpResult& r_;
+    std::vector<std::string> good_;  // opened a file in this archive
+    bool skip_ = false;
 };
 
 std::wstring TempName(const std::wstring& dir) {
@@ -369,6 +458,7 @@ ListResult ListZip(const ZipFile& z, const std::wstring& inner, ListOptions opt)
 OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Hooks& h, Progress& p) {
     OpResult r;
     Asker ask{h, r};
+    Locksmith keys(h, r);
     r.undo.title = L"압축 풀기: " + LeafName(zip);
     DWORD err = 0;
     auto z = OpenZip(zip, &err);
@@ -439,7 +529,7 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
             std::wstring tmp = TempName(ParentPath(dst));
             File out;
             out.h = CreateFileW(ToApiPath(tmp).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
-            err = out.ok() ? Unpack(f, *z, *w.e, [&](const unsigned char* b, size_t n) { return out.Write(b, n); }, p) : GetLastError();
+            err = out.ok() ? keys.Unpack(f, *z, *w.e, out, p) : GetLastError();
             if (!err && (w.e->mtime.dwLowDateTime || w.e->mtime.dwHighDateTime)) SetFileTime(out.h, nullptr, nullptr, &w.e->mtime);
             out.Close();
             if (!err && !z->zone.empty()) {
@@ -457,8 +547,8 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
             }
             DeleteFileW(ToApiPath(tmp).c_str());
             p.bytes = before;
-            if (p.cancel) { r.cancelled = true; break; }
-            if (err >= E_ENCRYPTED && err <= E_DAMAGED) {
+            if (p.cancel || r.cancelled) { r.cancelled = true; break; }
+            if (err >= E_ENCRYPTED && err <= E_PASSWORD) {
                 ++r.skipped;
                 if (r.note.empty()) r.note = Reason(err) + LeafName(w.e->path);
                 break;
@@ -468,7 +558,7 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
         }
         if (!r.cancelled) p.bytes = before + w.e->size;
     }
-    if (!r.done && !r.note.empty() && !r.cancelled) {  // only empty folders would stay, and look like a success
+    if (!r.done && (r.cancelled || !r.note.empty())) {  // only empty folders would stay, and look like a success
         for (auto d = made.rbegin(); d != made.rend(); ++d) RemoveDirectoryW(ToApiPath(*d).c_str());  // the inner ones first
         std::erase_if(r.undo.steps, [](const UndoStep& u) { return !Stat(u.a).exists(); });
     }

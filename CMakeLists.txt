@@ -24,10 +24,10 @@ add_library(hdir_core STATIC
   src/core/dir_listing.cpp src/core/path_util.cpp src/core/settings.cpp
   src/core/file_ops.cpp src/core/recycle.cpp
   src/core/filter.cpp src/core/text_file.cpp
-  src/core/search.cpp src/core/multi_rename.cpp src/core/compare.cpp src/core/zip.cpp
+  src/core/search.cpp src/core/multi_rename.cpp src/core/compare.cpp src/core/zip.cpp src/core/zip_crypto.cpp
   src/core/git_status.cpp src/core/document.cpp src/core/disk_usage.cpp src/core/highlight.cpp)
 target_include_directories(hdir_core PRIVATE ${ZLIB_INCLUDE})
-target_link_libraries(hdir_core PUBLIC ${ZLIB_STATIC} shell32 ole32 uuid)
+target_link_libraries(hdir_core PUBLIC ${ZLIB_STATIC} shell32 ole32 uuid bcrypt)
 target_include_directories(hdir_core PUBLIC src)
 
 add_executable(hdir WIN32

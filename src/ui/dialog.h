@@ -18,6 +18,8 @@ struct Dialog {
     bool hasInput = false;
     std::wstring input;                 // in: initial text, out: what the user typed
     std::function<std::wstring(const std::wstring&)> validate;  // for defaultId; returns the problem or ""
+    bool secret = false;                // a password: shown as dots unless the checkbox, added for that, is on
+    std::wstring problem;               // shown below the input at first
     std::wstring check;                 // checkbox label, empty for none
     bool checked = false;
 };
