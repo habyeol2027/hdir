@@ -59,10 +59,6 @@ private:
     bool AskFolder(HWND owner, const std::wstring& verb, const std::wstring& question, const std::vector<std::wstring>& names, std::wstring& dest);
     void CommandPalette();
     void Usage();
-    void SpacesMenu();
-    void SaveSpace();
-    void OpenSpace(size_t i);
-    void DeleteSpace(size_t i);
     void QuickView();        // on or off
     void UpdateQuickView();
     void MultiRename();
@@ -96,9 +92,6 @@ private:
     core::Settings set_;
     JobQueue jobs_;
     std::vector<core::UndoRecord> undo_;
-    struct Space { std::wstring name; core::Settings s; };  // a workspace: the tabs of both panels
-    std::vector<Space> spaces_;
-    std::wstring space_;         // the one opened or saved last
     HWND quick_ = nullptr;       // covers the panel that is not active
     std::wstring quickPath_;
     bool closing_ = false, dragging_ = false;

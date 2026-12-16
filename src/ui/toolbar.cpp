@@ -157,16 +157,6 @@ void Toolbar::LoadIcons() {
 
 void Toolbar::Redraw() { InvalidateRect(hwnd_, nullptr, FALSE); }
 
-bool Toolbar::Below(int id, POINT& p) const {
-    for (auto& b : row_.items)
-        if (b.id != kMore)
-            if (const Offer* o = OfferOf(items[(size_t)b.id]); o && o->id == id) {
-                p = {b.rc.left, b.rc.bottom + S(2)};
-                return true;
-            }
-    return false;
-}
-
 // ---- Mouse ----
 
 int Toolbar::ItemAt(POINT p) const {

@@ -82,8 +82,6 @@ Shapes ShapesOf(const std::wstring& n) {
     if (n == L"pack") return Folder() + Zipper();
     if (n == L"unpack")
         return Folder() + Zipper() + Shapes{{Disc, kGreen, {14.5f, 14.5f, 5}}, {Line, kWhite, {14.5f, 12.5f, 14.5f, 17, 1.5f}}, {Tri, kWhite, {11.8f, 14, 14.5f, 11, 17.2f, 14}}};
-    if (n == L"workspaces")
-        return {{Box, kPurple, {6, 2, 19, 12, 1.5f}}, {Box, 0xE4DAF7, {7, 5, 18, 11, 0.6f}}, {Box, kBlue, {1, 7, 14, 18, 1.5f}}, {Box, kWhite, {2, 10, 13, 17, 0.6f}}};
     if (n == L"terminal")
         return {{Box, kGray, {1, 2, 19, 18, 2}}, {Box, kInk, {2, 3, 18, 17, 1.2f}}, {Line, 0x5FD07A, {5, 7, 8, 10, 1.7f}}, {Line, 0x5FD07A, {8, 10, 5, 13, 1.7f}},
                 {Line, kWhite, {10, 13.5f, 14.5f, 13.5f, 1.7f}}};

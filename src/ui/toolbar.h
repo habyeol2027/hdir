@@ -47,7 +47,6 @@ public:
 
     void Menu(POINT p);
     std::wstring NameOf(const core::ToolItem& t) const;
-    bool Below(int id, POINT& p) const;  // where the menu of a command opens; false: it is not on the bar
 
 private:
     const Offer* OfferOf(const core::ToolItem& t) const;

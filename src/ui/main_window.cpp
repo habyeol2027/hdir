@@ -31,7 +31,7 @@ enum Cmd {
     C_RENAME, C_DELETE_FOREVER, C_UNDO, C_CANCEL_JOBS,
     C_FAVS, C_FILTER, C_CLIP_COPY, C_CLIP_CUT, C_PASTE, C_EDITOR,
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
-    C_PALETTE, C_USAGE, C_SPACES, C_SPACE_SAVE, C_QUICK, C_GIT,
+    C_PALETTE, C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN
 };
@@ -47,8 +47,6 @@ static const struct { int id; Msg title, keys, find; } kCommands[] = {
     {C_USAGE, Mark(L"Disk usage"), L"Ctrl+Shift+D", Mark(L"size space folder")},
     {C_PACK, Mark(L"Compress to ZIP"), L"Alt+F5", L"pack archive"},
     {C_UNPACK, Mark(L"Extract archives"), L"Alt+F9", Mark(L"unzip unpack 7z rar tar")},
-    {C_SPACES, Mark(L"Open a workspace"), L"Ctrl+Shift+W", L""},
-    {C_SPACE_SAVE, Mark(L"Save the open tabs as a workspace"), L"", L""},
     {C_VIEW, Mark(L"View"), L"F3", L""},
     {C_EDIT, Mark(L"Edit"), L"F4", L""},
     {C_COPY, Mark(L"Copy to the other panel"), L"F5", L""},
@@ -106,7 +104,7 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_SEARCH, L"search"}, {C_QUICK, L"quickview"}, {C_MULTI_RENAME, L"multirename"},
     {C_COMPARE, L"compare"}, {C_DIFF, L"difftext"},
     {C_USAGE, L"diskusage"}, {C_PACK, L"pack"}, {C_UNPACK, L"unpack"},
-    {C_SPACES, L"workspaces"}, {C_TERMINAL, L"terminal"}, {C_NEWFILE, L"newfile"},
+    {C_TERMINAL, L"terminal"}, {C_NEWFILE, L"newfile"},
     {C_SELECT, L"select"}, {C_DESELECT, L"deselect"}, {C_INVERT, L"invert"},
     {C_DIR_SIZES, L"foldersizes"}, {C_COPY_PATH, L"copypath"}, {C_COPY_NAME, L"copyname"},
     {C_CLIP_COPY, L"clipcopy"}, {C_CLIP_CUT, L"clipcut"}, {C_PASTE, L"paste"},
@@ -138,15 +136,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.columns.date = std::clamp(set_.GetInt("dateWidth", usual.date), usual.kMin, usual.kMaxWidth);
     editor_ = set_.Get("editor");
     g.git = set_.GetInt("git", 1) != 0;
-    space_ = set_.Get("space");
     toolbar_.visible = set_.GetInt("toolbar", 1) != 0;
     toolbar_.items = LoadTools(set_);
-    for (int i = 0, n = std::clamp(set_.GetInt("spaces", 0), 0, 100); i < n; ++i) {
-        std::string k = "space" + std::to_string(i) + ".";
-        Space w{set_.Get(k + "name"), {}};
-        w.s.CopyFrom(set_, k, "");
-        if (!w.name.empty()) spaces_.push_back(std::move(w));
-    }
     int favs = set_.GetInt("favs", -1);
     for (int i = 0; i < std::min(favs, 200); ++i) {
         std::string k = "fav" + std::to_string(i);
@@ -296,13 +287,6 @@ void MainWindow::Save() {
     s.SetInt("git", g.git);
     s.SetInt("toolbar", toolbar_.visible);
     SaveTools(s, toolbar_.items);
-    s.Set("space", space_);
-    s.SetInt("spaces", (int)spaces_.size());
-    for (size_t i = 0; i < spaces_.size(); ++i) {
-        std::string k = "space" + std::to_string(i) + ".";
-        s.CopyFrom(spaces_[i].s, "", k);
-        s.Set(k + "name", spaces_[i].name);
-    }
     if (!editor_.empty()) s.Set("editor", editor_);
     s.SetInt("favs", (int)g.favs.size());
     for (size_t i = 0; i < g.favs.size(); ++i) {
@@ -484,7 +468,6 @@ void MainWindow::SettingsMenu() {
     auto add = [&](int id, const std::wstring& s, bool on) { AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s.c_str()); };
     add(C_PALETTE, Keyed(std::wstring(Tr(L"Command palette")) + L"…", L"Ctrl+Shift+P"), false);
     add(C_QUICK, Keyed(Tr(L"Quick view (other panel)"), L"Ctrl+Q"), quick_ != nullptr);
-    add(C_SPACES, Keyed(std::wstring(Tr(L"Workspace")) + L"…", L"Ctrl+Shift+W"), false);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     add(C_RECENT, Keyed(std::wstring(Tr(L"Recent folders")) + L"…", L"Alt+↓"), false);
     add(C_TERMINAL, Keyed(Tr(L"Open a terminal here"), L"Ctrl+`"), false);
@@ -587,8 +570,6 @@ void MainWindow::Command(int id) {
         case C_SEARCH: Search(); break;
         case C_PALETTE: CommandPalette(); break;
         case C_USAGE: Usage(); break;
-        case C_SPACES: SpacesMenu(); break;
-        case C_SPACE_SAVE: SaveSpace(); break;
         case C_QUICK: QuickView(); break;
         case C_GIT:
             g.git = !g.git;
@@ -1134,8 +1115,6 @@ void MainWindow::CommandPalette() {
     std::vector<PaletteItem> v;
     // The English words find a command in any language.
     auto words = [](Msg find, Msg title) { return std::wstring(Tr(find)) + L" " + find.key + L" " + title.key; };
-    for (size_t i = 0; i < spaces_.size(); ++i)
-        v.push_back({Tr(L"Workspace"), spaces_[i].name, L"", [this, i] { OpenSpace(i); }});
     for (auto& f : g.favs) v.push_back({Tr(L"Favorite"), f.label, f.path, [this, p = f.path] { cur().Go(p); }});
     for (auto& f : g.recent)
         if (!SamePath(f, cur().path())) v.push_back({Tr(L"Recent"), LeafName(f), f, [this, f] { cur().Go(f); }, true});
@@ -1171,85 +1150,6 @@ void MainWindow::CommandPalette() {
         r.push_back({Tr(L"Search"), Tr(L"Find the name '{0}' here and in subfolders", q), L"", [this, q] { Search(q); }});
         return r;
     });
-}
-
-// ---- Workspaces ----
-
-void MainWindow::SpacesMenu() {
-    HMENU m = CreatePopupMenu(), del = CreatePopupMenu();
-    auto text = [](std::wstring s) {
-        for (size_t i = 0; (i = s.find(L'&', i)) != std::wstring::npos; i += 2) s.insert(i, 1, L'&');
-        return s;
-    };
-    for (size_t i = 0; i < spaces_.size(); ++i) {
-        std::wstring key = i < 9 ? L"&" + std::to_wstring(i + 1) + L"  " : L"";
-        AppendMenuW(m, MF_STRING | (spaces_[i].name == space_ ? MF_CHECKED : 0), 100 + i, (key + text(spaces_[i].name)).c_str());
-        AppendMenuW(del, MF_STRING, 300 + i, text(spaces_[i].name).c_str());
-    }
-    if (spaces_.empty()) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, Tr(L"No saved workspaces"));
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING, 1, (std::wstring(Tr(L"&Save the open tabs as a workspace")) + L"…").c_str());
-    if (!spaces_.empty()) AppendMenuW(m, MF_POPUP, (UINT_PTR)del, Tr(L"&Delete"));
-    else DestroyMenu(del);
-    POINT p{search_.left, search_.bottom + S(2)};
-    toolbar_.Below(C_SPACES, p);
-    ClientToScreen(hwnd_, &p);
-    int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
-    DestroyMenu(m);
-    if (id == 1) SaveSpace();
-    else if (id >= 300) DeleteSpace((size_t)id - 300);
-    else if (id >= 100) OpenSpace((size_t)id - 100);
-}
-
-void MainWindow::SaveSpace() {
-    Dialog d;
-    d.title = Tr(L"Save workspace");
-    d.text = Tr(L"Saves the tabs, sorting and sidebars of both panels under a name.\nA workspace with the same name is replaced.");
-    d.hasInput = true;
-    d.input = space_.empty() ? LeafName(cur().path()) : space_;
-    d.buttons = {{IDOK, Tr(L"Save")}, {IDCANCEL, Tr(L"Cancel")}};
-    d.validate = [](const std::wstring& s) { return s.find_first_not_of(L" ") == std::wstring::npos ? Tr(L"Enter a name.") : L""; };
-    if (RunDialog(hwnd_, d) != IDOK) return;
-    Space w{d.input, {}};
-    w.name.erase(0, w.name.find_first_not_of(L' '));
-    w.name.erase(w.name.find_last_not_of(L' ') + 1);
-    p_[0]->SaveSettings(w.s, "left.");
-    p_[1]->SaveSettings(w.s, "right.");
-    w.s.SetInt("active", active_);
-    w.s.SetInt("split", split_);
-    space_ = w.name;
-    auto i = std::find_if(spaces_.begin(), spaces_.end(), [&](auto& x) { return x.name == w.name; });
-    if (i != spaces_.end()) *i = std::move(w);
-    else if (spaces_.size() < 100) spaces_.push_back(std::move(w));
-    else return ShowStatus(Tr(L"No more than 100 workspaces can be saved."));
-    Save();
-    ShowStatus(Tr(L"Workspace saved: {0}", space_));
-}
-
-void MainWindow::OpenSpace(size_t i) {
-    if (i >= spaces_.size()) return;
-    if (quick_) QuickView();
-    const Space w = spaces_[i];
-    space_ = w.name;
-    split_ = std::clamp(w.s.GetInt("split", split_), 150, 850);
-    p_[0]->LoadSettings(w.s, "left.", L"");
-    p_[1]->LoadSettings(w.s, "right.", L"");
-    Layout();
-    Activate(w.s.GetInt("active", 0) == 1);
-    SetFocus(cur().list().hwnd());
-    ShowStatus(Tr(L"Workspace: {0}", space_));
-}
-
-void MainWindow::DeleteSpace(size_t i) {
-    if (i >= spaces_.size()) return;
-    Dialog d;
-    d.title = Tr(L"Delete workspace");
-    d.text = Tr(L"Remove the workspace '{0}' from the list?\nFolders and files stay as they are.", spaces_[i].name);
-    d.buttons = {{IDOK, Tr(L"Delete")}, {IDCANCEL, Tr(L"Cancel")}};
-    if (RunDialog(hwnd_, d) != IDOK) return;
-    if (space_ == spaces_[i].name) space_.clear();
-    spaces_.erase(spaces_.begin() + (ptrdiff_t)i);
-    Save();
 }
 
 // ---- Quick view ----
@@ -1491,7 +1391,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_F1, 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP}, {VK_PRIOR, 1, C_UP},
         {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN},
-        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_PALETTE}, {'Q', 1, C_QUICK}, {'W', 3, C_SPACES}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {VK_F7, 4, C_SEARCH},
+        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_PALETTE}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {VK_F7, 4, C_SEARCH},
         {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE}};
     auto down = [](int vk) { return GetKeyState(vk) < 0 ? 1 : 0; };

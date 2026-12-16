@@ -27,7 +27,7 @@ static std::wstring Order(const ToolItems& v) {
 
 static void TestSettings() {
     Settings none;
-    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 10);
+    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 9);
 
     ToolItems v = DefaultTools();
     v.push_back(ToolFor(L"C:\\한글=폴더", true));
@@ -55,6 +55,7 @@ static void TestSettings() {
     bad.Set("tool2", L"folder");
     bad.Set("tool3", L"command:search");
     bad.Set("tool4", L"command:checksum");  // no longer there
+    bad.Set("tool5", L"command:workspaces");
     CHECK(Order(LoadTools(bad)) == L"search");
 }
 
@@ -110,7 +111,7 @@ static void TestIcons() {
     for (auto& t : DefaultTools()) if (t.kind == ToolItem::Command) CHECK(!DrawIcon(t.target, 20).empty());
     std::set<std::vector<uint32_t>> all;
     const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"quickview", L"multirename", L"compare", L"difftext",
-        L"diskusage", L"pack", L"unpack", L"workspaces", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
+        L"diskusage", L"pack", L"unpack", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
         L"copyname", L"clipcopy", L"clipcut", L"paste", L"undo", L"recent", L"favourites", L"filter", L"sidebar", L"thumbnails", L"newtab", L"swap",
         L"hidden", L"git"};
     for (auto* n : names)
