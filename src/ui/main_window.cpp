@@ -131,6 +131,9 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.compact = set_.GetInt("compact", 0) != 0;
     g.thumb = std::clamp(set_.GetInt("thumb", 128), 32, 256);
     split_ = std::clamp(set_.GetInt("split", 500), 150, 850);
+    const core::ColumnWidths usual;
+    g.columns.size = std::clamp(set_.GetInt("sizeWidth", usual.size), usual.kMin, usual.kMaxWidth);
+    g.columns.date = std::clamp(set_.GetInt("dateWidth", usual.date), usual.kMin, usual.kMaxWidth);
     editor_ = set_.Get("editor");
     g.git = set_.GetInt("git", 1) != 0;
     space_ = set_.Get("space");
@@ -203,6 +206,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
         };
         p->onDrop = [this](const Names& f, const std::wstring& d, bool m) { Dropped(f, d, m); };
         p->onFavourites = [this] { for (Panel* q : p_) q->FavouritesChanged(); };
+        p->list().onColumns = [this] { for (Panel* q : p_) InvalidateRect(q->list().hwnd(), nullptr, FALSE); };
         p->onChange = [this, p] {
             if (p == &cur()) {
                 UpdateButtons();
@@ -283,6 +287,8 @@ void MainWindow::Save() {
     s.SetInt("compact", g.compact);
     s.SetInt("thumb", g.thumb);
     s.SetInt("split", split_);
+    s.SetInt("sizeWidth", g.columns.size);
+    s.SetInt("dateWidth", g.columns.date);
     s.SetInt("activePanel", active_);
     s.SetInt("git", g.git);
     s.SetInt("toolbar", toolbar_.visible);

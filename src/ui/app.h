@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/columns.h"
 #include "core/dir_listing.h"
 
 namespace ui {
@@ -29,6 +30,7 @@ struct App {
     HFONT font = nullptr, bold = nullptr, glyph = nullptr;
     HIMAGELIST icons = nullptr;  // owned by the shell
     int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
+    core::ColumnWidths columns;  // of both panels
     bool showHidden = false, compact = false, git = true;
     HWND main = nullptr;
     std::vector<Favourite> favs;

@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "core/columns.h"
 #include "core/dir_listing.h"
 #include "core/path_util.h"
 #include "core/settings.h"
@@ -18,7 +19,30 @@ static void Touch(const std::wstring& p, int bytes) {
     CloseHandle(h);
 }
 
+static void TestColumns() {
+    using W = ColumnWidths;
+    auto is = [](W w, int size, int date) { return w.size == size && w.date == date; };
+    W c;
+    CHECK(is(c.Fit(600), 76, 124) && is(c.Fit(381), 76, 124) && is(c.Fit(380), 76, 0) && is(c.Fit(250), 0, 0));
+    CHECK(is(W{100, 300}.Fit(400), 100, 180));                                     // the name keeps its width
+    CHECK(is(W{900, 900}.Fit(400), 240, 40) && is(W{900, 900}.Fit(300), 180, 0) && is(W{1, 1}.Fit(500), 40, 40));
+    CHECK(is(c.Drag(W::NameSize, -30, 600), 106, 124) && is(c.Drag(W::NameSize, 30, 600), 46, 124));
+    CHECK(is(c.Drag(W::NameSize, 500, 600), 40, 124) && is(c.Drag(W::NameSize, -5000, 600), 356, 124));
+    CHECK(is(c.Drag(W::SizeDate, 20, 600), 96, 104) && is(c.Drag(W::SizeDate, -20, 600), 56, 144));
+    CHECK(is(c.Drag(W::SizeDate, 500, 600), 160, 40));
+    CHECK(is(c.Drag(W::SizeDate, -100, 600), 40, 224) && is(c.Drag(W::SizeDate, -5000, 600), 40, 440));  // pushes the other line
+    CHECK(is(c.Drag(W::NameSize, -10, 300), 86, 124) && is(c.Drag(W::SizeDate, -10, 300), 76, 124));     // no date there: kept
+    CHECK(is(c.Drag(W::None, 50, 600), 76, 124) && is(W{900, 900}.Drag(W::NameSize, 0, 400), 900, 900));
+    for (int w = 251; w < 900; w += 7)
+        for (int dx = -900; dx < 900; dx += 13)
+            for (auto line : {W::NameSize, W::SizeDate}) {
+                W d = c.Drag(line, dx, w).Fit(w);
+                if (d.size < W::kMin || w - d.size - d.date < W::kMinName) { CHECK(!"the name or the size got too narrow"); return; }
+            }
+}
+
 int wmain() {
+    TestColumns();
     // Paths
     CHECK(NormalizePath(L"c:") == L"C:\\");
     CHECK(NormalizePath(L" \"c:/ws/cpp/\" ") == L"C:\\ws\\cpp");

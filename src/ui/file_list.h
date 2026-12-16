@@ -18,6 +18,7 @@ public:
     std::function<void(int)> onOpen;
     std::function<void()> onFocus, onChange;
     std::function<void(core::SortBy)> onSort;
+    std::function<void()> onColumns;  // g.columns has changed
     std::function<void(const std::wstring& from, const std::wstring& to)> onRename;
     std::function<void(POINT screen, bool background)> onMenu;
     std::function<void()> onDrag, onEscape;
@@ -92,6 +93,8 @@ private:
     void CancelSlowClick();
     wchar_t GitMark(const core::Entry& e, COLORREF& c) const;  // 0: none
     void Columns(int width, int& size, int& date) const;
+    core::ColumnWidths::Line HeadLine(int x, int y) const;  // the line between two headings at that point
+    int Width96() const;
 
     HWND hwnd_ = nullptr, edit_ = nullptr;
     std::wstring editing_;
@@ -105,6 +108,8 @@ private:
     // the time of a double click, which opens the item instead.
     bool activating_ = false, renameOnUp_ = false;
     POINT press_{};
+    core::ColumnWidths::Line sizing_ = core::ColumnWidths::None;  // the line that is being dragged
+    core::ColumnWidths sizedFrom_;
     int thumb_ = 0, cols_ = 1;  // cols_: those that top_ was counted with
     int cursor_ = 0, top_ = 0, anchor_ = 0, hot_ = -1, wheel_ = 0, zoom_ = 0;
     bool active_ = false, clicked_ = false;

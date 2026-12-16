@@ -241,8 +241,23 @@ void FileList::Find(wchar_t c) {
 }
 
 void FileList::Columns(int w, int& size, int& date) const {
-    size = w > S(250) ? S(76) : 0;  // narrow panels keep the name readable
-    date = w > S(380) ? S(124) : 0;
+    auto c = g.columns.Fit(MulDiv(w, 96, (int)g.dpi));
+    size = S(c.size);
+    date = S(c.date);
+}
+int FileList::Width96() const {
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    return MulDiv(r.right, 96, (int)g.dpi);
+}
+core::ColumnWidths::Line FileList::HeadLine(int x, int y) const {
+    if (y < 0 || y >= HeadH()) return core::ColumnWidths::None;
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    int cs, cd;
+    Columns(r.right, cs, cd);
+    auto at = [&](int edge) { return std::abs(x - (edge - HeadGap())) <= S(4); };
+    return cd && at(r.right - cd) ? core::ColumnWidths::SizeDate : cs && at(r.right - cd - cs) ? core::ColumnWidths::NameSize : core::ColumnWidths::None;
 }
 
 std::vector<std::wstring> FileList::Selected() const {
@@ -568,7 +583,17 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             if (onMenu) onMenu(p, background);
             return 0;
         }
+        case WM_SETCURSOR: {
+            POINT c;
+            GetCursorPos(&c);
+            ScreenToClient(hwnd_, &c);
+            if (LOWORD(l) != HTCLIENT || !HeadLine(c.x, c.y)) break;
+            SetCursor(LoadCursorW(nullptr, IDC_SIZEWE));
+            return TRUE;
+        }
+        case WM_CAPTURECHANGED: sizing_ = core::ColumnWidths::None; return 0;
         case WM_LBUTTONUP:
+            if (sizing_) { ReleaseCapture(); return 0; }
             pressed_ = false;
             if (clearOnUp_) { clearOnUp_ = false; ClearMarks(); Changed(); }
             if (renameOnUp_) SetTimer(hwnd_, TIMER_RENAME, GetDoubleClickTime() + 50, nullptr);
@@ -584,6 +609,11 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             activating_ = GetActiveWindow() != GetAncestor(hwnd_, GA_ROOT);
             break;
         case WM_MOUSEMOVE: {
+            if (sizing_) {
+                g.columns = sizedFrom_.Drag(sizing_, MulDiv(GET_X_LPARAM(l) - press_.x, 96, (int)g.dpi), Width96());
+                if (onColumns) onColumns();
+                return 0;
+            }
             if (pressed_ && (w & MK_LBUTTON) &&
                 (std::abs(GET_X_LPARAM(l) - press_.x) > GetSystemMetrics(SM_CXDRAG) || std::abs(GET_Y_LPARAM(l) - press_.y) > GetSystemMetrics(SM_CYDRAG))) {
                 pressed_ = clearOnUp_ = renameOnUp_ = false;
@@ -609,6 +639,13 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             if (m == WM_XBUTTONDOWN) break;
             if (y < HeadH()) {
                 if (m != WM_LBUTTONDOWN || !onSort) return 0;
+                if (auto line = HeadLine(x, y)) {
+                    sizing_ = line;
+                    sizedFrom_ = g.columns;
+                    press_ = {x, y};
+                    SetCapture(hwnd_);
+                    return 0;
+                }
                 RECT r;
                 GetClientRect(hwnd_, &r);
                 int cs, cd;
@@ -645,6 +682,11 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_LBUTTONDBLCLK: {
+            if (HeadLine(GET_X_LPARAM(l), GET_Y_LPARAM(l))) {  // back to the usual widths
+                g.columns = {};
+                if (onColumns) onColumns();
+                return 0;
+            }
             if (GET_Y_LPARAM(l) < HeadH()) return Handle(WM_LBUTTONDOWN, w, l);
             int i = HitRow(GET_X_LPARAM(l), GET_Y_LPARAM(l));
             pressed_ = false;
