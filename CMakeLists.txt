@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(HDir VERSION 0.1.0 LANGUAGES CXX RC)
+project(HDir VERSION 0.1.0 LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,8 +16,12 @@ elseif(MSVC)
   add_compile_options(/utf-8 /W4)
 endif()
 
-find_library(ZLIB_STATIC NAMES libz.a zlibstatic zlib REQUIRED)
-find_path(ZLIB_INCLUDE zlib.h REQUIRED)
+# Built from source: the libz.a of some toolchains (Strawberry Perl) needs a DLL that other PCs do not have.
+add_library(zlib_static STATIC
+  third_party/zlib/adler32.c third_party/zlib/crc32.c third_party/zlib/deflate.c third_party/zlib/inffast.c
+  third_party/zlib/inflate.c third_party/zlib/inftrees.c third_party/zlib/trees.c third_party/zlib/zutil.c)
+target_include_directories(zlib_static PUBLIC third_party/zlib)
+target_compile_options(zlib_static PRIVATE -w)
 
 # Engine: no window code here, so it can be tested without the UI.
 add_library(hdir_core STATIC
@@ -26,8 +30,7 @@ add_library(hdir_core STATIC
   src/core/filter.cpp src/core/text_file.cpp
   src/core/search.cpp src/core/multi_rename.cpp src/core/compare.cpp src/core/zip.cpp src/core/zip_crypto.cpp
   src/core/git_status.cpp src/core/document.cpp src/core/disk_usage.cpp src/core/highlight.cpp)
-target_include_directories(hdir_core PRIVATE ${ZLIB_INCLUDE})
-target_link_libraries(hdir_core PUBLIC ${ZLIB_STATIC} shell32 ole32 uuid bcrypt)
+target_link_libraries(hdir_core PUBLIC zlib_static shell32 ole32 uuid bcrypt)
 target_include_directories(hdir_core PUBLIC src)
 
 add_executable(hdir WIN32
@@ -61,6 +64,15 @@ target_link_libraries(hdir_test_tools PRIVATE hdir_core)
 add_test(NAME tools COMMAND hdir_test_tools)
 
 add_executable(hdir_test_extras tests/test_extras.cpp)
-target_include_directories(hdir_test_extras PRIVATE ${ZLIB_INCLUDE})
 target_link_libraries(hdir_test_extras PRIVATE hdir_core)
 add_test(NAME extras COMMAND hdir_test_extras)
+
+# With only Windows itself in the path, a DLL of the toolchain that slipped in makes the tests fail.
+if(WIN32)
+  set(test_path "$ENV{SystemRoot}/System32")
+  find_program(GIT_CMD git PATHS "$ENV{ProgramFiles}/Git/cmd" NO_DEFAULT_PATH)  # this folder has no DLLs
+  if(GIT_CMD)
+    string(APPEND test_path "\\;$ENV{ProgramFiles}/Git/cmd")
+  endif()
+  set_tests_properties(core ops text drop tools extras PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
+endif()
