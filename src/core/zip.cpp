@@ -7,6 +7,7 @@
 #include <mutex>
 #include <set>
 
+#include "core/inflate64.h"
 #include "core/path_util.h"
 #include "core/zip_crypto.h"
 
@@ -173,6 +174,8 @@ DWORD ReadDirectory(const std::wstring& path, ull size, ZipFile& z) {
     return 0;
 }
 
+bool KnownMethod(unsigned m) { return m == 0 || m == 8 || m == 9; }  // stored, Deflate, Deflate64
+
 constexpr DWORD E_ENCRYPTED = 0x20000001, E_METHOD = 0x20000002, E_DAMAGED = 0x20000003,
                 E_PASSWORD = 0x20000004;  // ours, not Windows'
 
@@ -181,7 +184,7 @@ constexpr DWORD E_ENCRYPTED = 0x20000001, E_METHOD = 0x20000002, E_DAMAGED = 0x2
 template <class F>
 DWORD Unpack(File& f, const ZipFile& z, const ZipEntry& e, F write, Progress& p, const std::string* password = nullptr, bool* fits = nullptr) {
     if (e.encrypted() && (!password || e.flags & 0x40)) return E_ENCRYPTED;
-    if (e.method != 0 && e.method != 8) return E_METHOD;
+    if (!KnownMethod(e.method)) return E_METHOD;
     unsigned char h[30];
     ull at = z.shift + e.offset;
     if (!f.Read(at, h, 30) || U4(h) != 0x04034b50) return E_DAMAGED;
@@ -214,14 +217,27 @@ DWORD Unpack(File& f, const ZipFile& z, const ZipEntry& e, F write, Progress& p,
         crc = crc32(crc, b, (uInt)n);
         return (DWORD)write(b, n);
     };
-    int state = Z_OK;
-    while (!err && left) {
-        if (p.cancel) { err = ERROR_CANCELLED; break; }
-        size_t n = (size_t)std::min<ull>(left, in.size());
-        if (!f.Read(at, in.data(), n)) { err = E_DAMAGED; break; }
+    size_t n = 0;
+    auto next = [&] {  // n bytes into in. false: no more, or err
+        if (p.cancel) err = ERROR_CANCELLED;
+        if (err || !left) return false;
+        n = (size_t)std::min<ull>(left, in.size());
+        if (!f.Read(at, in.data(), n)) { err = E_DAMAGED; return false; }
         at += n;
         left -= n;
         if (cipher) cipher->Decrypt(in.data(), n);
+        return true;
+    };
+    if (e.method == 9) {
+        bool sound = Inflate64([&](const unsigned char*& b, size_t& count) { bool more = next(); b = in.data(); count = n; return more; },
+                               [&](const unsigned char* b, size_t count) {
+                                   err = p.cancel ? ERROR_CANCELLED : put(b, count);
+                                   return !err;
+                               });
+        if (!sound && !err) err = E_DAMAGED;
+    }
+    int state = Z_OK;
+    while (e.method != 9 && !err && next()) {
         if (e.method == 0) { err = put(in.data(), n); continue; }
         s.next_in = in.data();
         s.avail_in = (uInt)n;
@@ -295,7 +311,7 @@ public:
     // As Unpack, into a new file.
     DWORD Unpack(File& f, const ZipFile& z, const ZipEntry& e, File& out, Progress& p) {
         auto write = [&](const unsigned char* b, size_t n) { return out.Write(b, n); };
-        if (!e.encrypted() || e.flags & 0x40 || (e.method != 0 && e.method != 8)) return core::Unpack(f, z, e, write, p);
+        if (!e.encrypted() || e.flags & 0x40 || !KnownMethod(e.method)) return core::Unpack(f, z, e, write, p);
         std::vector<std::string> keys = good_;
         {
             std::lock_guard<std::mutex> l(lock_);
@@ -402,6 +418,11 @@ std::shared_ptr<const ZipFile> OpenZip(const std::wstring& path, DWORD* err) {
         DWORD n = 0;
         if (ReadFile(zone.h, b, sizeof b, &n, nullptr)) z->zone.assign(b, n);
     }
+    // A file written a moment ago could be written again without its size and time telling.
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    long long age = (long long)((ull)now.dwHighDateTime << 32 | now.dwLowDateTime) - (long long)((ull)i.mtime.dwHighDateTime << 32 | i.mtime.dwLowDateTime);
+    if (std::abs(age) < 20000000) return z;  // 2 seconds
     std::lock_guard<std::mutex> l(lock);
     last[turn] = z;
     info[turn] = i;

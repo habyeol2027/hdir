@@ -12,6 +12,7 @@
 #include "core/path_util.h"
 #include "core/search.h"
 #include "core/disk_usage.h"
+#include "core/inflate64.h"
 #include "core/zip.h"
 
 using namespace core;
@@ -327,7 +328,7 @@ static void TestZip() {
     for (int kind = 0; kind < 2; ++kind) {
         bad = raw;
         for (size_t i = 0; (i = bad.find("PK\1\2", i)) != std::string::npos; i += 4) {
-            if (kind) bad[i + 10] = 9;  // Deflate64
+            if (kind) bad[i + 10] = 12;  // BZip2
             else bad[i + 8] |= 1;
         }
         Put(P(L"locked.zip"), bad);
@@ -460,6 +461,107 @@ static void TestZipPassword() {
     CHECK(r.skipped == 1 && r.note.find(L"지원하지 않는 암호") == 0);
 }
 
+static const char k_deflate64[] =
+    "504b03041500000009005394905d2c9dee788d040000d3b0010005000000612e62696e001701e8fec67e816b4bfbe2fb54f6bddf7c1ce18701bf31de"
+    "56720f4767668759aa883c59ea56137bd285a1d83c54552f37ae655bda027998cce31a768e5fd9998f1f3f36ee43784d0dfabea6dae4868edc296d4e"
+    "ff56e17020fb8fb1580590c509dc53cdaa3b489952d3529d069feab5c206139849b2011eac3288319c52469571368f57f6391d16fa8874f5987c175c"
+    "41bb6d718e0f7059c7011b2f333d91c01da50d0dab338d7e5e8f3ee66874a63ab1c39311a864c7dbcae060e1f3bf090067a2e325a0213187d562c5a8"
+    "4f7e2e096b949fb06da99e5a0b467080b6cf470ca6a52ad8acfba0ebb779247223924880c5a6a785b7d78c90e4ab63445266e39c3325f95eaaba7360"
+    "5d4b717ebea98c571971c3ca5ee52a33ac88514a5b585d9a9e322bf37d7e98d302d9c0a34cdf774f724d1cf100a0110f463c0068c483110f463c18f1"
+    "00a0110f463c18f160c483110f463c18f100401e1c080000000000f9bf16825eafd7ebf57abd5eafd7ebf57ac88303010000000020ffd742d0ebf57a"
+    "bd5eafd7ebf57abd5eafd7ebf57abd5eafd7ebf57abd1ef2e0400000000000c8ffb510f47abd5eafd7ebf57abd5eafd7ebf57abd5eafd7ebf57abd5e"
+    "afd7ebf57abd5eafd7ebf57abd5eafd7ebf57abd5eafd7ebf57a3de4c181000000000090ff6b21e8f57abd5eafd7ebf57abd5eafd7ebf57abd5eafd7"
+    "ebf57abd5eafd7ebf57abd5eafd7ebf57abd5eafd7ebf57abd5eafd7ebf57abd5eafd7ebf57abd5eafd7ebf57abd5eafd7ebf57abd5eafd7ebf57abd"
+    "5eafd7ebf57abd5eafd7ebf57abd5eafd7ebf57abd5e4fb9f7d213020000705c36b64633b3318f3c8603079636e63d6f665849c923ad276b518969b5"
+    "9643ea904ad8caa2b2955e33d968d39469696bccc64cd290e2908d83c9d4814fe1c0effffb227f3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e"
+    "3e3e3e3e3e3e3e3e3e3e3e3e3e3ebebfdc93dcf329bbc73e8e458c3c7c9f3367a020a023e45d64c6941dc94905d18d85eba28723a765bfc8afe95d17"
+    "7160f9aadb8987fbc667953f1d9c75b6f8d89b8a92791b577edd726e4fd0687b5ddfd085e2fe25a97b7f470ea4cd1f2b693938a1b42bb07fffb3c6b5"
+    "3b2bc25f865f9f58357ceff1c469e5bbee06cc6d5e51185219befd6afaca92a891d5c1d3470b337f94e7cc38b2a92d35bd784a5a7477c0ece5a1eb2f"
+    "3d0aae0d0a6a0abd981b53b2e1f3f1ccba352d9d97a7d62774bfedf9103bf0bd23705cf2cdc1c5d50b420a5ec575d5c7c5f3783c1e8fc7e3f1783c1e"
+    "8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1"
+    "783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8fc7e3f1783c1e8f"
+    "c7e3f178bc7fc0fff241b72f775960ca95aa3ba90d370e4dda9e9677fff98ec975b54b7b9bc7aabfb4662dca5858b633afabee567eebeba2d2a1a6f8"
+    "ade1498395a18b7fc5343e381d7b74777a6e7b4351d4ccf4ce9e984f4b439b0bc3926ab2cf24275c3bf1ed54e4e6eae0b0aef13fdbcab6259e4cf803"
+    "504b01023f001500000009005394905d2c9dee788d040000d3b00100050024000000000000002000000000000000612e62696e0a0020000000000001"
+    "0018006068f1aa408ddd0100000000000000000000000000000000504b0506000000000100010057000000b00400000000";
+static const char k_deflate64_aes[] =
+    "504b03043300010063005394905d00000000a9040000d3b0010005000b00612e62696e0199070002004145030900576214b15470b53284190bf2e87d"
+    "ec83218fd8ad75ffe1a21a51081a31a7095899d2cda397bd31e057d60e0f3f9059d47f793bae945a10ed6e9144aef2ad60b62e0f77dcf7a445bbb785"
+    "8d4978687bd97dea9019ea541c6b043cf76685d5725ea7d69fd723f8366b70d8b15902d1ae920b2cb3c496620b777b36c019043b06e3ded44173a22b"
+    "fc88a8dead369dafef3cb940ff09fa1c9d3341bd78270f67188f9b44041447d4c5cf92ddb38f364030941f9159836378063d09c5d560c028d3591262"
+    "30767511cfc0c2abed17682bffe05c28184d8aca965a2ad1d010329638d105d91ea2b48fa8e76f03fb44aaa1be943f91ed127b41563610c277260ea1"
+    "c31e17b6f03fb168ae2450cffbd2b4678c93b0d471c7393404493601a872e814b491f53622a4194d575c586d7dcdd571ed18f76cfeaed61426bd2a92"
+    "c52f28b8d10c7ab545d828089c42cc37aec473cccae8ae2b5add7186a6911dc231cff45d6f17dcce78a03387995d8c0e8a02251c3f2c795d712023ec"
+    "831fe2b4a54a2eafb153a98d448742b7db0a2791998eae7f584f722977be9d9ed0af44d1b63509b8bfc807bb839f87e385a5b572b1b54be8dc61c0ae"
+    "14c717a5cfd8dfcb80f7c90a18be6a6d13f65687214cf2f4d689df39f865b8835ad113b1b04e8a266e101e2dd9b72b69c5a52cab2ed3e8fc1e757e44"
+    "a3dced2b274810256a2ea4a57da1ba803c0d35f02228e41b70d5e575cc1037cf2e0a51b1c984fe5ac4a6050001b1a25a97b6b75a366dd748191d2962"
+    "da4062e9d3f4a4feaef4608cfbb14bcd6d5ba7d258014bce066ec6c101a9c6badcd8ae49b33021df5b3d6b3c59738b6d08d1c72619673ec141ffd0d8"
+    "216ae080e78eab391503ba7c22141237911b3af40eee19c543510c2de4d24a47d05a52ead0b4bdc296cce1ff2f7faaa172190aabadbc6e71f1966cd1"
+    "c65bd087ae4017a1e121fab1d89e86e3720e70df1ca29adc755c7b5ea72cd70b42217d445ca2f9475ad62052ffb2c05b11ceb71a5164d3e438ec8965"
+    "835c08d3e065beef74c311a68578496f9d2ae36695822edcd4f576fd06b297a4ecc4877223ab9c57d92598f0797501a42baa5e5e8e66964093c6f423"
+    "2fda692ff0a08f10d4f643ca8088e58abea2e3867fb76a261452bcf5a2a49b850c014c513139cf284e86addedcd5bd28fa4cf6d71ff9e60ae0017ac0"
+    "bbf36032a65c30ba6416f5a0dd1dcec02646069fe75e87bf7568144db5a252b6709f263783654e81c53bee24272bffc66e6050c9706f6dfabadac1c6"
+    "20d3d9e08eb0c52ee2dcfcc026716b0ee498948661d0e50380178573a2badf0678ee7d80e6d8a87f0c465eb02a45254cacf26657e9cdfe15a6b503d3"
+    "b2186d44315f0f5572d2913f00e23827890d0f221928f1a5f3ae4af1c228e248b12ddc0897de9f8c8f2c59cfa89fe67ee777cadb42f5473049cb4479"
+    "3a2e4225cca1692671610ea573e83693a83a1ed4916dee12430cfdbb9892ccb4022312a857a1a5174b0b4b268a53900596643c0f59be7372c06611c7"
+    "14027a165bee4ceb62f4c66fa67c6511ba9a53ade3c75141381976136a7ae81f004703bb06f5fec014e2363bae92ec14b0fabd2791c2b1b900e5e23a"
+    "a9de7a6d6d296f817b3367824c6afd92a9e3928e2d233ef9aabbb6fbff11a0a6febc0fae8590b3504b01023f003300010063005394905d00000000a9"
+    "040000d3b0010005002f000000000000002000000000000000612e62696e0a00200000000000010018006068f1aa408ddd0100000000000000000000"
+    "0000000000000199070002004145030900504b0506000000000100010062000000d70400000000";
+// Both made with 7-Zip 26.06. The file has repeats that are longer and further apart than Deflate can tell.
+static void TestDeflate64() {
+    std::string noise, text;
+    for (unsigned i = 0, x = 1; i < 300; ++i) { x = (x * 1103515245u + 12345u) & 0x7FFFFFFF; noise += (char)(x >> 16); }
+    text = noise + std::string(70000, 'a') + noise.substr(0, 200);
+    for (int i = 0; i < 20000; ++i) text += "bc";
+    text += noise + "end";
+    Hooks h = Quiet(Choice::KeepBoth);
+    h.password = [](const wstring&, bool wrong, wstring& pw) { pw = L"pass 1"; return wrong ? Choice::Cancel : Choice::Retry; };
+    int dir = 0;
+    wstring to;
+    auto run = [&](const std::string& zip) {
+        to = P(L"d64_") + std::to_wstring(++dir);
+        Put(to + L".zip", zip);
+        Progress p;
+        return ExtractItems(to + L".zip", {L""}, to, h, p);
+    };
+    for (auto* k : {k_deflate64, k_deflate64_aes}) {
+        auto r = run(Unhex(k));
+        CHECK(r.done == 1 && !r.skipped && Get(to + L"\\a.bin") == text);
+    }
+    // Any damage is noticed and leaves nothing behind.
+    const std::string raw = Unhex(k_deflate64);
+    const size_t data = 30 + (unsigned char)raw[26], packed = (unsigned char)raw[18] + 256 * (unsigned char)raw[19];
+    for (size_t i = 0; i < packed; i += 7) {
+        std::string bad = raw;
+        bad[data + i] ^= 1 << i % 8;
+        auto r = run(bad);
+        if (r.done && Get(to + L"\\a.bin") == text) continue;  // unused bits at the end
+        CHECK(!r.done && r.skipped == 1 && r.note.find(L"손상된") == 0 && !Has(to + L"\\a.bin"));
+    }
+    // The decoder by itself: pieces of one byte, a cut-off end, and noise.
+    auto unpack = [](const std::string& in, size_t piece, std::string& out) {
+        size_t at = 0;
+        out.clear();
+        return Inflate64([&](const unsigned char*& d, size_t& n) {
+                             d = (const unsigned char*)in.data() + at;
+                             at += n = std::min(piece, in.size() - at);
+                             return n > 0;
+                         },
+                         [&](const unsigned char* d, size_t n) { out.append((const char*)d, n); return out.size() < 10000000; });
+    };
+    std::string out;
+    const std::string body = raw.substr(data, packed);
+    CHECK(unpack(body, 1, out) && out == text);
+    for (size_t n = 0; n + 1 < packed; n += 5) CHECK(!unpack(body.substr(0, n), 1000, out));
+    for (int i = 0; i < 20000; ++i) {
+        srand(i);
+        std::string junk;
+        for (int k = rand() % 200; k-- > 0;) junk += (char)rand();
+        unpack(junk, 64, out);
+    }
+}
+
 int wmain() {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     wchar_t tmp[MAX_PATH];
@@ -471,6 +573,7 @@ int wmain() {
     TestCompare();
     TestZip();
     TestZipPassword();
+    TestDeflate64();  // after it, for this one tells the program a password
     Wipe(root);
     CHECK(!Has(root));
     printf("%d checks, %d failed\n", checks, fails);
