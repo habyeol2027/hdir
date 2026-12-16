@@ -499,6 +499,12 @@ LRESULT CALLBACK Panel::FilterProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR,
 // A deep folder shifts the tree sideways. Scrolling up to shallow rows shifts it back, or
 // their names would be cut off on the left.
 LRESULT CALLBACK Panel::TreeProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    // SetWindowTheme takes the scroll bars off and puts them back, in six changes of the style. The tree would
+    // measure the text of all its rows after each, which takes seconds with thousands of folders.
+    if (m == WM_STYLECHANGED && w == (WPARAM)GWL_STYLE) {
+        auto* s = (const STYLESTRUCT*)l;
+        if (!((s->styleOld ^ s->styleNew) & ~(DWORD)(WS_HSCROLL | WS_VSCROLL))) return 0;
+    }
     LRESULT r = DefSubclassProc(h, m, w, l);
     if (m == WM_VSCROLL || m == WM_MOUSEWHEEL) {
         RECT rc;
@@ -1045,11 +1051,15 @@ void Panel::Restyle() {
         if (e) SendMessageW(e, WM_SETFONT, (WPARAM)g.font, TRUE);
     if (tree_) {
         ApplyThemeTo(tree_);
-        SendMessageW(tree_, WM_SETFONT, (WPARAM)g.font, TRUE);
         TreeView_SetBkColor(tree_, g.th.surface);
         TreeView_SetTextColor(tree_, g.th.text);
+        // Only when they change, as they make the tree measure all its rows.
+        if (treeDpi_ != g.dpi || (HFONT)SendMessageW(tree_, WM_GETFONT, 0, 0) != g.font) {
+            treeDpi_ = g.dpi;
+            SendMessageW(tree_, WM_SETFONT, (WPARAM)g.font, TRUE);
+            TreeView_SetIndent(tree_, S(14));
+        }
         TreeView_SetItemHeight(tree_, S(g.compact ? 20 : 25));
-        TreeView_SetIndent(tree_, S(14));
     }
     list_.MetricsChanged();
     if (!path().empty()) Layout();
