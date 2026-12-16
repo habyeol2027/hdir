@@ -15,8 +15,10 @@ using namespace core;
 
 constexpr UINT WM_LOADED = WM_APP + 10, WM_TREE_LOADED = WM_APP + 11, WM_END_EDIT = WM_APP + 12, WM_CHANGED = WM_APP + 13, WM_GIT = WM_APP + 14,
                WM_MEASURED = WM_APP + 15;
-enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER };
+enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER, ID_VIEW };
 enum { TIMER_LOADING = 1, TIMER_CHANGED };
+
+constexpr int kThumbSizes[] = {96, 128, 192, 256};
 
 struct Panel::Loaded {
     unsigned gen;
@@ -56,12 +58,14 @@ void Panel::Create(HWND parent) {
                     GetModuleHandleW(nullptr), this);
     btns_.Attach(hwnd_);
     btns_.items = {{ID_SIDE, 0xE90C, L"", L"사이드바 (F9)"}, {ID_DRIVE, 0, L"C:", L"드라이브 선택"},
+                   {ID_VIEW, 0xE8A9, L"", L"썸네일뷰 (Ctrl+Shift+F1)"},
                    {ID_FILTER, 0xE71C, L"", L"빠른 필터 (Ctrl+S)"}, {ID_STAR, 0xE734, L"", L"즐겨찾기에 추가"}};
     list_.onOpen = [this](int i) { OpenItem(i); };
     list_.onFocus = [this] { if (onFocus) onFocus(); };
     list_.onChange = [this] { if (onChange) onChange(); };
     list_.onSort = [this](SortBy b) { SortByColumn(b); };
     list_.onEscape = [this] { CloseFilter(); };
+    list_.onZoom = [this](int step) { ZoomThumbs(step); };
     list_.onMeasure = [this](const Names& n) { MeasureFolders(n); };
     list_.Create(hwnd_);
     listDrop_.where = [this](POINT p) {
@@ -85,6 +89,7 @@ void Panel::LoadSettings(const Settings& s, const std::string& p, const std::wst
         tabs_[i].path = NormalizePath(s.Get(k), L"C:\\");
         tabs_[i].sort.by = (SortBy)std::clamp(s.GetInt(k + ".sort", 0), 0, 3);
         tabs_[i].sort.desc = s.GetInt(k + ".desc", 0) != 0;
+        if (int v = s.GetInt(k + ".thumb", 0); v > 0) tabs_[i].thumb = std::clamp(v, kThumbSizes[0], kThumbSizes[3]);
     }
     tab_ = std::clamp(s.GetInt(p + "active", 0), 0, n - 1);
     sideW_ = std::clamp(s.GetInt(p + "sideWidth", 200), 100, 800);
@@ -102,6 +107,7 @@ void Panel::SaveSettings(Settings& s, const std::string& p) const {
         s.Set(k, tabs_[i].path);
         s.SetInt(k + ".sort", (int)tabs_[i].sort.by);
         s.SetInt(k + ".desc", tabs_[i].sort.desc);
+        s.SetInt(k + ".thumb", tabs_[i].thumb);
     }
     s.SetInt(p + "active", tab_);
     s.SetInt(p + "sidebar", sidebar_);
@@ -190,6 +196,8 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     if (!r->refresh) { CloseFilter(); Watch(); StopMeasuring(); PushRecent(g.recent, r->path, 30); }
     if (!r->refresh) Layout();  // first, so the list knows its height when it places the cursor
     list_.sort = t.sort;
+    list_.folder = inArchive() ? L"" : t.path;
+    list_.SetThumbs(t.thumb);
     list_.SetItems(std::move(r->r.entries), r->refresh && r->focus.empty() ? list_.CursorName() : r->focus, r->refresh);
     if (!r->refresh) SyncTree();
     if (!same) { git_ = {}; list_.SetMarks({}, false); }
@@ -325,6 +333,20 @@ void Panel::SortByColumn(SortBy by) {
     list_.Sort(s);
 }
 
+void Panel::ToggleThumbs() { SetThumbs(tab().thumb ? 0 : g.thumb); }
+
+void Panel::ZoomThumbs(int step) {
+    int i = 0;
+    while (i < 3 && kThumbSizes[i] < tab().thumb) ++i;
+    SetThumbs(g.thumb = kThumbSizes[std::clamp(i + step, 0, 3)]);
+}
+
+void Panel::SetThumbs(int size) {
+    tab().thumb = size;
+    list_.SetThumbs(size);
+    Layout();  // the button
+}
+
 // ---- Tabs ----
 
 void Panel::NewTab() {
@@ -372,7 +394,7 @@ void Panel::EditPath() {
     RECT c;
     GetClientRect(hwnd_, &c);
     int x = (int)btns_.Find(ID_DRIVE)->rc.right + S(8), y = TabsH() + S(10);
-    c.right = btns_.Find(ID_FILTER)->rc.left;
+    c.right = btns_.Find(ID_VIEW)->rc.left;
     edit_ = CreateWindowExW(0, L"EDIT", path().c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, x, y,
                             (int)c.right - x - S(8), S(19), hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(edit_, WM_SETFONT, (WPARAM)g.font, 0);
@@ -620,7 +642,7 @@ void Panel::LayoutCrumbs() {
     crumbs_.clear();
     RECT c;
     GetClientRect(hwnd_, &c);
-    int x0 = (int)btns_.Find(ID_DRIVE)->rc.right + S(6), right = (int)btns_.Find(ID_FILTER)->rc.left - S(6), y = TabsH() + S(5), h = S(28);
+    int x0 = (int)btns_.Find(ID_DRIVE)->rc.right + S(6), right = (int)btns_.Find(ID_VIEW)->rc.left - S(6), y = TabsH() + S(5), h = S(28);
     HDC dc = GetDC(hwnd_);
     auto v = Breadcrumbs(path());
     std::vector<int> w;
@@ -657,6 +679,9 @@ void Panel::Layout() {
     star->rc = {W - S(35), top + S(5), W - S(5), top + S(33)};
     filter->rc = {W - S(67), top + S(5), W - S(37), top + S(33)};
     filter->checked = filter_ != nullptr;
+    Button* view = btns_.Find(ID_VIEW);
+    view->rc = {W - S(99), top + S(5), W - S(69), top + S(33)};
+    view->checked = thumbs();
     bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
     star->glyph = fav ? 0xE735 : 0xE734;
     star->tip = fav ? L"즐겨찾기에서 제거" : L"즐겨찾기에 추가";
@@ -1113,6 +1138,7 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             if (const Button* b = btns_.Hit(pt)) {
                 if (b->id == ID_SIDE) ToggleSidebar();
                 else if (b->id == ID_STAR) ToggleFavourite(path());
+                else if (b->id == ID_VIEW) ToggleThumbs();
                 else if (b->id == ID_FILTER) filter_ ? CloseFilter() : OpenFilter();
                 else DriveMenu();
                 return 0;

@@ -1,5 +1,7 @@
 #include "ui/file_list.h"
 
+#include <commoncontrols.h>
+#include <shellapi.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -7,6 +9,7 @@
 
 #include "core/filter.h"
 #include "core/path_util.h"
+#include "ui/thumbs.h"
 #include "ui/widgets.h"
 
 namespace ui {
@@ -63,7 +66,7 @@ void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusNam
     clicked_ = false;
     hot_ = -1;
     top_ = keep ? oldTop : 0;
-    if (cursor_ >= top_ + Visible()) top_ = cursor_ - Visible() / 2;
+    if (int line = Cells().LineOf(cursor_); line >= top_ + Visible()) top_ = line - Visible() / 2;
     UpdateScroll();
     Changed();
 }
@@ -89,7 +92,7 @@ void FileList::SetFilter(const std::wstring& q) {
     for (size_t i = 0; i < items_.size(); ++i) if (items_[i].name == name) cursor_ = (int)i;
     anchor_ = cursor_;
     hot_ = -1;
-    top_ = std::max(0, cursor_ - Visible() / 2);
+    top_ = std::max(0, Cells().LineOf(cursor_) - Visible() / 2);
     UpdateScroll();
     Changed();
 }
@@ -98,7 +101,7 @@ int FileList::RowAtScreen(POINT p) const {
     RECT r;
     GetClientRect(hwnd_, &r);
     ScreenToClient(hwnd_, &p);
-    return PtInRect(&r, p) ? HitRow(p.y) : -1;
+    return PtInRect(&r, p) ? HitRow(p.x, p.y) : -1;
 }
 
 void FileList::ShowDrop(int row) {
@@ -131,14 +134,41 @@ int FileList::Visible() const {
     GetClientRect(hwnd_, &r);
     return std::max(1, ((int)r.bottom - HeadH()) / RowH());
 }
-int FileList::HitRow(int y) const {
+int FileList::Cols() const {
+    if (!thumb_) return 1;
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    return std::max(1, ((int)r.right - S(8)) / (S(thumb_) + S(16)));
+}
+RECT FileList::CellRect(int i) const {  // relative to the window, also when scrolled out of it
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    int n = Cols(), w = std::max(1, ((int)r.right - S(8)) / n), x = S(4) + i % n * w, y = HeadH() + (i / n - top_) * RowH();
+    return {x, y, x + w, y + RowH()};
+}
+int FileList::HitRow(int x, int y) const {
     if (y < HeadH()) return -1;
-    int i = top_ + (y - HeadH()) / RowH();
-    return i < (int)items_.size() ? i : -1;
+    int line = (y - HeadH()) / RowH();
+    if (!thumb_) return Cells().At(0, line, top_);
+    RECT c = CellRect(0);
+    return x < c.left ? -1 : Cells().At((x - c.left) / (int)(c.right - c.left), line, top_);
+}
+void FileList::SetThumbs(int size) {
+    if (size == thumb_) return;
+    EndRename(false);
+    thumb_ = size;
+    cols_ = Cols();
+    hot_ = -1;
+    top_ = std::max(0, Cells().LineOf(cursor_) - Visible() / 2);
+    if (!size) WantThumbs(hwnd_, {}, 0);
+    UpdateScroll();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void FileList::UpdateScroll() {
-    top_ = std::clamp(top_, 0, std::max(0, (int)items_.size() - Visible()));
-    SCROLLINFO si{sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, std::max(0, (int)items_.size() - 1), (UINT)Visible(), top_, 0};
+    if (int n = Cols(); n != cols_) { top_ = core::Grid::Retop(top_, cols_, n); cols_ = n; }
+    int lines = Cells().Lines();
+    top_ = std::clamp(top_, 0, std::max(0, lines - Visible()));
+    SCROLLINFO si{sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, std::max(0, lines - 1), (UINT)Visible(), top_, 0};
     SetScrollInfo(hwnd_, SB_VERT, &si, TRUE);
 }
 void FileList::ScrollTo(int t) {
@@ -158,8 +188,9 @@ void FileList::MoveCursor(int i, bool extend) {
     cursor_ = std::clamp(i, 0, (int)items_.size() - 1);
     if (extend) MarkRange(anchor_, cursor_); else anchor_ = cursor_;
     clicked_ = false;
-    if (cursor_ < top_) top_ = cursor_;
-    if (cursor_ >= top_ + Visible()) top_ = cursor_ - Visible() + 1;
+    int line = Cells().LineOf(cursor_);
+    if (line < top_) top_ = line;
+    if (line >= top_ + Visible()) top_ = line - Visible() + 1;
     UpdateScroll();
     Changed();
 }
@@ -225,9 +256,15 @@ void FileList::BeginRename() {
     int cs, cd, y = HeadH() + (cursor_ - top_) * RowH(), h = std::min(S(23), RowH()), x = S(10) + S(16) + S(4);
     Columns(r.right, cs, cd);
     editing_ = e.name;
-    edit_ = CreateWindowExW(0, L"EDIT", e.name.c_str(), WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, x,
-                            y + (RowH() - h) / 2, (int)r.right - cs - cd - x - S(6), h, hwnd_, nullptr,
-                            GetModuleHandleW(nullptr), nullptr);
+    RECT at{x, y + (RowH() - h) / 2, r.right - cs - cd - S(6), 0};
+    if (thumb_) {
+        at = CellRect(cursor_);
+        h = S(23);
+        at.top += S(thumb_) + S(12);
+        InflateRect(&at, -S(2), 0);
+    }
+    edit_ = CreateWindowExW(0, L"EDIT", e.name.c_str(), WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, at.left, at.top,
+                            at.right - at.left, h, hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(edit_, WM_SETFONT, (WPARAM)g.font, 0);
     SetWindowSubclass(edit_, EditProc, 1, (DWORD_PTR)this);
     int stem = e.isDir() ? (int)e.name.size() : (int)(e.ext() - e.name.c_str());
@@ -269,6 +306,80 @@ static std::wstring DateText(const FILETIME& ft) {
     return b;
 }
 
+wchar_t FileList::GitMark(const core::Entry& e, COLORREF& c) const {
+    const Theme& t = g.th;
+    if (e.isParent()) return 0;
+    wchar_t mark = allNew_ ? L'?' : 0;
+    if (!allNew_ && !git_.empty()) {
+        std::wstring low = e.name;
+        CharLowerBuffW(low.data(), (DWORD)low.size());
+        if (auto f = git_.find(low); f != git_.end()) mark = f->second;
+    }
+    c = mark == L'!' ? (t.dark ? RGB(255, 120, 110) : RGB(196, 43, 28))
+        : mark == L'?' || mark == L'A' ? (t.dark ? RGB(115, 201, 145) : RGB(30, 132, 73))
+                                       : (t.dark ? RGB(226, 192, 141) : RGB(176, 96, 0));
+    return mark == L'*' ? L'●' : mark == L'?' ? L'N' : mark;
+}
+
+void FileList::PaintThumbs(HDC dc, const RECT& rc) {
+    const Theme& t = g.th;
+    static IImageList* big = [] {  // the same numbers as in g.icons
+        IImageList* l = nullptr;
+        SHGetImageList(SHIL_EXTRALARGE, __uuidof(IImageList), (void**)&l);
+        return l;
+    }();
+    const int side = S(thumb_), n = (int)items_.size(), first = std::min(n, top_ * Cols());
+    const int last = std::min(n, first + (((int)rc.bottom - HeadH()) / RowH() + 1) * Cols());
+    std::vector<ThumbWish> wishes;
+    std::vector<int> at(last - first, -1);
+    if (!folder.empty())
+        for (int i = first; i < last; ++i)
+            if (!items_[i].isDir()) { at[i - first] = (int)wishes.size(); wishes.push_back({core::JoinPath(folder, items_[i].name), &items_[i]}); }
+    auto thumbs = WantThumbs(hwnd_, wishes, side);
+
+    HDC mem = CreateCompatibleDC(dc);
+    for (int i = first; i < last; ++i) {
+        const auto& e = items_[i];
+        RECT c = CellRect(i);
+        InflateRect(&c, -S(2), -S(2));
+        COLORREF bg = i == drop_ ? t.accentBg : e.marked ? (active_ ? t.accentBg : t.inactiveBg) : i == hot_ ? t.hover : t.surface;
+        if (i == cursor_) Round(dc, c, bg, active_ ? t.accent : t.border, 3);
+        else if (bg != t.surface) Fill(dc, c, bg);
+
+        int mid = (c.left + c.right) / 2, y = c.top + S(5);
+        const Thumb* th = at[i - first] < 0 ? nullptr : thumbs[at[i - first]];
+        if (th && th->bmp) {
+            int w = th->w, h = th->h;
+            if (w > side || h > side) {
+                double k = std::min((double)side / w, (double)side / h);
+                w = std::max(1, (int)(w * k));
+                h = std::max(1, (int)(h * k));
+            }
+            HGDIOBJ old = SelectObject(mem, th->bmp);
+            BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)(e.isHidden() ? 128 : 255), AC_SRC_ALPHA};
+            AlphaBlend(dc, mid - w / 2, y + (side - h) / 2, w, h, mem, 0, 0, th->w, th->h, bf);
+            SelectObject(mem, old);
+        } else if (big) {
+            int w = 0, h = 0;
+            big->GetIconSize(&w, &h);
+            ImageList_DrawEx((HIMAGELIST)big, IconFor(e), dc, mid - w / 2, y + (side - h) / 2, 0, 0, CLR_NONE, bg,
+                             ILD_TRANSPARENT | (e.isHidden() ? ILD_BLEND50 : 0));
+        }
+        COLORREF k;
+        if (wchar_t mark = GitMark(e, k)) {
+            RECT m{c.right - S(20), c.top + S(2), c.right - S(2), c.top + S(20)};
+            Round(dc, m, t.surface, t.surface, 3);
+            Text(dc, std::wstring(1, mark), m, k, mark == L'●' ? g.font : g.bold, DT_CENTER);
+        }
+        RECT r{c.left + S(4), y + side + S(4), c.right - S(4), c.bottom - S(1)};
+        HGDIOBJ f = SelectObject(dc, e.marked ? g.bold : g.font);
+        SetTextColor(dc, e.marked ? t.accent : e.isHidden() ? t.dim : t.text);
+        DrawTextW(dc, e.name.c_str(), (int)e.name.size(), &r, DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS | DT_NOPREFIX);
+        SelectObject(dc, f);
+    }
+    DeleteDC(mem);
+}
+
 void FileList::Paint() {
     Painter p(hwnd_);
     const Theme& t = g.th;
@@ -293,6 +404,7 @@ void FileList::Paint() {
         Text(p.dc, loading ? L"읽는 중…" : filtered() ? L"필터에 맞는 항목이 없습니다." : L"빈 폴더입니다.", {pad, hh + S(8), w - pad, hh + S(8) + rh}, t.dim, g.font);
         return;
     }
+    if (thumb_) return PaintThumbs(p.dc, p.rc);
     int iw = 16, ih = 16;
     for (int i = top_, y = hh; i < (int)items_.size() && y < p.rc.bottom; ++i, y += rh) {
         const auto& e = items_[i];
@@ -312,17 +424,9 @@ void FileList::Paint() {
         int nameEnd = xSize - S(6);
         if ((allNew_ || !git_.empty()) && !e.isParent()) {
             nameEnd -= S(18);
-            wchar_t mark = allNew_ ? L'?' : 0;
-            if (!allNew_) {
-                std::wstring low = e.name;
-                CharLowerBuffW(low.data(), (DWORD)low.size());
-                if (auto f = git_.find(low); f != git_.end()) mark = f->second;
-            }
-            COLORREF k = mark == L'!' ? (t.dark ? RGB(255, 120, 110) : RGB(196, 43, 28))
-                         : mark == L'?' || mark == L'A' ? (t.dark ? RGB(115, 201, 145) : RGB(30, 132, 73))
-                                                        : (t.dark ? RGB(226, 192, 141) : RGB(176, 96, 0));
-            const wchar_t s[2] = {mark == L'*' ? L'●' : mark == L'?' ? L'N' : mark, 0};
-            if (mark) Text(p.dc, s, {nameEnd, y, nameEnd + S(16), y + rh}, k, mark == L'*' ? g.font : g.bold, DT_CENTER);
+            COLORREF k;
+            if (wchar_t mark = GitMark(e, k))
+                Text(p.dc, std::wstring(1, mark), {nameEnd, y, nameEnd + S(16), y + rh}, k, mark == L'●' ? g.font : g.bold, DT_CENTER);
         }
         Text(p.dc, e.name, {pad + iw + S(8), y, nameEnd, y + rh}, c, e.marked ? g.bold : g.font);
         if (e.isParent()) continue;
@@ -345,6 +449,8 @@ LRESULT CALLBACK FileList::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
     switch (m) {
         case WM_PAINT: Paint(); return 0;
+        case WM_THUMB: if (thumb_) InvalidateRect(hwnd_, nullptr, FALSE); return 0;
+        case WM_DESTROY: WantThumbs(hwnd_, {}, 0); break;
         case WM_ERASEBKGND: return 1;
         case WM_SIZE: UpdateScroll(); InvalidateRect(hwnd_, nullptr, FALSE); return 0;
         case WM_GETDLGCODE: return DLGC_WANTARROWS | DLGC_WANTCHARS;
@@ -367,7 +473,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 case SB_PAGEDOWN: t += Visible(); break;
                 case SB_THUMBTRACK: t = si.nTrackPos; break;  // 32-bit, unlike HIWORD(w)
                 case SB_TOP: t = 0; break;
-                case SB_BOTTOM: t = (int)items_.size(); break;
+                case SB_BOTTOM: t = Cells().Lines(); break;
             }
             ScrollTo(t);
             return 0;
@@ -375,7 +481,14 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSEWHEEL: {
             UINT lines = 3;
             SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
-            int per = lines == WHEEL_PAGESCROLL ? Visible() : (int)lines;
+            if (thumb_ && (w & MK_CONTROL)) {
+                zoom_ += GET_WHEEL_DELTA_WPARAM(w);
+                int n = zoom_ / WHEEL_DELTA;
+                zoom_ -= n * WHEEL_DELTA;
+                if (n && onZoom) onZoom(n);
+                return 0;
+            }
+            int per = lines == WHEEL_PAGESCROLL ? Visible() : thumb_ ? 1 : (int)lines;
             wheel_ += GET_WHEEL_DELTA_WPARAM(w) * per;
             int n = wheel_ / WHEEL_DELTA;
             wheel_ -= n * WHEEL_DELTA;
@@ -387,13 +500,14 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             int i = cursor_;
             if (l == -1) {  // from the keyboard: at the cursor row
                 if (!items_.empty()) MoveCursor(cursor_, false);
-                p = {S(40), HeadH() + (cursor_ - top_ + 1) * RowH()};
+                RECT c = CellRect(cursor_);
+                p = {c.left + S(36), thumb_ ? (c.top + c.bottom) / 2 : c.bottom};
                 ClientToScreen(hwnd_, &p);
             } else {
                 POINT c = p;
                 ScreenToClient(hwnd_, &c);
                 if (c.y >= 0 && c.y < HeadH()) return 0;
-                i = HitRow(c.y);
+                i = HitRow(c.x, c.y);
             }
             bool background = i < 0 || i >= (int)items_.size() || items_[i].isParent();
             if (onMenu) onMenu(p, background);
@@ -410,7 +524,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 if (onDrag && !Selected().empty()) onDrag();
                 return 0;
             }
-            int i = HitRow(GET_Y_LPARAM(l));
+            int i = HitRow(GET_X_LPARAM(l), GET_Y_LPARAM(l));
             if (i != hot_) { hot_ = i; InvalidateRect(hwnd_, nullptr, FALSE); }
             TRACKMOUSEEVENT tm{sizeof tm, TME_LEAVE, hwnd_, 0};
             TrackMouseEvent(&tm);
@@ -433,7 +547,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 onSort(x >= r.right - cd ? SortBy::Date : x >= r.right - cd - cs ? SortBy::Size : SortBy::Name);
                 return 0;
             }
-            int i = HitRow(y);
+            int i = HitRow(x, y);
             if (i < 0) { if (m == WM_LBUTTONDOWN) { ClearMarks(); Changed(); } return 0; }
             bool ctrl = w & MK_CONTROL, shift = w & MK_SHIFT;
             pressed_ = m == WM_LBUTTONDOWN;
@@ -460,7 +574,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
         }
         case WM_LBUTTONDBLCLK: {
             if (GET_Y_LPARAM(l) < HeadH()) return Handle(WM_LBUTTONDOWN, w, l);
-            int i = HitRow(GET_Y_LPARAM(l));
+            int i = HitRow(GET_X_LPARAM(l), GET_Y_LPARAM(l));
             pressed_ = false;
             if (i >= 0 && onOpen) onOpen(i);
             return 0;
@@ -480,10 +594,14 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             if (items_.empty()) break;
             bool shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
             switch (w) {
-                case VK_UP: MoveCursor(cursor_ - 1, shift); return 0;
-                case VK_DOWN: MoveCursor(cursor_ + 1, shift); return 0;
-                case VK_PRIOR: MoveCursor(cursor_ - Visible(), shift); return 0;
-                case VK_NEXT: MoveCursor(cursor_ + Visible(), shift); return 0;
+                case VK_LEFT: case VK_RIGHT:
+                    if (!thumb_) break;
+                    MoveCursor(Cells().Move(cursor_, w == VK_LEFT ? -1 : 1, 0), shift);
+                    return 0;
+                case VK_UP: MoveCursor(Cells().Move(cursor_, 0, -1), shift); return 0;
+                case VK_DOWN: MoveCursor(Cells().Move(cursor_, 0, 1), shift); return 0;
+                case VK_PRIOR: MoveCursor(Cells().Move(cursor_, 0, -Visible()), shift); return 0;
+                case VK_NEXT: MoveCursor(Cells().Move(cursor_, 0, Visible()), shift); return 0;
                 case VK_HOME: MoveCursor(0, shift); return 0;
                 case VK_END: MoveCursor((int)items_.size() - 1, shift); return 0;
                 case VK_INSERT: Toggle(cursor_); MoveCursor(cursor_ + 1, false); return 0;

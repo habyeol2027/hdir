@@ -11,6 +11,7 @@
 #include "core/zip.h"
 #include "ui/dialog.h"
 #include "ui/palette.h"
+#include "ui/thumbs.h"
 #include "ui/tool_window.h"
 #include "ui/tools.h"
 #include "ui/viewer.h"
@@ -30,7 +31,7 @@ enum Cmd {
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
     C_PALETTE, C_USAGE, C_SPACES, C_SPACE_SAVE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
-    C_DIFF, C_HASH
+    C_DIFF, C_HASH, C_THUMBS
 };
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK };
 
@@ -80,6 +81,7 @@ static const struct { int id; const wchar_t *title, *keys, *find; } kCommands[] 
     {C_SORT_EXT, L"확장자순 정렬", L"Ctrl+F4", L"sort"},
     {C_SORT_DATE, L"날짜순 정렬", L"Ctrl+F5", L"sort"},
     {C_SORT_SIZE, L"크기순 정렬", L"Ctrl+F6", L"sort"},
+    {C_THUMBS, L"썸네일뷰 켜기/끄기", L"Ctrl+Shift+F1", L"미리보기 사진 이미지 아이콘 thumbnail grid"},
     {C_HIDDEN, L"숨김 파일 표시/숨기기", L"Ctrl+H", L"hidden"},
     {C_GIT, L"Git 상태 표시/숨기기", L"", L"git"},
     {C_COMPACT, L"목록 촘촘하게/넓게", L"", L"compact"},
@@ -97,6 +99,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.mode = (ThemeMode)std::clamp(set_.GetInt("theme", 0), 0, 2);
     g.showHidden = set_.GetInt("showHidden", 0) != 0;
     g.compact = set_.GetInt("compact", 0) != 0;
+    g.thumb = std::clamp(set_.GetInt("thumb", 128), 96, 256);
     split_ = std::clamp(set_.GetInt("split", 500), 150, 850);
     editor_ = set_.Get("editor");
     g.git = set_.GetInt("git", 1) != 0;
@@ -215,6 +218,7 @@ void MainWindow::Save() {
     s.SetInt("theme", (int)g.mode);
     s.SetInt("showHidden", g.showHidden);
     s.SetInt("compact", g.compact);
+    s.SetInt("thumb", g.thumb);
     s.SetInt("split", split_);
     s.SetInt("activePanel", active_);
     s.SetInt("git", g.git);
@@ -417,6 +421,7 @@ void MainWindow::SettingsMenu() {
     add(C_THEME_LIGHT, L"밝은 테마", g.mode == ThemeMode::Light);
     add(C_THEME_DARK, L"어두운 테마", g.mode == ThemeMode::Dark);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    add(C_THUMBS, L"썸네일뷰\tCtrl+Shift+F1", cur().thumbs());
     add(C_HIDDEN, L"숨김 파일 표시\tCtrl+H", g.showHidden);
     add(C_GIT, L"Git 상태 표시", g.git);
     add(C_COMPACT, L"목록 촘촘하게", g.compact);
@@ -443,7 +448,8 @@ void MainWindow::Command(int id) {
     switch (id) {
         case C_BACK: p.Back(); break;
         case C_FWD: p.Forward(); break;
-        case C_REFRESH: p.Refresh(); break;
+        case C_REFRESH: RetryThumbs(); p.Refresh(); break;
+        case C_THUMBS: p.ToggleThumbs(); break;
         case C_UP: p.GoUp(); break;
         case C_ROOT: p.GoRoot(); break;
         case C_PATH: p.EditPath(); break;
@@ -1307,7 +1313,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_F4, 2, C_NEWFILE}, {'C', 3, C_COPY_PATH}, {'C', 6, C_COPY_NAME}, {VK_OEM_3, 1, C_TERMINAL}, {VK_DOWN, 4, C_RECENT},
         {VK_F8, 2, C_DELETE_FOREVER}, {VK_DELETE, 2, C_DELETE_FOREVER}, {VK_F2, 0, C_RENAME}, {VK_F6, 2, C_RENAME},
         {'Z', 1, C_UNDO}, {'D', 1, C_FAVS}, {'S', 1, C_FILTER}, {'C', 1, C_CLIP_COPY}, {'X', 1, C_CLIP_CUT}, {'V', 1, C_PASTE},
-        {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
+        {VK_F1, 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP}, {VK_PRIOR, 1, C_UP},
         {'T', 1, C_TAB_NEW}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN},
         {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_PALETTE}, {'Q', 1, C_QUICK}, {'W', 3, C_SPACES}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {VK_F7, 4, C_SEARCH},

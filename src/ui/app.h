@@ -25,6 +25,7 @@ struct App {
     UINT dpi = 96;
     HFONT font = nullptr, bold = nullptr, glyph = nullptr;
     HIMAGELIST icons = nullptr;  // owned by the shell
+    int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
     bool showHidden = false, compact = false, git = true;
     HWND main = nullptr;
     std::vector<Favourite> favs;

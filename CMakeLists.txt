@@ -35,7 +35,7 @@ target_link_libraries(hdir_core PUBLIC zlib_static shell32 ole32 uuid bcrypt)
 target_include_directories(hdir_core PUBLIC src)
 
 add_executable(hdir WIN32
-  src/main.cpp src/ui/app.cpp src/ui/widgets.cpp src/ui/file_list.cpp
+  src/main.cpp src/ui/app.cpp src/ui/widgets.cpp src/ui/file_list.cpp src/ui/thumbs.cpp
   src/ui/panel.cpp src/ui/main_window.cpp src/ui/dialog.cpp src/ui/jobs.cpp
   src/ui/shell.cpp src/ui/viewer.cpp src/ui/tool_window.cpp src/ui/search_window.cpp
   src/ui/rename_window.cpp src/ui/compare_window.cpp src/ui/usage_window.cpp
@@ -73,6 +73,10 @@ add_executable(hdir_test_compare tests/test_compare.cpp)
 target_link_libraries(hdir_test_compare PRIVATE hdir_core)
 add_test(NAME compare COMMAND hdir_test_compare)
 
+add_executable(hdir_test_thumbs tests/test_thumbs.cpp src/ui/thumbs.cpp)
+target_link_libraries(hdir_test_thumbs PRIVATE hdir_core shell32 ole32 gdi32 user32 uuid)
+add_test(NAME thumbs COMMAND hdir_test_thumbs)
+
 # With only Windows itself in the path, a DLL of the toolchain that slipped in makes the tests fail.
 if(WIN32)
   set(test_path "$ENV{SystemRoot}/System32")
@@ -80,7 +84,7 @@ if(WIN32)
   if(GIT_CMD)
     string(APPEND test_path "\\;$ENV{ProgramFiles}/Git/cmd")
   endif()
-  set_tests_properties(core ops text drop tools extras compare PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
+  set_tests_properties(core ops text drop tools extras compare thumbs PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
 endif()
 
 # cpack --config build/CPackConfig.cmake: the ZIP to give away. The notices must go along with the program.

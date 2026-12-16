@@ -5,11 +5,13 @@
 #include <vector>
 
 #include "core/filter.h"
+#include "core/grid.h"
 #include "ui/app.h"
 
 namespace ui {
 
 // Draws only the visible rows, so the cost does not depend on the folder size.
+// With thumbnails a row ("line") holds several items; all that counts rows works for both.
 // As in Total Commander, the cursor row and the marked rows are separate.
 class FileList {
 public:
@@ -19,6 +21,7 @@ public:
     std::function<void(const std::wstring& from, const std::wstring& to)> onRename;
     std::function<void(POINT screen, bool background)> onMenu;
     std::function<void()> onDrag, onEscape;
+    std::function<void(int step)> onZoom;  // Ctrl+wheel on thumbnails
     std::function<void(const std::vector<std::wstring>&)> onMeasure;  // Space on a folder: its size is wanted
 
     void Create(HWND parent);
@@ -29,6 +32,7 @@ public:
     void Sort(core::SortSpec spec);
     void SetActive(bool a);
     void MetricsChanged();
+    void SetThumbs(int size);  // in 96-DPI pixels; 0: an ordinary list
     std::vector<std::wstring> Selected() const;  // marked names, or else the one under the cursor
     void Unmark() { ClearMarks(); Changed(); }
     int MarkMatching(const core::NamePattern& p, bool mark, bool folders);  // how many rows changed
@@ -55,6 +59,7 @@ public:
     void SetMarks(std::unordered_map<std::wstring, wchar_t> m, bool allNew);
 
     core::SortSpec sort;
+    std::wstring folder;  // to read thumbnails from; "" inside a ZIP file, which has only icons
     bool loading = false, blank = false;  // blank: say nothing about the missing rows yet
 
 private:
@@ -63,6 +68,7 @@ private:
     static LRESULT CALLBACK EditProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
     void EndRename(bool commit);
     void Paint();
+    void PaintThumbs(HDC dc, const RECT& rc);
     void UpdateScroll();
     void ScrollTo(int top);
     void MoveCursor(int i, bool extend);
@@ -72,10 +78,14 @@ private:
     void Toggle(int i);
     void Find(wchar_t c);
     void Changed();
-    int RowH() const { return S(g.compact ? 21 : 27); }
+    int RowH() const { return thumb_ ? S(thumb_) + S(50) : S(g.compact ? 21 : 27); }
+    int Cols() const;
+    core::Grid Cells() const { return {Cols(), (int)items_.size()}; }
+    RECT CellRect(int i) const;
     int HeadH() const { return S(26); }
     int Visible() const;
-    int HitRow(int y) const;
+    int HitRow(int x, int y) const;
+    wchar_t GitMark(const core::Entry& e, COLORREF& c) const;  // 0: none
     void Columns(int width, int& size, int& date) const;
 
     HWND hwnd_ = nullptr, edit_ = nullptr;
@@ -87,7 +97,8 @@ private:
     int drop_ = DropNone;
     bool pressed_ = false, clearOnUp_ = false;
     POINT press_{};
-    int cursor_ = 0, top_ = 0, anchor_ = 0, hot_ = -1, wheel_ = 0;
+    int thumb_ = 0, cols_ = 1;  // cols_: those that top_ was counted with
+    int cursor_ = 0, top_ = 0, anchor_ = 0, hot_ = -1, wheel_ = 0, zoom_ = 0;
     bool active_ = false, clicked_ = false;
     std::wstring typed_;
     DWORD typedAt_ = 0;

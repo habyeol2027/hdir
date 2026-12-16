@@ -70,6 +70,8 @@ public:
     void CloseFilter();
     void OpenItem(int i);
     void SortByColumn(core::SortBy by);
+    void ToggleThumbs();  // of the open tab
+    bool thumbs() const { return tab().thumb != 0; }
     void SetActive(bool a);
     void Restyle();  // theme, fonts, density, or DPI changed
 
@@ -78,6 +80,7 @@ private:
         std::wstring path, focus;
         std::vector<std::wstring> back, fwd;
         core::SortSpec sort;
+        int thumb = 0;  // size of the thumbnails, 0: a list
     };
     struct Node {
         unsigned id;
@@ -101,6 +104,8 @@ private:
     void StartLoad(const std::wstring& path, const std::wstring& focus, Hist h, bool refresh);
     void OnLoaded(std::unique_ptr<Loaded> r);
     void SwitchTab(int i);
+    void ZoomThumbs(int step);
+    void SetThumbs(int size);
     void Leave();  // another tab is being opened: its path must never meet the old list
     void EndEdit(bool go);
     void MeasureNext();
