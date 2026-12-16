@@ -47,7 +47,7 @@ private:
     void MoveTo(int row);
     void Step(int row);  // by a key; marks the rows on the way when Shift is down
     std::vector<int> Edges(int width) const;
-    int RowH() const { return S(g.compact ? 21 : 25); }
+    int RowH() const { return RowHeight(25); }
     int HeadH() const { return S(26); }
     int Visible() const;
 

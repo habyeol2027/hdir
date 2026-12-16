@@ -23,7 +23,7 @@ using namespace core;
 enum Cmd {
     C_BACK = 100, C_FWD, C_REFRESH, C_SETTINGS, C_SEARCH,
     C_VIEW, C_EDIT, C_COPY, C_MOVE, C_NEWDIR, C_DELETE,
-    C_SWITCH, C_UP, C_ROOT, C_PATH, C_SIDEBAR, C_SWAP, C_HIDDEN, C_COMPACT,
+    C_SWITCH, C_UP, C_ROOT, C_PATH, C_SIDEBAR, C_SWAP, C_HIDDEN, C_ROWS, C_ROWS_LAST = C_ROWS + 2,  // in the order of g.density
     C_TAB_NEW, C_TAB_CLOSE, C_TAB_NEXT, C_TAB_PREV, C_DRIVE_L, C_DRIVE_R,
     C_SORT_NAME, C_SORT_EXT, C_SORT_DATE, C_SORT_SIZE,
     C_THEME_SYS, C_THEME_LAST = C_THEME_SYS + kThemes - 1,  // in the order of ThemeMode
@@ -84,7 +84,9 @@ static const struct { int id; Msg title, keys, find; } kCommands[] = {
     {C_THUMBS, Mark(L"Thumbnails on/off"), L"Ctrl+Shift+F1", Mark(L"preview pictures images icons grid")},
     {C_HIDDEN, Mark(L"Show/hide hidden files"), L"Ctrl+H", L""},
     {C_GIT, Mark(L"Show/hide the Git status"), L"", L""},
-    {C_COMPACT, Mark(L"Dense/roomy list"), L"", L"compact"},
+    {C_ROWS, Mark(L"Normal row spacing"), L"", L"roomy list"},
+    {C_ROWS + 1, Mark(L"Dense row spacing"), L"", L"compact list"},
+    {C_ROWS + 2, Mark(L"Very dense row spacing"), L"", L"compact list"},
     {C_THEME_SYS, Mark(L"Follow the Windows theme"), L"", L""},
     {C_THEME_SYS + 1, Mark(L"Light theme"), L"", L""},
     {C_THEME_SYS + 2, Mark(L"Dark theme"), L"", Mark(L"night")},
@@ -127,7 +129,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     SetLanguage(language_);
     g.mode = (ThemeMode)std::clamp(set_.GetInt("theme", 0), 0, kThemes - 1);
     g.showHidden = set_.GetInt("showHidden", 0) != 0;
-    g.compact = set_.GetInt("compact", 0) != 0;
+    g.density = std::clamp(set_.GetInt("compact", 0), 0, 2);
     g.thumb = std::clamp(set_.GetInt("thumb", 128), 32, 256);
     split_ = std::clamp(set_.GetInt("split", 500), 150, 850);
     const core::ColumnWidths usual;
@@ -277,7 +279,7 @@ void MainWindow::Save() {
     s.SetInt("theme", (int)g.mode);
     if (!language_.empty()) s.Set("language", language_);
     s.SetInt("showHidden", g.showHidden);
-    s.SetInt("compact", g.compact);
+    s.SetInt("compact", g.density);
     s.SetInt("thumb", g.thumb);
     s.SetInt("split", split_);
     s.SetInt("sizeWidth", g.columns.size);
@@ -487,6 +489,10 @@ void MainWindow::SettingsMenu() {
         AppendMenuW(themes, MF_STRING | (c.id == C_THEME_SYS + (int)g.mode ? MF_CHECKED : 0), (UINT_PTR)c.id, Tr(c.title));
     }
     AppendMenuW(m, MF_POPUP, (UINT_PTR)themes, Tr(L"Theme"));
+    HMENU rows = CreatePopupMenu();
+    for (auto& c : kCommands)
+        if (c.id >= C_ROWS && c.id <= C_ROWS_LAST) AppendMenuW(rows, MF_STRING | (c.id == C_ROWS + g.density ? MF_CHECKED : 0), (UINT_PTR)c.id, Tr(c.title));
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)rows, Tr(L"Row spacing"));
     HMENU langs = CreatePopupMenu();
     AppendMenuW(langs, MF_STRING | (language_.empty() ? MF_CHECKED : 0), C_LANG_SYS, Tr(L"Follow the Windows language"));
     AppendMenuW(langs, MF_SEPARATOR, 0, nullptr);
@@ -499,7 +505,6 @@ void MainWindow::SettingsMenu() {
     add(C_THUMBS, Keyed(Tr(L"Thumbnails"), L"Ctrl+Shift+F1"), cur().thumbs());
     add(C_HIDDEN, Keyed(Tr(L"Show hidden files"), L"Ctrl+H"), g.showHidden);
     add(C_GIT, Tr(L"Show the Git status"), g.git);
-    add(C_COMPACT, Tr(L"Dense list"), g.compact);
     add(C_TOOLBAR, Tr(L"Show the toolbar"), toolbar_.visible);
     add(C_EDITOR, std::wstring(Tr(L"Choose the editor (F4)")) + L"…", false);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
@@ -559,8 +564,10 @@ void MainWindow::Command(int id) {
             p_[0]->Refresh();
             p_[1]->Refresh();
             break;
-        case C_COMPACT:
-            g.compact = !g.compact;
+        case C_ROWS:
+        case C_ROWS + 1:
+        case C_ROWS_LAST:
+            g.density = id - C_ROWS;
             Restyle(g.dpi);
             break;
         case C_TOOLBAR:

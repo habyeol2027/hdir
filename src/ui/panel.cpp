@@ -1177,7 +1177,7 @@ void Panel::Restyle() {
             SendMessageW(tree_, WM_SETFONT, (WPARAM)g.font, TRUE);
             TreeView_SetIndent(tree_, S(14));
         }
-        TreeView_SetItemHeight(tree_, S(g.compact ? 20 : 25));
+        TreeView_SetItemHeight(tree_, RowHeight(25));
     }
     list_.MetricsChanged();
     if (!path().empty()) Layout();

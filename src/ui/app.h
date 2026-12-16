@@ -31,7 +31,8 @@ struct App {
     HIMAGELIST icons = nullptr;  // owned by the shell
     int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
     core::ColumnWidths columns;  // of both panels
-    bool showHidden = false, compact = false, git = true;
+    bool showHidden = false, git = true;
+    int density = 0;  // of the rows in all lists: 0 normal, 1 dense, 2 very dense
     HWND main = nullptr;
     std::vector<Favourite> favs;
     std::vector<std::wstring> recent;  // folders opened in either panel, the latest first
@@ -39,6 +40,8 @@ struct App {
 extern App g;
 
 inline int S(int px) { return MulDiv(px, (int)g.dpi, 96); }
+// The height of a row. The closest one leaves one pixel above and below the icons.
+inline int RowHeight(int normal) { return S(g.density == 2 ? 18 : g.density ? 21 : normal); }
 
 void InitDarkMode();               // before the first window is created
 void UpdateTheme();                // recomputes g.th from g.mode and Windows
