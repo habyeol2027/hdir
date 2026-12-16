@@ -307,7 +307,7 @@ void ToolWindow::Create(const std::wstring& title, int w, int h) {
     Layout(c.right, c.bottom);
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
-    SetFocus(focus_ ? focus_ : grid_.hwnd());
+    SetFocus(focus_ ? focus_ : Body());
 }
 
 void ToolWindow::Front() {
@@ -427,7 +427,7 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             Text(p.dc, status_, {S(14), p.rc.bottom - S(32), p.rc.right - S(14), p.rc.bottom - S(6)},
                  problem_ ? (t.dark ? RGB(255, 153, 164) : RGB(196, 43, 28)) : t.dim, g.font);
             RECT r;
-            GetWindowRect(grid_.hwnd(), &r);
+            GetWindowRect(Body(), &r);
             MapWindowPoints(nullptr, hwnd_, (POINT*)&r, 2);
             InflateRect(&r, 1, 1);
             Fill(p.dc, r, t.border);

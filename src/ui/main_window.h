@@ -60,6 +60,8 @@ private:
     void UpdateQuickView();
     void MultiRename();
     void Compare();
+    void CompareText();
+    void Checksums();
     void Pack();
     void Unpack();
     void Extract(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Panel* from);

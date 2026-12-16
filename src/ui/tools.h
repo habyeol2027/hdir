@@ -28,6 +28,16 @@ void OpenMultiRename(const std::wstring& dir, std::vector<core::RenameItemIn> it
 void OpenCompare(const std::wstring& left, const std::wstring& right,
                  std::function<void(const std::vector<core::SyncOp>&, std::function<void()>)> run);
 
+// Two files side by side. Either may be empty: the user chooses it in the window.
+void OpenTextCompare(const std::wstring& left, const std::wstring& right);
+
+struct ChecksumHost {
+    std::function<void(const std::wstring&)> reveal;  // show this file in the active panel
+    std::function<void()> saved;                      // a list was written to some folder
+};
+// Computes the checksums of files and of all files in folders; a single list of checksums is verified instead.
+void OpenChecksums(std::vector<std::wstring> paths, ChecksumHost host);
+
 void OpenUsage(const std::wstring& folder, std::function<void(const std::wstring&)> reveal);
 
 }  // namespace ui

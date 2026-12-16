@@ -29,7 +29,8 @@ enum Cmd {
     C_FAVS, C_FILTER, C_CLIP_COPY, C_CLIP_CUT, C_PASTE, C_EDITOR,
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
     C_PALETTE, C_USAGE, C_SPACES, C_SPACE_SAVE, C_QUICK, C_GIT,
-    C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT
+    C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
+    C_DIFF, C_HASH
 };
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK };
 
@@ -39,6 +40,8 @@ static const struct { int id; const wchar_t *title, *keys, *find; } kCommands[] 
     {C_QUICK, L"빠른 보기: 반대쪽 패널에 미리보기", L"Ctrl+Q", L"quick view preview"},
     {C_MULTI_RENAME, L"여러 파일 이름 바꾸기", L"Ctrl+M", L"일괄 rename"},
     {C_COMPARE, L"좌우 폴더 비교와 동기화", L"Shift+F2", L"compare sync"},
+    {C_DIFF, L"두 파일의 글 비교", L"Ctrl+F2", L"텍스트 비교 diff compare text 차이"},
+    {C_HASH, L"체크섬 계산과 확인", L"Ctrl+Shift+K", L"checksum hash sha256 md5 crc 해시 무결성"},
     {C_USAGE, L"디스크 사용량", L"Ctrl+Shift+D", L"용량 크기 폴더 size disk"},
     {C_PACK, L"ZIP으로 압축", L"Alt+F5", L"zip pack"},
     {C_UNPACK, L"ZIP 압축 풀기", L"Alt+F9", L"unzip 해제"},
@@ -404,6 +407,8 @@ void MainWindow::SettingsMenu() {
     add(C_SEARCH, L"파일 검색…\tAlt+F7", false);
     add(C_MULTI_RENAME, L"여러 파일 이름 바꾸기…\tCtrl+M", false);
     add(C_COMPARE, L"좌우 폴더 비교와 동기화…\tShift+F2", false);
+    add(C_DIFF, L"두 파일의 글 비교…\tCtrl+F2", false);
+    add(C_HASH, L"체크섬 계산과 확인…\tCtrl+Shift+K", false);
     add(C_USAGE, L"디스크 사용량…\tCtrl+Shift+D", false);
     add(C_PACK, L"ZIP으로 압축…\tAlt+F5", false);
     add(C_UNPACK, L"ZIP 압축 풀기…\tAlt+F9", false);
@@ -490,6 +495,8 @@ void MainWindow::Command(int id) {
             break;
         case C_MULTI_RENAME: MultiRename(); break;
         case C_COMPARE: Compare(); break;
+        case C_DIFF: CompareText(); break;
+        case C_HASH: Checksums(); break;
         case C_PACK: Pack(); break;
         case C_UNPACK: Unpack(); break;
         case C_VIEW: View(); break;
@@ -1083,6 +1090,48 @@ void MainWindow::Compare() {
     });
 }
 
+// Two marked files of this panel, or else this file and the one on the other side: that of the same
+// name, unless something is marked there, or the one at the cursor.
+void MainWindow::CompareText() {
+    for (Panel* p : p_) if (ReadOnly(*p)) return;
+    auto files = [](Panel& p, bool marked) {
+        std::vector<std::wstring> v;
+        auto& all = p.list().items();
+        for (size_t i = 0; i < all.size(); ++i)
+            if (!all[i].isDir() && (marked ? all[i].marked : (int)i == p.list().cursor())) v.push_back(JoinPath(p.path(), all[i].name));
+        return v;
+    };
+    auto here = files(cur(), true);
+    if (here.size() == 2) return OpenTextCompare(here[0], here[1]);
+    if (here.size() > 2) return ShowStatus(L"비교할 파일을 두 개만 선택하세요.");
+    if (here.empty()) here = files(cur(), false);
+    if (here.empty()) return ShowStatus(L"비교할 파일을 선택하세요.");
+    Panel& o = *p_[!active_];
+    auto there = files(o, true);
+    if (there.size() > 1) return ShowStatus(L"반대쪽에서 비교할 파일을 하나만 선택하세요.");
+    if (there.empty()) {
+        for (auto& e : o.list().items())
+            if (!e.isDir() && SamePath(e.name, LeafName(here[0]))) there = {JoinPath(o.path(), e.name)};
+        if (!there.empty() && SamePath(there[0], here[0])) there.clear();
+    }
+    if (there.empty()) there = files(o, false);
+    std::wstring other = there.empty() || SamePath(there[0], here[0]) ? L"" : there[0];
+    if (active_) OpenTextCompare(other, here[0]);
+    else OpenTextCompare(here[0], other);
+}
+
+void MainWindow::Checksums() {
+    Panel& p = cur();
+    if (ReadOnly(p)) return;
+    auto names = p.list().Selected();
+    if (names.empty()) return ShowStatus(L"선택한 항목이 없습니다.");
+    OpenChecksums(FullPaths(p.path(), names), {[this](const std::wstring& path) {
+                                                   SetForegroundWindow(hwnd_);
+                                                   cur().Go(ParentPath(path), LeafName(path));
+                                               },
+                                               [this] { for (Panel* q : p_) q->Refresh(); }});
+}
+
 void MainWindow::Pack() {
     Panel* p = &cur();
     if (ReadOnly(*p)) return;
@@ -1218,7 +1267,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP}, {VK_PRIOR, 1, C_UP},
         {'T', 1, C_TAB_NEW}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN},
         {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_PALETTE}, {'Q', 1, C_QUICK}, {'W', 3, C_SPACES}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {VK_F7, 4, C_SEARCH},
-        {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
+        {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {'K', 3, C_HASH}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE}};
     auto down = [](int vk) { return GetKeyState(vk) < 0 ? 1 : 0; };
     int mod = down(VK_CONTROL) | down(VK_SHIFT) << 1 | down(VK_MENU) << 2;

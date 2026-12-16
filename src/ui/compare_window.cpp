@@ -74,6 +74,11 @@ private:
             return IconFor(e);
         };
         grid_.onClick = [this](int i, int c) { if (c == 3) Cycle(i); };
+        grid_.onOpen = [this](int i) {
+            const CompareRow& r = rows_[shown_[i]];
+            if (!r.left.exists() || !r.right.exists() || r.isDir()) return;
+            OpenTextCompare(JoinPath(left_, r.rel), JoinPath(right_, r.rel));
+        };
         grid_.onKey = [this](int i, WPARAM k) { if (k == VK_SPACE) Cycle(i); return k == VK_SPACE; };
         grid_.Create(hwnd_);
     }
@@ -207,7 +212,7 @@ private:
         Status(L"→ " + std::to_wstring(c.right) + L"개   ← " + std::to_wstring(c.left) + L"개   삭제 " + std::to_wstring(c.remove) +
                L"개   ·   복사 " + FormatSize(c.bytes) + L"   ·   같음 " + std::to_wstring(c.same) + L"개" +
                (c.blocked ? L"   ·   제외 " + std::to_wstring(c.blocked) + L"개 (읽을 수 없거나 링크, 또는 파일과 폴더가 같은 이름)" : L"") +
-               L"   ·   동작을 클릭하면 바뀝니다");
+               L"   ·   동작을 클릭하면 바뀝니다, Enter: 두 파일의 글 비교");
     }
 
     void Sync() {

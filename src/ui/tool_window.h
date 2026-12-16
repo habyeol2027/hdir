@@ -67,6 +67,7 @@ public:
 protected:
     void Create(const std::wstring& title, int w, int h);  // calls Build
     virtual void Build() = 0;
+    virtual HWND Body() const { return grid_.hwnd(); }  // the framed part, which gets the keyboard at first
     virtual void Layout(int w, int h) = 0;
     virtual void Command(int id) = 0;        // a button, IDOK for Enter, IDCANCEL for Esc
     virtual void Edited(int id) { (void)id; }
