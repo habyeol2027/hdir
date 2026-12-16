@@ -1,0 +1,131 @@
+#include "ui/widgets.h"
+
+#include <windowsx.h>
+
+#include <algorithm>
+
+namespace ui {
+
+Painter::Painter(HWND h) : hwnd_(h) {
+    target_ = BeginPaint(h, &ps_);
+    GetClientRect(h, &rc);
+    dc = CreateCompatibleDC(target_);
+    bmp_ = CreateCompatibleBitmap(target_, std::max(1L, rc.right), std::max(1L, rc.bottom));
+    old_ = SelectObject(dc, bmp_);
+    SetBkMode(dc, TRANSPARENT);
+}
+Painter::~Painter() {
+    const RECT& r = ps_.rcPaint;
+    BitBlt(target_, r.left, r.top, r.right - r.left, r.bottom - r.top, dc, r.left, r.top, SRCCOPY);
+    SelectObject(dc, old_);
+    DeleteObject(bmp_);
+    DeleteDC(dc);
+    EndPaint(hwnd_, &ps_);
+}
+
+void Fill(HDC dc, const RECT& r, COLORREF c) {
+    SetDCBrushColor(dc, c);
+    FillRect(dc, &r, (HBRUSH)GetStockObject(DC_BRUSH));
+}
+void Round(HDC dc, const RECT& r, COLORREF fill, COLORREF line, int rad) {
+    HGDIOBJ p = SelectObject(dc, GetStockObject(DC_PEN)), b = SelectObject(dc, GetStockObject(DC_BRUSH));
+    SetDCPenColor(dc, line);
+    SetDCBrushColor(dc, fill);
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, S(rad) * 2, S(rad) * 2);
+    SelectObject(dc, p);
+    SelectObject(dc, b);
+}
+void Text(HDC dc, const std::wstring& s, RECT r, COLORREF c, HFONT f, UINT fmt) {
+    HGDIOBJ o = SelectObject(dc, f);
+    SetTextColor(dc, c);
+    DrawTextW(dc, s.c_str(), (int)s.size(), &r, fmt | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+    SelectObject(dc, o);
+}
+int TextWidth(HDC dc, const std::wstring& s, HFONT f) {
+    HGDIOBJ o = SelectObject(dc, f);
+    SIZE z{};
+    GetTextExtentPoint32W(dc, s.c_str(), (int)s.size(), &z);
+    SelectObject(dc, o);
+    return z.cx;
+}
+
+void ButtonRow::Attach(HWND parent) {
+    parent_ = parent;
+    tips_ = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+                            0, 0, 0, 0, parent, nullptr, GetModuleHandleW(nullptr), nullptr);
+}
+
+void ButtonRow::UpdateTips() {
+    TOOLINFOW ti{};
+    ti.cbSize = sizeof ti;
+    ti.hwnd = parent_;
+    ti.uFlags = TTF_SUBCLASS;
+    for (size_t i = 0; i < added_; ++i) {
+        ti.uId = i + 1;
+        SendMessageW(tips_, TTM_DELTOOLW, 0, (LPARAM)&ti);
+    }
+    added_ = items.size();
+    for (size_t i = 0; i < added_; ++i) {
+        ti.uId = i + 1;
+        ti.rect = items[i].rc;
+        ti.lpszText = const_cast<wchar_t*>(items[i].tip.c_str());
+        SendMessageW(tips_, TTM_ADDTOOLW, 0, (LPARAM)&ti);
+    }
+    ApplyThemeTo(tips_);
+}
+
+void ButtonRow::Paint(HDC dc) const {
+    const Theme& t = g.th;
+    for (size_t i = 0; i < items.size(); ++i) {
+        const Button& b = items[i];
+        if (b.rc.right <= b.rc.left) continue;
+        COLORREF c = !b.enabled ? t.border : b.checked ? t.accent : t.text;
+        if (b.checked) Round(dc, b.rc, t.accentBg, t.accentBg);
+        else if ((int)i == hot_ && b.enabled) Round(dc, b.rc, t.inactiveBg, t.inactiveBg);
+        RECT r = b.rc;
+        if (b.glyph && b.text.empty()) {
+            Text(dc, std::wstring(1, b.glyph), r, c, g.glyph, DT_CENTER);
+        } else {
+            r.left += S(8);
+            if (b.glyph) {
+                RECT q = r;
+                q.right = q.left + S(18);
+                Text(dc, std::wstring(1, b.glyph), q, c, g.glyph, DT_LEFT | DT_NOCLIP);
+                if (b.bar) {
+                    int mid = (r.top + r.bottom) / 2, x = b.bar > 0 ? q.left + S(17) : q.left - S(2);
+                    Fill(dc, {x, mid - S(7), x + std::max(1, S(1)), mid + S(7)}, c);
+                }
+                r.left += S(23);
+            }
+            Text(dc, b.text, r, b.enabled && !b.glyph ? t.text : t.dim, g.font);
+        }
+    }
+}
+
+const Button* ButtonRow::Hit(POINT p) const {
+    for (auto& b : items)
+        if (PtInRect(&b.rc, p)) return &b;
+    return nullptr;
+}
+Button* ButtonRow::Find(int id) {
+    for (auto& b : items)
+        if (b.id == id) return &b;
+    return nullptr;
+}
+void ButtonRow::MouseMove(POINT p) {
+    const Button* b = Hit(p);
+    int h = b ? (int)(b - items.data()) : -1;
+    if (h != hot_) {
+        hot_ = h;
+        InvalidateRect(parent_, nullptr, FALSE);
+    }
+    TRACKMOUSEEVENT tm{sizeof tm, TME_LEAVE, parent_, 0};
+    TrackMouseEvent(&tm);
+}
+void ButtonRow::MouseLeave() {
+    if (hot_ < 0) return;
+    hot_ = -1;
+    InvalidateRect(parent_, nullptr, FALSE);
+}
+
+}  // namespace ui

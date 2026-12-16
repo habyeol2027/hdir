@@ -1,0 +1,50 @@
+#pragma once
+#include <windows.h>
+#include <commctrl.h>
+#include <shellapi.h>
+
+#include <string>
+#include <vector>
+
+#include "core/dir_listing.h"
+
+namespace ui {
+
+struct Theme {
+    bool dark = false;
+    COLORREF window, surface, text, dim, border, accent, accentBg, inactiveBg, hover;
+};
+enum class ThemeMode { System, Light, Dark };
+
+struct Favourite { std::wstring label, path; };
+
+// State shared by every window.
+struct App {
+    Theme th{};
+    ThemeMode mode = ThemeMode::System;
+    UINT dpi = 96;
+    HFONT font = nullptr, bold = nullptr, glyph = nullptr;
+    HIMAGELIST icons = nullptr;  // owned by the shell
+    bool showHidden = false, compact = false, git = true;
+    HWND main = nullptr;
+    std::vector<Favourite> favs;
+};
+extern App g;
+
+inline int S(int px) { return MulDiv(px, (int)g.dpi, 96); }
+
+void InitDarkMode();               // before the first window is created
+void UpdateTheme();                // recomputes g.th from g.mode and Windows
+void UpdateFonts();                // after g.dpi changes
+void ApplyThemeTo(HWND control);   // scroll bars and common controls
+void ApplyTitleBar(HWND top);
+
+int IconFor(const core::Entry& e);
+int StockIcon(SHSTOCKICONID id);
+std::wstring ErrorText(DWORD err);
+
+// Posted to the main window; LPARAM is a new std::wstring.
+constexpr UINT WM_APP_MESSAGE = WM_APP + 1;
+void ShowStatus(const std::wstring& text);
+
+}  // namespace ui

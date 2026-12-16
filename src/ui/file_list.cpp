@@ -1,0 +1,466 @@
+#include "ui/file_list.h"
+
+#include <windowsx.h>
+
+#include <algorithm>
+#include <unordered_set>
+
+#include "core/filter.h"
+#include "core/path_util.h"
+#include "ui/widgets.h"
+
+namespace ui {
+using core::SortBy;
+constexpr UINT WM_END_RENAME = WM_APP + 20;
+
+void FileList::Create(HWND parent) {
+    static ATOM cls = [] {
+        WNDCLASSW wc{};
+        wc.style = CS_DBLCLKS;
+        wc.lpfnWndProc = Proc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = L"HDirList";
+        return RegisterClassW(&wc);
+    }();
+    CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN, 0, 0, 0, 0, parent, nullptr,
+                    GetModuleHandleW(nullptr), this);
+    ApplyThemeTo(hwnd_);
+}
+
+void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusName, bool keep) {
+    if (keep) {
+        std::unordered_set<std::wstring> marks;
+        for (auto& e : items_) if (e.marked) marks.insert(e.name);
+        if (!marks.empty()) for (auto& e : v) e.marked = marks.count(e.name) != 0;
+    }
+    EndRename(false);
+    int oldCursor = cursor_, oldTop = top_;
+    items_ = std::move(v);
+    hidden_.clear();
+    ApplyFilter();
+    pressed_ = clearOnUp_ = false;
+    cursor_ = keep ? oldCursor : 0;
+    if (!focusName.empty())
+        for (size_t i = 0; i < items_.size(); ++i)
+            if (core::SamePath(items_[i].name, focusName)) { cursor_ = (int)i; break; }
+    cursor_ = std::clamp(cursor_, 0, std::max(0, (int)items_.size() - 1));
+    anchor_ = cursor_;
+    clicked_ = false;
+    hot_ = -1;
+    top_ = keep ? oldTop : 0;
+    if (cursor_ >= top_ + Visible()) top_ = cursor_ - Visible() / 2;
+    UpdateScroll();
+    Changed();
+}
+
+void FileList::ApplyFilter() {
+    if (filter_.empty()) return;
+    core::NameFilter f(filter_);
+    auto mid = std::stable_partition(items_.begin(), items_.end(), [&](auto& e) { return !e.isParent() && f.Match(e.name); });
+    for (auto i = mid; i != items_.end(); ++i) i->marked = false;
+    hidden_.assign(std::make_move_iterator(mid), std::make_move_iterator(items_.end()));
+    items_.erase(mid, items_.end());
+}
+
+void FileList::SetFilter(const std::wstring& q) {
+    std::wstring name = CursorName();
+    EndRename(false);
+    filter_ = core::NameFilter(q).empty() ? L"" : q;
+    items_.insert(items_.end(), std::make_move_iterator(hidden_.begin()), std::make_move_iterator(hidden_.end()));
+    hidden_.clear();
+    core::SortEntries(items_, sort);
+    ApplyFilter();
+    cursor_ = 0;
+    for (size_t i = 0; i < items_.size(); ++i) if (items_[i].name == name) cursor_ = (int)i;
+    anchor_ = cursor_;
+    hot_ = -1;
+    top_ = std::max(0, cursor_ - Visible() / 2);
+    UpdateScroll();
+    Changed();
+}
+
+int FileList::RowAtScreen(POINT p) const {
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    ScreenToClient(hwnd_, &p);
+    return PtInRect(&r, p) ? HitRow(p.y) : -1;
+}
+
+void FileList::ShowDrop(int row) {
+    if (row == drop_) return;
+    drop_ = row;
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void FileList::Sort(core::SortSpec s) {
+    sort = s;
+    std::wstring name = CursorName();
+    core::SortEntries(items_, s);
+    for (size_t i = 0; i < items_.size(); ++i) if (items_[i].name == name) cursor_ = (int)i;
+    MoveCursor(cursor_, false);
+}
+
+void FileList::SetMarks(std::unordered_map<std::wstring, wchar_t> m, bool allNew) {
+    if (m == git_ && allNew == allNew_) return;
+    git_ = std::move(m);
+    allNew_ = allNew;
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void FileList::SetActive(bool a) { active_ = a; InvalidateRect(hwnd_, nullptr, FALSE); }
+void FileList::MetricsChanged() { UpdateScroll(); InvalidateRect(hwnd_, nullptr, FALSE); }
+void FileList::Changed() { InvalidateRect(hwnd_, nullptr, FALSE); if (onChange) onChange(); }
+
+int FileList::Visible() const {
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    return std::max(1, ((int)r.bottom - HeadH()) / RowH());
+}
+int FileList::HitRow(int y) const {
+    if (y < HeadH()) return -1;
+    int i = top_ + (y - HeadH()) / RowH();
+    return i < (int)items_.size() ? i : -1;
+}
+void FileList::UpdateScroll() {
+    top_ = std::clamp(top_, 0, std::max(0, (int)items_.size() - Visible()));
+    SCROLLINFO si{sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, std::max(0, (int)items_.size() - 1), (UINT)Visible(), top_, 0};
+    SetScrollInfo(hwnd_, SB_VERT, &si, TRUE);
+}
+void FileList::ScrollTo(int t) {
+    EndRename(false);
+    top_ = t;
+    UpdateScroll();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+void FileList::ClearMarks() { for (auto& e : items_) e.marked = false; }
+void FileList::Toggle(int i) { if (!items_[i].isParent()) items_[i].marked = !items_[i].marked; }
+void FileList::MarkRange(int a, int b) {
+    ClearMarks();
+    for (int i = std::min(a, b); i <= std::max(a, b); ++i) items_[i].marked = !items_[i].isParent();
+}
+void FileList::MoveCursor(int i, bool extend) {
+    if (items_.empty()) return;
+    cursor_ = std::clamp(i, 0, (int)items_.size() - 1);
+    if (extend) MarkRange(anchor_, cursor_); else anchor_ = cursor_;
+    clicked_ = false;
+    if (cursor_ < top_) top_ = cursor_;
+    if (cursor_ >= top_ + Visible()) top_ = cursor_ - Visible() + 1;
+    UpdateScroll();
+    Changed();
+}
+
+// Typing jumps to the next name that starts with the typed letters.
+void FileList::Find(wchar_t c) {
+    DWORD now = GetTickCount();
+    if (now - typedAt_ > 1000) typed_.clear();
+    typedAt_ = now;
+    typed_ += c;
+    int n = (int)items_.size(), start = cursor_ + (typed_.size() == 1);
+    for (int k = 0; k < n; ++k) {
+        int i = (start + k) % n;
+        const auto& s = items_[i].name;
+        if (s.size() >= typed_.size() && core::SamePath(s.substr(0, typed_.size()), typed_)) {
+            MoveCursor(i, false);
+            return;
+        }
+    }
+}
+
+void FileList::Columns(int w, int& size, int& date) const {
+    size = w > S(250) ? S(76) : 0;  // narrow panels keep the name readable
+    date = w > S(380) ? S(124) : 0;
+}
+
+std::vector<std::wstring> FileList::Selected() const {
+    std::vector<std::wstring> v;
+    for (auto& e : items_) if (e.marked) v.push_back(e.name);
+    if (v.empty() && !items_.empty() && !items_[cursor_].isParent()) v.push_back(items_[cursor_].name);
+    return v;
+}
+
+void FileList::BeginRename() {
+    if (edit_ || items_.empty() || items_[cursor_].isParent()) return;
+    MoveCursor(cursor_, false);  // scroll it into view
+    const auto& e = items_[cursor_];
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    int cs, cd, y = HeadH() + (cursor_ - top_) * RowH(), h = std::min(S(23), RowH()), x = S(10) + S(16) + S(4);
+    Columns(r.right, cs, cd);
+    editing_ = e.name;
+    edit_ = CreateWindowExW(0, L"EDIT", e.name.c_str(), WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, x,
+                            y + (RowH() - h) / 2, (int)r.right - cs - cd - x - S(6), h, hwnd_, nullptr,
+                            GetModuleHandleW(nullptr), nullptr);
+    SendMessageW(edit_, WM_SETFONT, (WPARAM)g.font, 0);
+    SetWindowSubclass(edit_, EditProc, 1, (DWORD_PTR)this);
+    int stem = e.isDir() ? (int)e.name.size() : (int)(e.ext() - e.name.c_str());
+    SendMessageW(edit_, EM_SETSEL, 0, stem);
+    SetFocus(edit_);
+}
+
+void FileList::EndRename(bool commit) {
+    if (!edit_) return;
+    HWND e = edit_;
+    edit_ = nullptr;
+    std::wstring s(GetWindowTextLengthW(e), L'\0');
+    GetWindowTextW(e, s.data(), (int)s.size() + 1);
+    bool focused = GetFocus() == e;
+    DestroyWindow(e);
+    if (focused) SetFocus(hwnd_);
+    if (commit && s != editing_ && onRename) onRename(editing_, s);
+}
+
+LRESULT CALLBACK FileList::EditProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR d) {
+    auto* self = (FileList*)d;
+    if (m == WM_KEYDOWN && (w == VK_RETURN || w == VK_ESCAPE)) {
+        PostMessageW(self->hwnd_, WM_END_RENAME, w == VK_RETURN, (LPARAM)h);
+        return 0;
+    }
+    if (m == WM_CHAR && (w == L'\r' || w == 27)) return 0;
+    // Clicking elsewhere in HDir accepts the name, as in Explorer; switching programs does not.
+    if (m == WM_KILLFOCUS) PostMessageW(self->hwnd_, WM_END_RENAME, w && GetAncestor((HWND)w, GA_ROOT) == g.main, (LPARAM)h);
+    if (m == WM_NCDESTROY) RemoveWindowSubclass(h, EditProc, 1);
+    return DefSubclassProc(h, m, w, l);
+}
+
+static std::wstring DateText(const FILETIME& ft) {
+    FILETIME l;
+    SYSTEMTIME s;
+    if (!FileTimeToLocalFileTime(&ft, &l) || !FileTimeToSystemTime(&l, &s)) return L"";
+    wchar_t b[32];
+    swprintf(b, 32, L"%04d-%02d-%02d %02d:%02d", s.wYear, s.wMonth, s.wDay, s.wHour, s.wMinute);
+    return b;
+}
+
+void FileList::Paint() {
+    Painter p(hwnd_);
+    const Theme& t = g.th;
+    int w = p.rc.right, rh = RowH(), hh = HeadH(), cs, cd;
+    Columns(w, cs, cd);
+    Fill(p.dc, p.rc, drop_ == DropAll ? t.hover : t.surface);
+
+    auto head = [&](const wchar_t* s, RECT r, SortBy by, UINT fmt) {
+        std::wstring x = s;
+        if (sort.by == by) x += sort.desc ? L" ↓" : L" ↑";
+        Text(p.dc, x, r, sort.by == by ? t.text : t.dim, g.font, fmt);
+    };
+    int pad = S(10), xDate = w - cd, xSize = xDate - cs;
+    head(sort.by == SortBy::Ext ? L"이름 (확장자순)" : L"이름", {pad, 0, xSize, hh},
+         sort.by == SortBy::Ext ? SortBy::Ext : SortBy::Name, DT_LEFT);
+    if (cs) head(L"크기", {xSize, 0, xDate - pad, hh}, SortBy::Size, DT_RIGHT);
+    if (cd) head(L"수정한 날짜", {xDate, 0, w - pad, hh}, SortBy::Date, DT_LEFT);
+    Fill(p.dc, {0, hh - 1, w, hh}, t.border);
+
+    if (items_.empty()) {
+        if (blank && !loading) return;
+        Text(p.dc, loading ? L"읽는 중…" : filtered() ? L"필터에 맞는 항목이 없습니다." : L"빈 폴더입니다.", {pad, hh + S(8), w - pad, hh + S(8) + rh}, t.dim, g.font);
+        return;
+    }
+    int iw = 16, ih = 16;
+    for (int i = top_, y = hh; i < (int)items_.size() && y < p.rc.bottom; ++i, y += rh) {
+        const auto& e = items_[i];
+        RECT row{S(4), y, w - S(4), y + rh};
+        COLORREF bg = e.marked ? (active_ ? t.accentBg : t.inactiveBg) : i == hot_ ? t.hover : t.surface;
+        if (i == drop_) bg = t.accentBg;
+        if (i == cursor_) Round(p.dc, row, bg == t.surface && !active_ ? t.surface : bg, active_ ? t.accent : t.border, 3);
+        else if (bg != t.surface) Fill(p.dc, row, bg);
+
+        int icon = IconFor(e);
+        if (g.icons) {
+            ImageList_GetIconSize(g.icons, &iw, &ih);
+            ImageList_DrawEx(g.icons, icon, p.dc, pad, y + (rh - ih) / 2, 0, 0, CLR_NONE, bg,
+                             ILD_TRANSPARENT | (e.isHidden() ? ILD_BLEND50 : 0));  // faded towards the row colour
+        }
+        COLORREF c = e.marked ? t.accent : e.isHidden() ? t.dim : t.text;
+        int nameEnd = xSize - S(6);
+        if ((allNew_ || !git_.empty()) && !e.isParent()) {
+            nameEnd -= S(18);
+            wchar_t mark = allNew_ ? L'?' : 0;
+            if (!allNew_) {
+                std::wstring low = e.name;
+                CharLowerBuffW(low.data(), (DWORD)low.size());
+                if (auto f = git_.find(low); f != git_.end()) mark = f->second;
+            }
+            COLORREF k = mark == L'!' ? (t.dark ? RGB(255, 120, 110) : RGB(196, 43, 28))
+                         : mark == L'?' || mark == L'A' ? (t.dark ? RGB(115, 201, 145) : RGB(30, 132, 73))
+                                                        : (t.dark ? RGB(226, 192, 141) : RGB(176, 96, 0));
+            const wchar_t s[2] = {mark == L'*' ? L'●' : mark == L'?' ? L'N' : mark, 0};
+            if (mark) Text(p.dc, s, {nameEnd, y, nameEnd + S(16), y + rh}, k, mark == L'*' ? g.font : g.bold, DT_CENTER);
+        }
+        Text(p.dc, e.name, {pad + iw + S(8), y, nameEnd, y + rh}, c, e.marked ? g.bold : g.font);
+        if (e.isParent()) continue;
+        if (cs && !e.isDir()) Text(p.dc, core::FormatSize(e.size), {xSize, y, xDate - pad, y + rh}, t.dim, g.font, DT_RIGHT);
+        if (cd) Text(p.dc, DateText(e.mtime), {xDate, y, w - pad, y + rh}, t.dim, g.font);
+    }
+}
+
+LRESULT CALLBACK FileList::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_NCCREATE) {
+        auto* self = (FileList*)((CREATESTRUCTW*)l)->lpCreateParams;
+        self->hwnd_ = h;
+        SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)self);
+    }
+    auto* self = (FileList*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    return self ? self->Handle(m, w, l) : DefWindowProcW(h, m, w, l);
+}
+
+LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_PAINT: Paint(); return 0;
+        case WM_ERASEBKGND: return 1;
+        case WM_SIZE: UpdateScroll(); InvalidateRect(hwnd_, nullptr, FALSE); return 0;
+        case WM_GETDLGCODE: return DLGC_WANTARROWS | DLGC_WANTCHARS;
+        case WM_SETFOCUS: if (onFocus) onFocus(); return 0;
+        case WM_END_RENAME: if (edit_ && (HWND)l == edit_) EndRename(w != 0); return 0;
+        case WM_CTLCOLOREDIT:
+            SetTextColor((HDC)w, g.th.text);
+            SetBkColor((HDC)w, g.th.surface);
+            SetDCBrushColor((HDC)w, g.th.surface);
+            return (LRESULT)GetStockObject(DC_BRUSH);
+
+        case WM_VSCROLL: {
+            SCROLLINFO si{sizeof si, SIF_ALL, 0, 0, 0, 0, 0};
+            GetScrollInfo(hwnd_, SB_VERT, &si);
+            int t = top_;
+            switch (LOWORD(w)) {
+                case SB_LINEUP: --t; break;
+                case SB_LINEDOWN: ++t; break;
+                case SB_PAGEUP: t -= Visible(); break;
+                case SB_PAGEDOWN: t += Visible(); break;
+                case SB_THUMBTRACK: t = si.nTrackPos; break;  // 32-bit, unlike HIWORD(w)
+                case SB_TOP: t = 0; break;
+                case SB_BOTTOM: t = (int)items_.size(); break;
+            }
+            ScrollTo(t);
+            return 0;
+        }
+        case WM_MOUSEWHEEL: {
+            UINT lines = 3;
+            SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
+            int per = lines == WHEEL_PAGESCROLL ? Visible() : (int)lines;
+            wheel_ += GET_WHEEL_DELTA_WPARAM(w) * per;
+            int n = wheel_ / WHEEL_DELTA;
+            wheel_ -= n * WHEEL_DELTA;
+            if (n) ScrollTo(top_ - n);
+            return 0;
+        }
+        case WM_CONTEXTMENU: {
+            POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+            int i = cursor_;
+            if (l == -1) {  // from the keyboard: at the cursor row
+                if (!items_.empty()) MoveCursor(cursor_, false);
+                p = {S(40), HeadH() + (cursor_ - top_ + 1) * RowH()};
+                ClientToScreen(hwnd_, &p);
+            } else {
+                POINT c = p;
+                ScreenToClient(hwnd_, &c);
+                if (c.y >= 0 && c.y < HeadH()) return 0;
+                i = HitRow(c.y);
+            }
+            bool background = i < 0 || i >= (int)items_.size() || items_[i].isParent();
+            if (onMenu) onMenu(p, background);
+            return 0;
+        }
+        case WM_LBUTTONUP:
+            pressed_ = false;
+            if (clearOnUp_) { clearOnUp_ = false; ClearMarks(); Changed(); }
+            return 0;
+        case WM_MOUSEMOVE: {
+            if (pressed_ && (w & MK_LBUTTON) &&
+                (std::abs(GET_X_LPARAM(l) - press_.x) > GetSystemMetrics(SM_CXDRAG) || std::abs(GET_Y_LPARAM(l) - press_.y) > GetSystemMetrics(SM_CYDRAG))) {
+                pressed_ = clearOnUp_ = false;
+                if (onDrag && !Selected().empty()) onDrag();
+                return 0;
+            }
+            int i = HitRow(GET_Y_LPARAM(l));
+            if (i != hot_) { hot_ = i; InvalidateRect(hwnd_, nullptr, FALSE); }
+            TRACKMOUSEEVENT tm{sizeof tm, TME_LEAVE, hwnd_, 0};
+            TrackMouseEvent(&tm);
+            return 0;
+        }
+        case WM_MOUSELEAVE: hot_ = -1; InvalidateRect(hwnd_, nullptr, FALSE); return 0;
+
+        case WM_XBUTTONDOWN:
+        case WM_RBUTTONDOWN:
+        case WM_LBUTTONDOWN: {
+            SetFocus(hwnd_);
+            int x = GET_X_LPARAM(l), y = GET_Y_LPARAM(l);
+            if (m == WM_XBUTTONDOWN) break;
+            if (y < HeadH()) {
+                if (m != WM_LBUTTONDOWN || !onSort) return 0;
+                RECT r;
+                GetClientRect(hwnd_, &r);
+                int cs, cd;
+                Columns(r.right, cs, cd);
+                onSort(x >= r.right - cd ? SortBy::Date : x >= r.right - cd - cs ? SortBy::Size : SortBy::Name);
+                return 0;
+            }
+            int i = HitRow(y);
+            if (i < 0) { if (m == WM_LBUTTONDOWN) { ClearMarks(); Changed(); } return 0; }
+            bool ctrl = w & MK_CONTROL, shift = w & MK_SHIFT;
+            pressed_ = m == WM_LBUTTONDOWN;
+            press_ = {x, y};
+            clearOnUp_ = false;
+            if (shift) {
+                cursor_ = i;
+                MarkRange(anchor_, i);
+            } else if (ctrl) {
+                // Click, then Ctrl+click: both end up marked, as in Explorer.
+                bool any = std::any_of(items_.begin(), items_.end(), [](auto& e) { return e.marked; });
+                if (!any && clicked_ && cursor_ != i) Toggle(cursor_);
+                Toggle(i);
+                cursor_ = anchor_ = i;
+            } else {
+                // Pressing on a marked row may start a drag of all marked ones; a plain click clears them.
+                if (!items_[i].marked) ClearMarks();
+                else clearOnUp_ = m == WM_LBUTTONDOWN;
+                cursor_ = anchor_ = i;
+                clicked_ = true;
+            }
+            Changed();
+            return 0;
+        }
+        case WM_LBUTTONDBLCLK: {
+            if (GET_Y_LPARAM(l) < HeadH()) return Handle(WM_LBUTTONDOWN, w, l);
+            int i = HitRow(GET_Y_LPARAM(l));
+            pressed_ = false;
+            if (i >= 0 && onOpen) onOpen(i);
+            return 0;
+        }
+
+        case WM_CHAR:
+            if (w > L' ' && !items_.empty()) Find((wchar_t)w);
+            return 0;
+        case WM_KEYDOWN: {
+            if (w == VK_ESCAPE) {
+                bool any = std::any_of(items_.begin(), items_.end(), [](auto& e) { return e.marked; });
+                ClearMarks();
+                Changed();
+                if (!any && onEscape) onEscape();
+                return 0;
+            }
+            if (items_.empty()) break;
+            bool shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
+            switch (w) {
+                case VK_UP: MoveCursor(cursor_ - 1, shift); return 0;
+                case VK_DOWN: MoveCursor(cursor_ + 1, shift); return 0;
+                case VK_PRIOR: MoveCursor(cursor_ - Visible(), shift); return 0;
+                case VK_NEXT: MoveCursor(cursor_ + Visible(), shift); return 0;
+                case VK_HOME: MoveCursor(0, shift); return 0;
+                case VK_END: MoveCursor((int)items_.size() - 1, shift); return 0;
+                case VK_INSERT: Toggle(cursor_); MoveCursor(cursor_ + 1, false); return 0;
+                case VK_SPACE: Toggle(cursor_); Changed(); return 0;
+                case VK_RETURN: if (onOpen) onOpen(cursor_); return 0;
+                case 'A':
+                    if (!ctrl) break;
+                    for (auto& e : items_) e.marked = !e.isParent();
+                    Changed();
+                    return 0;
+            }
+            break;
+        }
+    }
+    return DefWindowProcW(hwnd_, m, w, l);
+}
+
+}  // namespace ui

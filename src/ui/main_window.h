@@ -1,0 +1,90 @@
+#pragma once
+#include <string>
+
+#include "ui/jobs.h"
+#include "ui/panel.h"
+
+namespace ui {
+
+struct StartOptions {
+    std::wstring left, right;  // folders to open instead of the saved ones
+    std::wstring config;       // settings file
+    std::wstring measure;      // write startup figures here, then exit without saving
+};
+
+class MainWindow {
+public:
+    bool Create(const StartOptions& o, int show);
+    bool PreTranslate(const MSG& m);  // true: the key was a shortcut
+
+private:
+    static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);
+    LRESULT Handle(UINT, WPARAM, LPARAM);
+    void Command(int id);
+    void Paint();
+    void Layout();
+    void UpdateButtons();
+    void Activate(int i);
+    void SettingsMenu();
+    void Restyle();
+    void Save();
+    void CheckMeasure();
+    void StartTransfer(bool move);
+    void StartDelete(bool permanent);
+    void StartNewFolder();
+    void StartRename(Panel& p, const std::wstring& from, const std::wstring& to);
+    void StartUndo();
+    void RunTransfer(const std::vector<std::wstring>& src, const std::wstring& dest, bool move, Panel* from = nullptr,
+                     std::shared_ptr<bool> finished = nullptr);
+    void Dropped(const Names& files, const std::wstring& dest, bool move);
+    void ItemMenu(POINT screen, bool background);
+    void Paste();
+    void View();
+    void EditFile();
+    void ChooseEditor();
+    void Search();
+    void CommandPalette();
+    void Usage();
+    void SpacesMenu();
+    void SaveSpace();
+    void OpenSpace(size_t i);
+    void DeleteSpace(size_t i);
+    void QuickView();        // on or off
+    void UpdateQuickView();
+    void MultiRename();
+    void Compare();
+    void Pack();
+    void Unpack();
+    void Extract(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Panel* from);
+    void WithTempCopy(const std::wstring& inner, std::function<void(const std::wstring&)> use);
+    bool ReadOnly(const Panel& p);  // true, with a message, inside a ZIP file
+    void Enqueue(Job j);
+    void Finished(const std::wstring& verb, const core::OpResult& r, Panel* focusPanel = nullptr, const std::wstring& focus = L"");
+    bool OnSplitter(POINT p) const;
+    std::wstring StatusText();
+    Panel& cur() { return *p_[active_]; }
+
+    HWND hwnd_ = nullptr;
+    Panel panels_[2];
+    Panel* p_[2] = {&panels_[0], &panels_[1]};  // left, right
+    int active_ = 0;
+    int split_ = 500;  // left share, in 1/1000
+    bool sizing_ = false, ready_ = false;
+    ButtonRow btns_;
+    RECT search_{}, status_{};
+    std::wstring message_;
+    StartOptions opt_;
+    core::Settings set_;
+    JobQueue jobs_;
+    std::vector<core::UndoRecord> undo_;
+    struct Space { std::wstring name; core::Settings s; };  // a workspace: the tabs of both panels
+    std::vector<Space> spaces_;
+    std::wstring space_;         // the one opened or saved last
+    HWND quick_ = nullptr;       // covers the panel that is not active
+    std::wstring quickPath_;
+    bool closing_ = false, dragging_ = false;
+    std::wstring editor_, temp_;  // temp_: copies of files opened from inside archives
+    int tempCount_ = 0;
+};
+
+}  // namespace ui

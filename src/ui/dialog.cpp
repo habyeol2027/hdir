@@ -1,0 +1,167 @@
+#include "ui/dialog.h"
+
+#include <algorithm>
+
+#include "ui/widgets.h"
+
+namespace ui {
+
+enum { ID_INPUT = 900, ID_CHECK, ID_CHECK_TEXT, ID_PROBLEM };
+
+namespace {
+struct State {
+    Dialog& d;
+    HWND hwnd = nullptr, input = nullptr, check = nullptr, problem = nullptr;
+    int result = 0;
+    bool done = false;
+};
+}  // namespace
+
+static void Choose(State& s, int id) {
+    if (s.input) {
+        std::wstring t(GetWindowTextLengthW(s.input), L'\0');
+        GetWindowTextW(s.input, t.data(), (int)t.size() + 1);
+        if (id == s.d.defaultId && s.d.validate) {
+            std::wstring why = s.d.validate(t);
+            if (!why.empty()) {
+                SetWindowTextW(s.problem, why.c_str());
+                SetFocus(s.input);
+                return;
+            }
+        }
+        s.d.input = t;
+    }
+    if (s.check) s.d.checked = SendMessageW(s.check, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    s.result = id;
+    s.done = true;
+}
+
+static LRESULT CALLBACK DlgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_NCCREATE) SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW*)l)->lpCreateParams);
+    auto* s = (State*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    if (!s) return DefWindowProcW(h, m, w, l);
+    const Theme& t = g.th;
+    switch (m) {
+        case WM_ERASEBKGND: {
+            RECT r;
+            GetClientRect(h, &r);
+            Fill((HDC)w, r, t.window);
+            return 1;
+        }
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLORBTN:
+        case WM_CTLCOLOREDIT: {
+            COLORREF bg = m == WM_CTLCOLOREDIT ? t.surface : t.window;
+            SetTextColor((HDC)w, (HWND)l == s->problem ? (t.dark ? RGB(255, 153, 164) : RGB(196, 43, 28)) : t.text);
+            SetBkColor((HDC)w, bg);
+            SetDCBrushColor((HDC)w, bg);
+            return (LRESULT)GetStockObject(DC_BRUSH);
+        }
+        case DM_GETDEFID: return MAKELRESULT(s->d.defaultId, DC_HASDEFID);
+        case WM_COMMAND: {
+            int id = LOWORD(w);
+            if (id == ID_INPUT && HIWORD(w) == EN_CHANGE) SetWindowTextW(s->problem, L"");
+            if (id == ID_CHECK_TEXT && HIWORD(w) == STN_CLICKED) SendMessageW(s->check, BM_CLICK, 0, 0);
+            if (HIWORD(w) != BN_CLICKED) return 0;
+            for (auto& b : s->d.buttons) if (b.id == id) { Choose(*s, id); return 0; }
+            if (id == IDCANCEL) Choose(*s, IDCANCEL);
+            return 0;
+        }
+        case WM_CLOSE: Choose(*s, IDCANCEL); return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+int RunDialog(HWND mainWindow, Dialog& d) {
+    static ATOM cls = [] {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = DlgProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = L"HDirDialog";
+        return RegisterClassW(&wc);
+    }();
+    HWND owner = GetLastActivePopup(mainWindow);  // a question can arrive while another one is open
+    HINSTANCE inst = GetModuleHandleW(nullptr);
+    State s{d};
+
+    // Measure first
+    int pad = S(20), W = S(440), inner = W - 2 * pad;
+    HDC dc = GetDC(owner);
+    HGDIOBJ old = SelectObject(dc, g.font);
+    RECT tr{0, 0, inner, 0};
+    DrawTextW(dc, d.text.c_str(), -1, &tr, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL);
+    SelectObject(dc, old);
+    std::vector<int> bw;
+    int total = 0;
+    for (auto& b : d.buttons) {
+        bw.push_back(std::max(S(84), TextWidth(dc, b.text, g.font) + S(28)));
+        total += bw.back() + S(8);
+    }
+    ReleaseDC(owner, dc);
+    int H = pad + tr.bottom + S(14) + (d.hasInput ? S(28) + S(26) : 0) + (d.check.empty() ? 0 : S(30)) + S(30) + pad;
+
+    DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
+    RECT wr{0, 0, W, H}, o;
+    AdjustWindowRectExForDpi(&wr, style, FALSE, 0, g.dpi);
+    GetWindowRect(mainWindow, &o);
+    int ww = wr.right - wr.left, wh = wr.bottom - wr.top;
+    s.hwnd = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, MAKEINTATOM(cls), d.title.c_str(), style,
+                             (o.left + o.right - ww) / 2, (o.top + o.bottom - wh) / 2, ww, wh, owner, nullptr, inst, &s);
+    if (!s.hwnd) return IDCANCEL;
+    ApplyTitleBar(s.hwnd);
+
+    auto add = [&](const wchar_t* c, const std::wstring& text, DWORD st, int x, int y, int w, int h, int id, DWORD ex = 0) {
+        HWND k = CreateWindowExW(ex, c, text.c_str(), WS_CHILD | WS_VISIBLE | st, x, y, w, h, s.hwnd, (HMENU)(INT_PTR)id, inst, nullptr);
+        SendMessageW(k, WM_SETFONT, (WPARAM)g.font, 0);
+        ApplyThemeTo(k);
+        return k;
+    };
+    int y = pad;
+    add(L"STATIC", d.text, SS_NOPREFIX | SS_EDITCONTROL, pad, y, inner, tr.bottom, -1);
+    y += tr.bottom + S(14);
+    if (d.hasInput) {
+        s.input = add(L"EDIT", d.input, WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, pad, y, inner, S(26), ID_INPUT);
+        SendMessageW(s.input, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(4), S(4)));
+        y += S(28);
+        s.problem = add(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS, pad, y + S(3), inner, S(18), ID_PROBLEM);
+        y += S(26);
+    }
+    if (!d.check.empty()) {
+        s.check = add(L"BUTTON", L"", WS_TABSTOP | BS_AUTOCHECKBOX, pad, y, S(18), S(20), ID_CHECK);
+        SendMessageW(s.check, BM_SETCHECK, d.checked ? BST_CHECKED : BST_UNCHECKED, 0);
+        add(L"STATIC", d.check, SS_NOTIFY | SS_NOPREFIX, pad + S(22), y + S(2), inner - S(22), S(18), ID_CHECK_TEXT);
+        y += S(30);
+    }
+    int x = W - pad - total + S(8);
+    HWND focus = s.input;
+    for (size_t i = 0; i < d.buttons.size(); ++i) {
+        bool def = d.buttons[i].id == d.defaultId;
+        HWND b = add(L"BUTTON", d.buttons[i].text, WS_TABSTOP | (def ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), x, y, bw[i], S(30), d.buttons[i].id);
+        if (def && !focus) focus = b;
+        x += bw[i] + S(8);
+    }
+
+    EnableWindow(owner, FALSE);
+    ShowWindow(s.hwnd, SW_SHOW);
+    if (s.input) SendMessageW(s.input, EM_SETSEL, 0, -1);
+    SetFocus(focus);
+    MSG m;
+    while (!s.done) {
+        BOOL r = GetMessageW(&m, nullptr, 0, 0);
+        if (r <= 0) {  // the program is closing
+            if (r == 0) PostQuitMessage((int)m.wParam);
+            s.result = IDCANCEL;
+            break;
+        }
+        if (!IsDialogMessageW(s.hwnd, &m)) {
+            TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+    }
+    EnableWindow(owner, TRUE);  // before the dialog goes, or another program gets the focus
+    DestroyWindow(s.hwnd);
+    return s.result;
+}
+
+}  // namespace ui

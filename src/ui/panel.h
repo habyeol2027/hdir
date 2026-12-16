@@ -1,0 +1,141 @@
+#pragma once
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "core/git_status.h"
+#include "core/path_util.h"
+#include "core/settings.h"
+#include "ui/file_list.h"
+#include "ui/shell.h"
+#include "ui/widgets.h"
+
+namespace ui {
+
+void OpenWithShell(const std::wstring& path);  // as a double click in Explorer does
+
+// One side of the window: tabs, path bar, optional folder tree, file list.
+class Panel {
+public:
+    std::function<void()> onFocus, onChange;
+    std::function<void(const std::wstring& inner)> onArchiveFile;  // Enter on a file inside a ZIP
+    std::function<void()> onFavourites;  // g.favs changed
+    std::function<void(const Names& files, const std::wstring& dest, bool move)> onDrop;
+
+    void Create(HWND parent);
+    HWND hwnd() const { return hwnd_; }
+    FileList& list() { return list_; }
+
+    void LoadSettings(const core::Settings& s, const std::string& prefix, const std::wstring& startPath);
+    void SaveSettings(core::Settings& s, const std::string& prefix) const;
+
+    enum class Hist { Push, Back, Forward, None };
+    void Go(const std::wstring& path, const std::wstring& focusName = L"", Hist h = Hist::Push);
+    void GoUp();
+    void GoRoot();
+    void Back();
+    void Forward();
+    void Refresh(const std::wstring& focusName = L"");  // keeps marks and position
+    bool CanBack() const { return !tab().back.empty(); }
+    bool CanForward() const { return !tab().fwd.empty(); }
+    const std::wstring& path() const { return tab().path; }
+    // Inside a ZIP file, path() continues into it: "C:\\a.zip\\folder".
+    bool inArchive() const { return !archive_.empty(); }
+    const std::wstring& archive() const { return archive_; }
+    std::wstring Inner(const std::wstring& name) const { return core::JoinPath(inner_, name); }
+
+    const core::GitInfo& git() const { return git_; }
+    void StartGit();  // also after g.git changes
+
+    void NewTab();
+    void CloseTab(int i);
+    void NextTab(int step);
+    int activeTab() const { return tab_; }
+
+    void ToggleSidebar();
+    void RefreshTree(const std::vector<std::wstring>& changedDirs);
+    void EditPath();
+    void DriveMenu();
+    void FavouritesMenu();
+    void ToggleFavourite(const std::wstring& path);
+    void FavouritesChanged();
+    void OpenFilter();
+    void CloseFilter();
+    void OpenItem(int i);
+    void SortByColumn(core::SortBy by);
+    void SetActive(bool a);
+    void Restyle();  // theme, fonts, density, or DPI changed
+
+private:
+    struct Tab {
+        std::wstring path, focus;
+        std::vector<std::wstring> back, fwd;
+        core::SortSpec sort;
+    };
+    struct Node {
+        unsigned id;
+        std::wstring path;
+        bool loaded = false, loading = false;
+    };
+    struct Loaded;
+    struct TreeLoaded;
+    struct GitDone;
+
+    static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);
+    static LRESULT CALLBACK TreeProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
+    static LRESULT CALLBACK FilterProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
+    static LRESULT CALLBACK EditProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
+    LRESULT Handle(UINT, WPARAM, LPARAM);
+    LRESULT Notify(NMHDR* n);
+    void Paint();
+    void Layout();
+    void LayoutCrumbs();
+    void StartLoad(const std::wstring& path, const std::wstring& focus, Hist h, bool refresh);
+    void OnLoaded(std::unique_ptr<Loaded> r);
+    void SwitchTab(int i);
+    void Leave();  // another tab is being opened: its path must never meet the old list
+    void EndEdit(bool go);
+    Tab& tab() { return tabs_[tab_]; }
+    const Tab& tab() const { return tabs_[tab_]; }
+    int TabsH() const { return tabs_.size() > 1 ? S(32) : 0; }
+    int HeadH() const { return TabsH() + S(38); }
+
+    void FillTree();
+    void FillFavourites(HTREEITEM fav);
+    void TreeMenu();
+    void Watch();
+    HTREEITEM AddNode(HTREEITEM parent, const std::wstring& label, const std::wstring& path, int icon, bool kids,
+                      HTREEITEM after = TVI_LAST);
+    Node* NodeOf(HTREEITEM h);
+    void LoadNode(HTREEITEM h, bool expand);
+    void OnTreeLoaded(std::unique_ptr<TreeLoaded> r);
+    void MergeNode(HTREEITEM h, const core::ListResult& r);
+    void SyncTree();
+
+    HWND hwnd_ = nullptr, tree_ = nullptr, edit_ = nullptr, filter_ = nullptr;
+    DropTarget listDrop_, treeDrop_;
+    ULONG watch_ = 0;
+    std::wstring archive_, inner_;
+    RECT filterRc_{};
+    FileList list_;
+    ButtonRow btns_;
+    std::vector<Tab> tabs_ = std::vector<Tab>(1);
+    int tab_ = 0;
+    bool active_ = false, sidebar_ = false, sizing_ = false, syncing_ = false, navigating_ = false;
+    int sideW_ = 200;  // in 96-DPI pixels
+    std::vector<std::pair<core::Crumb, RECT>> crumbs_;
+    std::vector<RECT> tabRects_;
+    RECT plus_{};
+    bool elided_ = false;
+
+    std::shared_ptr<std::atomic<bool>> cancel_, gitCancel_;
+    core::GitInfo git_;
+    unsigned gitGen_ = 0;
+    unsigned gen_ = 0, nextNode_ = 0;
+    std::unordered_map<unsigned, HTREEITEM> nodes_;
+};
+
+}  // namespace ui

@@ -1,0 +1,97 @@
+#include <windows.h>
+
+#include <cstdio>
+
+#include "core/dir_listing.h"
+#include "core/path_util.h"
+#include "core/settings.h"
+
+using namespace core;
+static int fails = 0, checks = 0;
+#define CHECK(x) do { ++checks; if (!(x)) { ++fails; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
+
+static void Touch(const std::wstring& p, int bytes) {
+    HANDLE h = CreateFileW(ToApiPath(p).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    CHECK(h != INVALID_HANDLE_VALUE);
+    DWORD n;
+    for (int i = 0; i < bytes; ++i) WriteFile(h, "x", 1, &n, nullptr);
+    CloseHandle(h);
+}
+
+int wmain() {
+    // Paths
+    CHECK(NormalizePath(L"c:") == L"C:\\");
+    CHECK(NormalizePath(L" \"c:/ws/cpp/\" ") == L"C:\\ws\\cpp");
+    CHECK(NormalizePath(L"..\\b", L"C:\\x\\a") == L"C:\\x\\b");
+    CHECK(NormalizePath(L"\\top", L"C:\\x\\a") == L"C:\\top");
+    CHECK(NormalizePath(L"", L"C:\\x") == L"C:\\x");
+    CHECK(ParentPath(L"C:\\ws") == L"C:\\");
+    CHECK(ParentPath(L"C:\\") == L"C:\\");
+    CHECK(ParentPath(L"\\\\srv\\share\\a") == L"\\\\srv\\share");
+    CHECK(IsRoot(L"\\\\srv\\share"));
+    CHECK(!IsRoot(L"\\\\srv\\share\\a"));
+    CHECK(LeafName(L"C:\\") == L"C:");
+    CHECK(ToApiPath(L"\\\\srv\\share") == L"\\\\?\\UNC\\srv\\share");
+    CHECK(SamePath(L"C:\\WS", L"c:\\ws"));
+    auto c = Breadcrumbs(L"C:\\a\\b");
+    CHECK(c.size() == 3 && c[0].path == L"C:\\" && c[2].label == L"b");
+    CHECK(FormatSize(1023) == L"1023 B");
+    CHECK(FormatSize(1536 * 1024) == L"1.5 MB");
+
+    // A real folder, with Korean names and a path over 260 characters
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    std::wstring root = NormalizePath(tmp) + L"\\hdir_test_" + std::to_wstring(GetCurrentProcessId());
+    CHECK(CreateDirectoryW(root.c_str(), nullptr));
+    Touch(root + L"\\file10.txt", 1);
+    Touch(root + L"\\File2.txt", 5);
+    Touch(root + L"\\한글 파일.hwp", 3);
+    Touch(root + L"\\hidden.txt", 0);
+    SetFileAttributesW((root + L"\\hidden.txt").c_str(), FILE_ATTRIBUTE_HIDDEN);
+    CreateDirectoryW((root + L"\\zdir").c_str(), nullptr);
+
+    auto r = ListDirectory(root, {});
+    CHECK(r.error == 0 && r.entries.size() == 4);
+    SortEntries(r.entries, {});
+    CHECK(r.entries[0].name == L"zdir");
+    CHECK(r.entries[1].name == L"File2.txt" && r.entries[2].name == L"file10.txt");
+    CHECK(r.entries[3].name == L"한글 파일.hwp");
+    SortEntries(r.entries, {SortBy::Size, true});
+    CHECK(r.entries[0].isDir() && r.entries[1].size == 5 && r.entries[3].size == 1);
+    CHECK(ListDirectory(root, {true, false}).entries.size() == 5);
+    CHECK(ListDirectory(root, {false, true}).entries.size() == 1);
+    CHECK(ListDirectory(root + L"\\none", {}).error != 0);
+    std::atomic<bool> stop{true};
+    CHECK(ListDirectory(root, {}, &stop).error == ERROR_CANCELLED);
+
+    std::vector<std::wstring> made;
+    std::wstring deep = root;
+    for (int i = 0; i < 8; ++i) {
+        deep += L"\\" + std::wstring(50, (wchar_t)(L'a' + i));
+        CHECK(CreateDirectoryW(ToApiPath(deep).c_str(), nullptr));
+        made.push_back(deep);
+    }
+    Touch(deep + L"\\x.txt", 1);
+    CHECK(deep.size() > 400 && ListDirectory(deep, {}).entries.size() == 1);
+
+    // Settings
+    std::wstring ini = root + L"\\s.ini";
+    Settings s;
+    s.Set("path", L"C:\\한글=폴더");
+    s.SetInt("n", -7);
+    CHECK(s.Save(ini) && s.Save(ini));
+    Settings t;
+    CHECK(t.Load(ini) && t.Get("path") == L"C:\\한글=폴더" && t.GetInt("n", 0) == -7);
+    CHECK(t.GetInt("missing", 3) == 3 && t.GetInt("path", 4) == 4);
+
+    // Cleanup: only the items created above
+    DeleteFileW(ToApiPath(deep + L"\\x.txt").c_str());
+    for (auto it = made.rbegin(); it != made.rend(); ++it) RemoveDirectoryW(ToApiPath(*it).c_str());
+    for (auto n : {L"file10.txt", L"File2.txt", L"한글 파일.hwp", L"hidden.txt", L"s.ini"})
+        DeleteFileW((root + L"\\" + n).c_str());
+    RemoveDirectoryW((root + L"\\zdir").c_str());
+    CHECK(RemoveDirectoryW(root.c_str()));
+
+    printf("%d checks, %d failed\n", checks, fails);
+    return fails != 0;
+}

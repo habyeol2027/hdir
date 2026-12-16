@@ -1,0 +1,385 @@
+#include "ui/tool_window.h"
+
+#include <windowsx.h>
+
+#include <algorithm>
+
+#include "ui/widgets.h"
+
+namespace ui {
+
+// ---- Grid ----
+
+HWND Grid::Create(HWND parent) {
+    static ATOM cls = [] {
+        WNDCLASSW wc{};
+        wc.style = CS_DBLCLKS;
+        wc.lpfnWndProc = Proc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = L"HDirGrid";
+        return RegisterClassW(&wc);
+    }();
+    CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL, 0, 0, 0, 0, parent, nullptr,
+                    GetModuleHandleW(nullptr), this);
+    ApplyThemeTo(hwnd_);
+    return hwnd_;
+}
+
+int Grid::Visible() const {
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    return std::max(1, (int)(r.bottom - HeadH()) / RowH());
+}
+
+void Grid::SetRows(int n, bool keep) {
+    rows_ = n;
+    if (!keep) cursor_ = top_ = 0;
+    cursor_ = std::clamp(cursor_, 0, std::max(0, n - 1));
+    ScrollTo(top_);
+}
+
+void Grid::ScrollTo(int t) {
+    top_ = std::clamp(t, 0, std::max(0, rows_ - Visible()));
+    SCROLLINFO s{sizeof s, SIF_ALL, 0, std::max(0, rows_ - 1), (UINT)Visible(), top_, 0};
+    SetScrollInfo(hwnd_, SB_VERT, &s, TRUE);
+    Redraw();
+}
+
+void Grid::MoveTo(int r) {
+    if (!rows_) return;
+    cursor_ = std::clamp(r, 0, rows_ - 1);
+    ScrollTo(std::clamp(top_, cursor_ - Visible() + 1, cursor_));
+}
+
+std::vector<int> Grid::Edges(int width) const {
+    int fixed = 0, flex = 0;
+    for (auto& c : columns) { fixed += S(c.width); flex += !c.width; }
+    std::vector<int> x{0};
+    for (auto& c : columns) x.push_back(x.back() + (c.width ? S(c.width) : std::max(S(60), (width - fixed) / std::max(1, flex))));
+    return x;
+}
+
+void Grid::Paint() {
+    Painter p(hwnd_);
+    const Theme& t = g.th;
+    Fill(p.dc, p.rc, t.surface);
+    auto x = Edges(p.rc.right);
+    auto cell = [&](int c, int y, int h) {
+        return RECT{x[c] + S(8), y, x[c + 1] - S(6), y + h};
+    };
+    for (size_t c = 0; c < columns.size(); ++c) Text(p.dc, columns[c].title, cell((int)c, 0, HeadH()), t.dim, g.font, columns[c].align);
+    Fill(p.dc, {0, HeadH() - 1, p.rc.right, HeadH()}, t.border);
+    if (!rows_) Text(p.dc, empty, {0, HeadH() + S(30), p.rc.right, HeadH() + S(60)}, t.dim, g.font, DT_CENTER);
+    bool focused = GetFocus() == hwnd_;
+    int y = HeadH();
+    for (int r = top_; r < rows_ && y < p.rc.bottom; ++r, y += RowH()) {
+        if (r == cursor_) Fill(p.dc, {0, y, p.rc.right, y + RowH()}, focused ? t.accentBg : t.inactiveBg);
+        for (size_t c = 0; c < columns.size(); ++c) {
+            RECT q = cell((int)c, y, RowH());
+            if (!c && icon && g.icons) {
+                ImageList_Draw(g.icons, icon(r), p.dc, q.left, y + (RowH() - 16) / 2, ILD_TRANSPARENT);
+                q.left += S(22);
+            }
+            if (double v = c == 1 && bar ? bar(r) : -1; v >= 0) {
+                int w = q.right - q.left - S(48), m = S(8);
+                RECT b{q.left, y + m, q.left + w, y + RowH() - m};
+                Fill(p.dc, b, t.border);
+                b.right = b.left + (int)(w * std::min(v, 1.0));
+                Fill(p.dc, b, t.accent);
+                wchar_t s[16];
+                swprintf(s, 16, L"%.1f%%", v * 100);
+                Text(p.dc, s, {q.left + w, y, q.right, y + RowH()}, t.dim, g.font, DT_RIGHT);
+                continue;
+            }
+            Text(p.dc, text(r, (int)c), q, color ? color(r, (int)c) : c ? t.dim : t.text, g.font, columns[c].align);
+        }
+    }
+}
+
+LRESULT CALLBACK Grid::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_NCCREATE) {
+        auto* self = (Grid*)((CREATESTRUCTW*)l)->lpCreateParams;
+        self->hwnd_ = h;
+        SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)self);
+    }
+    auto* self = (Grid*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    return self ? self->Handle(m, w, l) : DefWindowProcW(h, m, w, l);
+}
+
+LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+        case WM_PAINT: Paint(); return 0;
+        case WM_ERASEBKGND: return 1;
+        case WM_SIZE: ScrollTo(top_); return 0;
+        case WM_SETFOCUS:
+        case WM_KILLFOCUS: Redraw(); return 0;
+        case WM_GETDLGCODE: {
+            auto* k = (MSG*)l;
+            return DLGC_WANTARROWS | (k && k->message == WM_KEYDOWN && k->wParam == VK_RETURN ? DLGC_WANTMESSAGE : 0);
+        }
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDBLCLK: {
+            SetFocus(hwnd_);
+            RECT c;
+            GetClientRect(hwnd_, &c);
+            auto x = Edges(c.right);
+            int px = GET_X_LPARAM(l), y = GET_Y_LPARAM(l), col = (int)(std::upper_bound(x.begin(), x.end(), px) - x.begin()) - 1;
+            col = std::clamp(col, 0, (int)columns.size() - 1);
+            if (y < HeadH()) { if (onHead) onHead(col); return 0; }
+            int r = top_ + (y - HeadH()) / RowH();
+            if (r >= rows_) return 0;
+            MoveTo(r);
+            if (onClick) onClick(r, col);
+            if (m == WM_LBUTTONDBLCLK && onOpen) onOpen(r);
+            return 0;
+        }
+        case WM_KEYDOWN:
+            if (rows_ && onKey && onKey(cursor_, w)) return 0;
+            switch (w) {
+                case VK_UP: MoveTo(cursor_ - 1); return 0;
+                case VK_DOWN: MoveTo(cursor_ + 1); return 0;
+                case VK_PRIOR: MoveTo(cursor_ - Visible() + 1); return 0;
+                case VK_NEXT: MoveTo(cursor_ + Visible() - 1); return 0;
+                case VK_HOME: MoveTo(0); return 0;
+                case VK_END: MoveTo(rows_ - 1); return 0;
+                case VK_RETURN: if (rows_ && onOpen) onOpen(cursor_); return 0;
+            }
+            break;
+        case WM_MOUSEWHEEL: {
+            wheel_ += GET_WHEEL_DELTA_WPARAM(w) * 3;
+            int n = wheel_ / WHEEL_DELTA;
+            wheel_ -= n * WHEEL_DELTA;
+            if (n) ScrollTo(top_ - n);
+            return 0;
+        }
+        case WM_VSCROLL: {
+            SCROLLINFO s{sizeof s, SIF_ALL, 0, 0, 0, 0, 0};
+            GetScrollInfo(hwnd_, SB_VERT, &s);
+            switch (LOWORD(w)) {
+                case SB_LINEUP: ScrollTo(top_ - 1); break;
+                case SB_LINEDOWN: ScrollTo(top_ + 1); break;
+                case SB_PAGEUP: ScrollTo(top_ - Visible()); break;
+                case SB_PAGEDOWN: ScrollTo(top_ + Visible()); break;
+                case SB_THUMBTRACK: ScrollTo(s.nTrackPos); break;
+            }
+            return 0;
+        }
+    }
+    return DefWindowProcW(hwnd_, m, w, l);
+}
+
+// ---- Tool window ----
+
+static std::vector<HWND>& Open() {
+    static std::vector<HWND> v;
+    return v;
+}
+
+bool ToolWindow::Translate(MSG* m) {
+    for (HWND h : Open())
+        if (m->hwnd == h || IsChild(h, m->hwnd)) return IsDialogMessageW(h, m) != 0;
+    return false;
+}
+
+void ToolWindow::RestyleAll() {
+    for (HWND h : Open()) {
+        ApplyTitleBar(h);
+        EnumChildWindows(h, [](HWND c, LPARAM) { ApplyThemeTo(c); return TRUE; }, 0);
+        RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
+    }
+}
+
+void ToolWindow::Create(const std::wstring& title, int w, int h) {
+    static ATOM cls = [] {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = Proc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+        wc.lpszClassName = L"HDirTool";
+        return RegisterClassW(&wc);
+    }();
+    RECT m;
+    GetWindowRect(g.main, &m);
+    int W = S(w), H = S(h);
+    CreateWindowExW(WS_EX_CONTROLPARENT, MAKEINTATOM(cls), title.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+                    std::max(m.left, (m.left + m.right - W) / 2), std::max(m.top, (m.top + m.bottom - H) / 2), W, H, nullptr, nullptr,
+                    GetModuleHandleW(nullptr), this);
+    ApplyTitleBar(hwnd_);
+    Open().push_back(hwnd_);
+    Build();
+    built_ = true;
+    RECT c;
+    GetClientRect(hwnd_, &c);
+    Layout(c.right, c.bottom);
+    ShowWindow(hwnd_, SW_SHOW);
+    SetForegroundWindow(hwnd_);
+    SetFocus(focus_ ? focus_ : grid_.hwnd());
+}
+
+void ToolWindow::Front() {
+    if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
+    SetForegroundWindow(hwnd_);
+}
+
+HWND ToolWindow::Add(const wchar_t* cls, const std::wstring& text, DWORD style, int id) {
+    HWND k = CreateWindowExW(0, cls, text.c_str(), WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0, hwnd_, (HMENU)(INT_PTR)id,
+                             GetModuleHandleW(nullptr), nullptr);
+    SendMessageW(k, WM_SETFONT, (WPARAM)g.font, 0);
+    ApplyThemeTo(k);
+    return k;
+}
+HWND ToolWindow::Label(const std::wstring& t) { return Add(L"STATIC", t, SS_NOPREFIX | SS_CENTERIMAGE | SS_ENDELLIPSIS, -1); }
+HWND ToolWindow::Edit(int id, const std::wstring& t, const wchar_t* cue) {
+    HWND h = Add(L"EDIT", t, WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, id);
+    SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(4), S(4)));
+    if (*cue) SendMessageW(h, EM_SETCUEBANNER, TRUE, (LPARAM)cue);
+    if (!focus_) focus_ = h;
+    return h;
+}
+HWND ToolWindow::Button(int id, const std::wstring& t, bool main) {
+    if (main) defId_ = id;
+    return Add(L"BUTTON", t, WS_TABSTOP | (main ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), id);
+}
+ToolWindow::Check ToolWindow::AddCheck(int id, const std::wstring& t, bool on) {
+    Check c;
+    c.box = Add(L"BUTTON", L"", WS_TABSTOP | BS_AUTOCHECKBOX, id);
+    SendMessageW(c.box, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
+    c.label = Add(L"STATIC", t, SS_NOPREFIX | SS_NOTIFY | SS_CENTERIMAGE, id + 1000);  // its own text would stay black in the dark theme
+    return c;
+}
+void ToolWindow::Place(HWND h, int x, int y, int w, int hgt) {
+    if (GetDlgCtrlID(h) > 0 && (SendMessageW(h, WM_GETDLGCODE, 0, 0) & DLGC_HASSETSEL)) {  // an edit writes at its top: fit it to the text
+        y += S(2);
+        hgt -= S(4);
+    }
+    MoveWindow(h, x, y, w, hgt, TRUE);
+}
+int ToolWindow::PlaceCheck(const Check& c, int x, int y) {
+    HDC dc = GetDC(c.label);
+    int w = TextWidth(dc, TextOf(c.label), g.font) + S(4);
+    ReleaseDC(c.label, dc);
+    MoveWindow(c.box, x, y, S(18), S(26), TRUE);
+    MoveWindow(c.label, x + S(20), y, w, S(26), TRUE);
+    return x + S(20) + w + S(12);
+}
+
+std::wstring ToolWindow::TextOf(HWND h) {
+    std::wstring s(GetWindowTextLengthW(h), L'\0');
+    GetWindowTextW(h, s.data(), (int)s.size() + 1);
+    return s;
+}
+int ToolWindow::NumberOf(HWND h, int fallback) {
+    std::wstring s = TextOf(h);
+    wchar_t* e;
+    long v = wcstol(s.c_str(), &e, 10);
+    return s.empty() || *e ? fallback : (int)std::clamp(v, -1000000000l, 1000000000l);
+}
+
+int ToolWindow::PopupUnder(HWND b, const std::vector<std::wstring>& items, int current) {
+    HMENU m = CreatePopupMenu();
+    for (size_t i = 0; i < items.size(); ++i) AppendMenuW(m, MF_STRING | ((int)i == current ? MF_CHECKED : 0), i + 1, items[i].c_str());
+    RECT r;
+    GetWindowRect(b, &r);
+    int id = TrackPopupMenu(m, TPM_RETURNCMD, r.left, r.bottom + S(2), 0, hwnd_, nullptr);
+    DestroyMenu(m);
+    return id - 1;
+}
+
+void ToolWindow::Status(const std::wstring& s, bool problem) {
+    if (s == status_ && problem == problem_) return;
+    status_ = s;
+    problem_ = problem;
+    RECT c;
+    GetClientRect(hwnd_, &c);
+    c.top = c.bottom - S(40);
+    InvalidateRect(hwnd_, &c, FALSE);
+}
+
+std::wstring ToolWindow::Date(const FILETIME& f) {
+    if (!f.dwLowDateTime && !f.dwHighDateTime) return L"";
+    SYSTEMTIME u{}, t{};
+    FileTimeToSystemTime(&f, &u);
+    SystemTimeToTzSpecificLocalTime(nullptr, &u, &t);
+    wchar_t b[32];
+    swprintf(b, 32, L"%04d-%02d-%02d %02d:%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
+    return b;
+}
+
+LRESULT CALLBACK ToolWindow::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_NCCREATE) {
+        auto* self = (ToolWindow*)((CREATESTRUCTW*)l)->lpCreateParams;
+        self->hwnd_ = h;
+        SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)self);
+    }
+    auto* self = (ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    if (!self) return DefWindowProcW(h, m, w, l);
+    if (m == WM_NCDESTROY) {
+        SetWindowLongPtrW(h, GWLP_USERDATA, 0);
+        auto& v = Open();
+        v.erase(std::remove(v.begin(), v.end(), h), v.end());
+        delete self;
+        return DefWindowProcW(h, m, w, l);
+    }
+    return self->Handle(m, w, l);
+}
+
+LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
+    const Theme& t = g.th;
+    switch (m) {
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: {
+            Painter p(hwnd_);
+            Fill(p.dc, p.rc, t.window);
+            Text(p.dc, status_, {S(14), p.rc.bottom - S(32), p.rc.right - S(14), p.rc.bottom - S(6)},
+                 problem_ ? (t.dark ? RGB(255, 153, 164) : RGB(196, 43, 28)) : t.dim, g.font);
+            RECT r;
+            GetWindowRect(grid_.hwnd(), &r);
+            MapWindowPoints(nullptr, hwnd_, (POINT*)&r, 2);
+            InflateRect(&r, 1, 1);
+            Fill(p.dc, r, t.border);
+            return 0;
+        }
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLORBTN:
+        case WM_CTLCOLOREDIT: {
+            COLORREF bg = m == WM_CTLCOLOREDIT ? t.surface : t.window;
+            SetTextColor((HDC)w, t.text);
+            SetBkColor((HDC)w, bg);
+            SetDCBrushColor((HDC)w, bg);
+            return (LRESULT)GetStockObject(DC_BRUSH);
+        }
+        case WM_SIZE:
+            if (built_ && w != SIZE_MINIMIZED) {
+                Layout(LOWORD(l), HIWORD(l));
+                InvalidateRect(hwnd_, nullptr, FALSE);
+            }
+            return 0;
+        case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {S(720), S(420)}; return 0;
+        case DM_GETDEFID: return MAKELRESULT(defId_, DC_HASDEFID);
+        case WM_ACTIVATE:
+            if (LOWORD(w) == WA_INACTIVE) { HWND f = GetFocus(); if (f && IsChild(hwnd_, f)) focus_ = f; }
+            else if (built_ && focus_) SetFocus(focus_);
+            return 0;
+        case WM_COMMAND: {
+            int id = LOWORD(w), code = HIWORD(w);
+            if (!built_) return 0;
+            if (id >= 1000 && id < 3000 && code == STN_CLICKED && l) {
+                HWND box = GetDlgItem(hwnd_, id - 1000);
+                if (box) SendMessageW(box, BM_CLICK, 0, 0);
+            } else if (code == EN_CHANGE && l) {
+                Edited(id);
+            } else if (code == BN_CLICKED) {
+                Command(id);
+            }
+            return 0;
+        }
+        case WM_TIMER: Message(m, w, l); return 0;
+        case WM_CLOSE: DestroyWindow(hwnd_); return 0;
+    }
+    if (m >= WM_APP && m < 0xC000) { Message(m, w, l); return 0; }
+    return DefWindowProcW(hwnd_, m, w, l);
+}
+
+}  // namespace ui

@@ -1,0 +1,112 @@
+#include "core/path_util.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cwchar>
+
+namespace core {
+
+static bool IsUnc(const std::wstring& p) { return p.size() > 2 && p[0] == L'\\' && p[1] == L'\\'; }
+static bool HasDrive(const std::wstring& p) { return p.size() >= 2 && iswalpha(p[0]) && p[1] == L':'; }
+
+std::wstring NormalizePath(std::wstring s, const std::wstring& base) {
+    s.erase(std::remove(s.begin(), s.end(), L'"'), s.end());
+    size_t b = s.find_first_not_of(L" \t\r\n"), e = s.find_last_not_of(L" \t\r\n");
+    if (b == std::wstring::npos) return base;
+    s = s.substr(b, e - b + 1);
+
+    DWORD n = ExpandEnvironmentStringsW(s.c_str(), nullptr, 0);
+    if (n) {
+        std::wstring x(n, L'\0');
+        n = ExpandEnvironmentStringsW(s.c_str(), x.data(), n);
+        if (n) { x.resize(n - 1); s = x; }
+    }
+    std::replace(s.begin(), s.end(), L'/', L'\\');
+    if (s.rfind(L"\\\\?\\UNC\\", 0) == 0) s = L"\\\\" + s.substr(8);
+    else if (s.rfind(L"\\\\?\\", 0) == 0) s = s.substr(4);
+
+    if (HasDrive(s)) {
+        // "C:" and "C:foo" would otherwise depend on the process directory.
+        if (s.size() == 2 || s[2] != L'\\') s.insert(2, L"\\");
+    } else if (!IsUnc(s) && !base.empty()) {
+        if (s[0] == L'\\') {
+            std::wstring root = base;
+            while (!IsRoot(root)) root = ParentPath(root);
+            s = JoinPath(root, s.substr(1));
+        } else {
+            s = JoinPath(base, s);
+        }
+    }
+
+    n = GetFullPathNameW(s.c_str(), 0, nullptr, nullptr);
+    if (n) {
+        std::wstring x(n, L'\0');
+        n = GetFullPathNameW(s.c_str(), n, x.data(), nullptr);
+        x.resize(n);
+        s = x;
+    }
+    while (s.size() > 3 && s.back() == L'\\') s.pop_back();
+    if (HasDrive(s)) s[0] = (wchar_t)towupper(s[0]);
+    return s;
+}
+
+bool IsRoot(const std::wstring& p) {
+    if (HasDrive(p)) return p.size() <= 3;
+    if (IsUnc(p)) {
+        size_t a = p.find(L'\\', 2);
+        return a == std::wstring::npos || p.find(L'\\', a + 1) == std::wstring::npos;
+    }
+    return true;
+}
+
+std::wstring ParentPath(const std::wstring& p) {
+    if (IsRoot(p)) return p;
+    size_t i = p.find_last_of(L'\\');
+    return (HasDrive(p) && i == 2) ? p.substr(0, 3) : p.substr(0, i);
+}
+
+std::wstring LeafName(const std::wstring& p) {
+    if (IsRoot(p)) return HasDrive(p) ? p.substr(0, 2) : p;
+    return p.substr(p.find_last_of(L'\\') + 1);
+}
+
+std::wstring JoinPath(const std::wstring& d, const std::wstring& n) {
+    if (d.empty()) return n;
+    return d.back() == L'\\' ? d + n : d + L"\\" + n;
+}
+
+std::wstring ToApiPath(const std::wstring& p) {
+    if (p.rfind(L"\\\\?\\", 0) == 0) return p;
+    if (IsUnc(p)) return L"\\\\?\\UNC\\" + p.substr(2);
+    if (HasDrive(p)) return L"\\\\?\\" + p;
+    return p;
+}
+
+bool SamePath(const std::wstring& a, const std::wstring& b) {
+    return CompareStringOrdinal(a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), TRUE) == CSTR_EQUAL;
+}
+
+std::vector<Crumb> Breadcrumbs(const std::wstring& path) {
+    std::vector<Crumb> v;
+    if (path.empty()) return v;
+    for (std::wstring p = path;; p = ParentPath(p)) {
+        v.push_back({LeafName(p), p});
+        if (IsRoot(p)) break;
+    }
+    std::reverse(v.begin(), v.end());
+    return v;
+}
+
+std::wstring FormatSize(unsigned long long b) {
+    wchar_t s[32];
+    if (b < 1024) { swprintf(s, 32, L"%llu B", b); return s; }
+    const wchar_t* u[] = {L"KB", L"MB", L"GB", L"TB", L"PB", L"EB"};
+    double d = (double)b / 1024;
+    int i = 0;
+    while (d >= 999.5 && i < 5) { d /= 1024; ++i; }
+    swprintf(s, 32, (d < 9.95 && i > 0) ? L"%.1f %ls" : L"%.0f %ls", d, u[i]);
+    return s;
+}
+
+}  // namespace core

@@ -1,0 +1,197 @@
+#include "core/compare.h"
+
+#include <algorithm>
+#include <cstring>
+#include <map>
+
+#include "core/dir_listing.h"
+#include "core/path_util.h"
+
+namespace core {
+
+static std::wstring Lower(std::wstring s) {
+    CharLowerBuffW(s.data(), (DWORD)s.size());
+    return s;
+}
+static long long Ticks(const FILETIME& f) { return ((long long)f.dwHighDateTime << 32) | f.dwLowDateTime; }
+
+// 1 same, 0 different, -1 unreadable
+static int SameContent(const std::wstring& a, const std::wstring& b, const std::atomic<bool>& cancel) {
+    HANDLE f[2];
+    int i = 0;
+    for (auto* p : {&a, &b})
+        f[i++] = CreateFileW(ToApiPath(*p).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                             OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    int r = f[0] == INVALID_HANDLE_VALUE || f[1] == INVALID_HANDLE_VALUE ? -1 : 1;
+    std::vector<char> x(r > 0 ? 1 << 20 : 0), y(x.size());
+    while (r > 0) {
+        DWORD n = 0, m = 0;
+        if (cancel || !ReadFile(f[0], x.data(), (DWORD)x.size(), &n, nullptr) || !ReadFile(f[1], y.data(), (DWORD)y.size(), &m, nullptr)) r = -1;
+        else if (n != m || memcmp(x.data(), y.data(), n)) r = 0;
+        else if (!n) break;
+    }
+    for (HANDLE h : f) if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    return r;
+}
+
+namespace {
+struct Walker {
+    std::wstring left, right;
+    CompareOptions o;
+    const std::atomic<bool>& cancel;
+    const std::function<void(const std::wstring&)>& visiting;
+    CompareResult r;
+
+    static FileInfo Info(const Entry& e, const std::wstring& path) {
+        if (e.attr & FILE_ATTRIBUTE_REPARSE_POINT) return Stat(path);
+        FileInfo i;
+        i.attr = e.attr;
+        i.size = e.size;
+        i.mtime = e.mtime;
+        return i;
+    }
+
+    void Dir(const std::wstring& rel, bool inLeft, bool inRight) {
+        if (cancel) return;
+        if (visiting) visiting(rel);
+        struct Pair { std::wstring name; std::string key; FileInfo l, r; };
+        std::map<std::wstring, Pair> all;
+        for (int side = 0; side < 2; ++side) {
+            if (!(side ? inRight : inLeft)) continue;
+            std::wstring dir = side ? right : left;
+            if (!rel.empty()) dir = JoinPath(dir, rel);
+            ListResult l = ListDirectory(dir, {true, false}, &cancel);
+            if (l.error) {
+                // Half a listing would make files look missing, and a mirror would then delete them.
+                if (rel.empty()) r.error = l.error;
+                else Block(rel);
+                return;
+            }
+            for (auto& e : l.entries) {
+                Pair& p = all[Lower(e.name)];
+                if (p.name.empty()) { p.name = e.name; p.key = e.key; }
+                (side ? p.r : p.l) = Info(e, JoinPath(dir, e.name));
+            }
+        }
+        std::vector<Pair*> order;
+        for (auto& [k, p] : all) order.push_back(&p);
+        std::sort(order.begin(), order.end(), [](Pair* a, Pair* b) {
+            bool x = a->l.isDir() || a->r.isDir(), y = b->l.isDir() || b->r.isDir();
+            if (x != y) return y;  // files first, so that a folder is followed by its own content only
+            int c = a->key.compare(b->key);
+            return c ? c < 0 : a->name < b->name;
+        });
+        for (Pair* p : order) {
+            if (cancel) return;
+            CompareRow row;
+            row.rel = rel.empty() ? p->name : rel + L"\\" + p->name;
+            row.left = p->l;
+            row.right = p->r;
+            if ((p->l.isDir() && p->l.link) || (p->r.isDir() && p->r.link)) {
+                row.diff = Diff::Blocked;
+                r.rows.push_back(std::move(row));
+                continue;
+            }
+            if (row.isDir()) {
+                bool both = p->l.isDir() && p->r.isDir();
+                if (!both && p->l.exists() && p->r.exists()) {
+                    row.diff = Diff::Blocked;
+                    r.rows.push_back(std::move(row));
+                    continue;
+                }
+                if (!o.subfolders) continue;
+                std::wstring sub = row.rel;
+                bool l = p->l.exists(), rr = p->r.exists();
+                if (!both) {
+                    row.diff = l ? Diff::LeftOnly : Diff::RightOnly;
+                    r.rows.push_back(std::move(row));
+                }
+                Dir(sub, l, rr);
+                continue;
+            }
+            if (!p->r.exists()) row.diff = Diff::LeftOnly;
+            else if (!p->l.exists()) row.diff = Diff::RightOnly;
+            else {
+                long long d = Ticks(p->l.mtime) - Ticks(p->r.mtime);
+                bool sameTime = std::abs(d) <= 20000000;  // FAT drives store dates in steps of two seconds
+                bool same = p->l.size == p->r.size && sameTime;
+                if (o.content && p->l.size == p->r.size) {
+                    int c = SameContent(JoinPath(left, row.rel), JoinPath(right, row.rel), cancel);
+                    if (c < 0) row.diff = Diff::Blocked;
+                    same = c != 0;
+                }
+                if (!same) row.diff = sameTime ? Diff::Differ : d > 0 ? Diff::LeftNewer : Diff::RightNewer;
+            }
+            r.rows.push_back(std::move(row));
+        }
+    }
+    void Block(const std::wstring& rel) {
+        for (auto& x : r.rows) if (x.rel == rel) { x.diff = Diff::Blocked; return; }
+        CompareRow row;
+        row.rel = rel;
+        row.left = Stat(JoinPath(left, rel));
+        row.right = Stat(JoinPath(right, rel));
+        row.diff = Diff::Blocked;
+        r.rows.push_back(std::move(row));
+    }
+};
+}  // namespace
+
+CompareResult CompareFolders(const std::wstring& left, const std::wstring& right, const CompareOptions& o,
+                             const std::atomic<bool>& cancel, const std::function<void(const std::wstring&)>& visiting) {
+    Walker w{left, right, o, cancel, visiting, {}};
+    w.Dir(L"", true, true);
+    if (cancel) w.r.error = ERROR_CANCELLED;
+    if (w.r.error) w.r.rows.clear();
+    return std::move(w.r);
+}
+
+SyncAction DefaultAction(Diff d, SyncMode m) {
+    bool r = m == SyncMode::Both || m == SyncMode::UpdateRight, l = m == SyncMode::Both || m == SyncMode::UpdateLeft;
+    if (d == Diff::Same || d == Diff::Blocked) return SyncAction::None;
+    if (m == SyncMode::MirrorRight) return d == Diff::RightOnly ? SyncAction::DeleteRight : SyncAction::ToRight;
+    if (m == SyncMode::MirrorLeft) return d == Diff::LeftOnly ? SyncAction::DeleteLeft : SyncAction::ToLeft;
+    if (r && (d == Diff::LeftOnly || d == Diff::LeftNewer)) return SyncAction::ToRight;
+    if (l && (d == Diff::RightOnly || d == Diff::RightNewer)) return SyncAction::ToLeft;
+    return SyncAction::None;
+}
+
+SyncAction NextAction(const CompareRow& r) {
+    using A = SyncAction;
+    switch (r.diff) {
+        case Diff::Same:
+        case Diff::Blocked: return A::None;
+        case Diff::LeftOnly: return r.action == A::None ? A::ToRight : r.action == A::ToRight ? A::DeleteLeft : A::None;
+        case Diff::RightOnly: return r.action == A::None ? A::ToLeft : r.action == A::ToLeft ? A::DeleteRight : A::None;
+        default: return r.action == A::None ? A::ToRight : r.action == A::ToRight ? A::ToLeft : A::None;
+    }
+}
+
+std::vector<SyncOp> PlanSync(const std::vector<CompareRow>& rows, const std::wstring& left, const std::wstring& right) {
+    std::vector<SyncOp> ops;
+    auto deletes = [](SyncAction a) { return a == SyncAction::DeleteLeft || a == SyncAction::DeleteRight; };
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const CompareRow& r = rows[i];
+        if (r.action == SyncAction::None || r.diff == Diff::Same || r.diff == Diff::Blocked) continue;
+        std::wstring l = JoinPath(left, r.rel), g = JoinPath(right, r.rel);
+        if (deletes(r.action)) {
+            bool onLeft = r.action == SyncAction::DeleteLeft;
+            size_t end = i + 1;
+            if (r.isDir()) {
+                // The folder goes as a whole only if everything in it goes.
+                std::wstring prefix = r.rel + L"\\";
+                bool all = true;
+                for (; end < rows.size() && rows[end].rel.rfind(prefix, 0) == 0; ++end) all = all && rows[end].action == r.action;
+                if (!all) continue;
+            }
+            ops.push_back({L"", onLeft ? l : g, onLeft ? r.left : r.right, true});
+            i = end - 1;
+        } else {
+            bool toRight = r.action == SyncAction::ToRight;
+            ops.push_back({toRight ? l : g, toRight ? g : l, toRight ? r.right : r.left, false});
+        }
+    }
+    return ops;
+}
+
+}  // namespace core

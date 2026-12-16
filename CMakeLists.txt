@@ -1,0 +1,66 @@
+cmake_minimum_required(VERSION 3.20)
+project(HDir VERSION 0.1.0 LANGUAGES CXX RC)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
+                        WINVER=0x0A00 _WIN32_WINNT=0x0A00)
+if(MINGW)
+  add_compile_options(-Wall -Wextra -finput-charset=UTF-8)
+  add_link_options(-static -municode $<$<CONFIG:Release>:-s>)
+elseif(MSVC)
+  add_compile_options(/utf-8 /W4)
+endif()
+
+find_library(ZLIB_STATIC NAMES libz.a zlibstatic zlib REQUIRED)
+find_path(ZLIB_INCLUDE zlib.h REQUIRED)
+
+# Engine: no window code here, so it can be tested without the UI.
+add_library(hdir_core STATIC
+  src/core/dir_listing.cpp src/core/path_util.cpp src/core/settings.cpp
+  src/core/file_ops.cpp src/core/recycle.cpp
+  src/core/filter.cpp src/core/text_file.cpp
+  src/core/search.cpp src/core/multi_rename.cpp src/core/compare.cpp src/core/zip.cpp
+  src/core/git_status.cpp src/core/document.cpp src/core/disk_usage.cpp src/core/highlight.cpp)
+target_include_directories(hdir_core PRIVATE ${ZLIB_INCLUDE})
+target_link_libraries(hdir_core PUBLIC ${ZLIB_STATIC} shell32 ole32 uuid)
+target_include_directories(hdir_core PUBLIC src)
+
+add_executable(hdir WIN32
+  src/main.cpp src/ui/app.cpp src/ui/widgets.cpp src/ui/file_list.cpp
+  src/ui/panel.cpp src/ui/main_window.cpp src/ui/dialog.cpp src/ui/jobs.cpp
+  src/ui/shell.cpp src/ui/viewer.cpp src/ui/tool_window.cpp src/ui/search_window.cpp
+  src/ui/rename_window.cpp src/ui/compare_window.cpp src/ui/usage_window.cpp src/ui/palette.cpp src/ui/pdf.cpp res/hdir.rc)
+target_link_libraries(hdir PRIVATE hdir_core
+  comctl32 uxtheme dwmapi shell32 shlwapi ole32 gdi32 user32 advapi32 psapi
+  msimg32 windowscodecs comdlg32)
+
+add_executable(hdir_tests tests/test_core.cpp)
+target_link_libraries(hdir_tests PRIVATE hdir_core)
+enable_testing()
+add_test(NAME core COMMAND hdir_tests)
+
+add_executable(hdir_test_ops tests/test_ops.cpp)
+target_link_libraries(hdir_test_ops PRIVATE hdir_core)
+add_test(NAME ops COMMAND hdir_test_ops)
+
+add_executable(hdir_test_text tests/test_text.cpp)
+target_link_libraries(hdir_test_text PRIVATE hdir_core)
+add_test(NAME text COMMAND hdir_test_text)
+
+add_executable(hdir_test_drop tests/test_drop.cpp src/ui/shell.cpp src/ui/app.cpp)
+target_link_libraries(hdir_test_drop PRIVATE hdir_core comctl32 uxtheme dwmapi shell32 shlwapi ole32 gdi32 user32 advapi32 uuid)
+add_test(NAME drop COMMAND hdir_test_drop)
+
+add_executable(hdir_test_tools tests/test_tools.cpp)
+target_link_libraries(hdir_test_tools PRIVATE hdir_core)
+add_test(NAME tools COMMAND hdir_test_tools)
+
+add_executable(hdir_test_extras tests/test_extras.cpp)
+target_include_directories(hdir_test_extras PRIVATE ${ZLIB_INCLUDE})
+target_link_libraries(hdir_test_extras PRIVATE hdir_core)
+add_test(NAME extras COMMAND hdir_test_extras)

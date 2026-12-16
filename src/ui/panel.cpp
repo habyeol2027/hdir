@@ -1,0 +1,1056 @@
+#include "ui/panel.h"
+
+#include <shellapi.h>
+#include <shlobj.h>
+#include <windowsx.h>
+
+#include <algorithm>
+#include <thread>
+
+#include "core/zip.h"
+#include "ui/dialog.h"
+
+namespace ui {
+using namespace core;
+
+constexpr UINT WM_LOADED = WM_APP + 10, WM_TREE_LOADED = WM_APP + 11, WM_END_EDIT = WM_APP + 12, WM_CHANGED = WM_APP + 13, WM_GIT = WM_APP + 14;
+enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER };
+enum { TIMER_LOADING = 1, TIMER_CHANGED };
+
+struct Panel::Loaded {
+    unsigned gen;
+    std::wstring path, focus;
+    Hist hist;
+    bool refresh;
+    ListResult r;
+    std::wstring zip, inner;
+};
+struct Panel::GitDone { unsigned gen; GitInfo info; };
+struct Panel::TreeLoaded {
+    unsigned node;
+    bool expand, merge;
+    ListResult r;
+};
+
+// Disk access never runs on the UI thread, so a slow network drive cannot freeze the window.
+template <class T, class F>
+static void RunAsync(HWND target, UINT msg, F work) {
+    std::thread([=] {
+        auto* p = new T(work());
+        if (!PostMessageW(target, msg, 0, (LPARAM)p)) delete p;
+    }).detach();
+}
+
+void Panel::Create(HWND parent) {
+    static ATOM cls = [] {
+        WNDCLASSW wc{};
+        wc.style = CS_DBLCLKS;
+        wc.lpfnWndProc = Proc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.lpszClassName = L"HDirPanel";
+        return RegisterClassW(&wc);
+    }();
+    CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 0, 0, parent, nullptr,
+                    GetModuleHandleW(nullptr), this);
+    btns_.Attach(hwnd_);
+    btns_.items = {{ID_SIDE, 0xE90C, L"", L"사이드바 (F9)"}, {ID_DRIVE, 0, L"C:", L"드라이브 선택"},
+                   {ID_FILTER, 0xE71C, L"", L"빠른 필터 (Ctrl+S)"}, {ID_STAR, 0xE734, L"", L"즐겨찾기에 추가"}};
+    list_.onOpen = [this](int i) { OpenItem(i); };
+    list_.onFocus = [this] { if (onFocus) onFocus(); };
+    list_.onChange = [this] { if (onChange) onChange(); };
+    list_.onSort = [this](SortBy b) { SortByColumn(b); };
+    list_.onEscape = [this] { CloseFilter(); };
+    list_.Create(hwnd_);
+    listDrop_.where = [this](POINT p) {
+        int i = list_.RowAtScreen(p);
+        if (inArchive()) return std::wstring();
+        bool folder = i >= 0 && list_.items()[i].isDir();
+        list_.ShowDrop(folder ? i : FileList::DropAll);
+        if (!folder) return path();
+        return list_.items()[i].isParent() ? ParentPath(path()) : JoinPath(path(), list_.items()[i].name);
+    };
+    listDrop_.leave = [this] { list_.ShowDrop(FileList::DropNone); };
+    listDrop_.drop = [this](const Names& f, const std::wstring& d, bool m) { if (onDrop) onDrop(f, d, m); };
+    listDrop_.Register(list_.hwnd());
+}
+
+void Panel::LoadSettings(const Settings& s, const std::string& p, const std::wstring& start) {
+    Leave();
+    int n = std::clamp(s.GetInt(p + "tabs", 1), 1, 50);
+    tabs_.assign(n, {});
+    for (int i = 0; i < n; ++i) {
+        std::string k = p + "tab" + std::to_string(i);
+        tabs_[i].path = NormalizePath(s.Get(k), L"C:\\");
+        tabs_[i].sort.by = (SortBy)std::clamp(s.GetInt(k + ".sort", 0), 0, 3);
+        tabs_[i].sort.desc = s.GetInt(k + ".desc", 0) != 0;
+    }
+    tab_ = std::clamp(s.GetInt(p + "active", 0), 0, n - 1);
+    sideW_ = std::clamp(s.GetInt(p + "sideWidth", 200), 100, 800);
+    if (!start.empty()) tab().path = NormalizePath(start);
+    list_.sort = tab().sort;
+    StartLoad(tab().path, L"", Hist::None, false);
+    if ((s.GetInt(p + "sidebar", 0) != 0) != sidebar_) ToggleSidebar();
+    Layout();
+}
+
+void Panel::SaveSettings(Settings& s, const std::string& p) const {
+    s.SetInt(p + "tabs", (int)tabs_.size());
+    for (size_t i = 0; i < tabs_.size(); ++i) {
+        std::string k = p + "tab" + std::to_string(i);
+        s.Set(k, tabs_[i].path);
+        s.SetInt(k + ".sort", (int)tabs_[i].sort.by);
+        s.SetInt(k + ".desc", tabs_[i].sort.desc);
+    }
+    s.SetInt(p + "active", tab_);
+    s.SetInt(p + "sidebar", sidebar_);
+    s.SetInt(p + "sideWidth", sideW_);
+}
+
+// ---- Navigation ----
+
+void Panel::StartLoad(const std::wstring& path, const std::wstring& focus, Hist h, bool refresh) {
+    if (cancel_) *cancel_ = true;
+    cancel_ = std::make_shared<std::atomic<bool>>(false);
+    auto cancel = cancel_;
+    SortSpec sort = tab().sort;
+    unsigned gen = ++gen_;
+    bool hidden = g.showHidden;
+    navigating_ = !refresh;
+    if (!refresh) SetTimer(hwnd_, TIMER_LOADING, 250, nullptr);
+    RunAsync<Loaded>(hwnd_, WM_LOADED, [=] {
+        Loaded o{gen, path, focus, h, refresh, {}, L"", L""};
+        if (SplitArchive(path, o.zip, o.inner)) {
+            if (auto z = OpenZip(o.zip, &o.r.error)) o.r = ListZip(*z, o.inner, {hidden, false});
+        } else {
+            o.r = ListDirectory(path, {hidden, false}, cancel.get());
+        }
+        if (o.zip.empty() && o.r.error && o.r.error != ERROR_CANCELLED && !refresh && !IsRoot(path)) {
+            // A typed file path opens its folder with the file under the cursor.
+            DWORD a = GetFileAttributesW(ToApiPath(path).c_str());
+            if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY)) {
+                o.path = ParentPath(path);
+                o.focus = LeafName(path);
+                o.r = ListDirectory(o.path, {hidden, false}, cancel.get());
+            }
+        }
+        if (!o.r.error) {
+            if (!IsRoot(o.path)) {
+                Entry up;
+                up.name = L"..";
+                up.attr = FILE_ATTRIBUTE_DIRECTORY;
+                o.r.entries.push_back(std::move(up));
+            }
+            SortEntries(o.r.entries, sort);
+        }
+        return o;
+    });
+}
+
+void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
+    if (r->gen != gen_) return;  // the user has already moved on
+    KillTimer(hwnd_, TIMER_LOADING);
+    list_.loading = list_.blank = false;
+    navigating_ = false;
+    Tab& t = tab();
+    if (r->refresh && !IsRoot(r->path) && (r->r.error == ERROR_PATH_NOT_FOUND || r->r.error == ERROR_FILE_NOT_FOUND)) {
+        // The open folder was deleted or renamed: show the nearest one that is left.
+        std::wstring p = r->path;
+        while (!IsRoot(p) && GetFileAttributesW(ToApiPath(p).c_str()) == INVALID_FILE_ATTRIBUTES) p = ParentPath(p);
+        StartLoad(p, L"", Hist::None, false);
+        return;
+    }
+    if (r->r.error) {
+        InvalidateRect(list_.hwnd(), nullptr, FALSE);
+        if (r->r.error == ERROR_FILE_CORRUPT) ShowStatus(LeafName(r->zip) + L" — 손상되었거나 ZIP 형식이 아닌 파일입니다.");
+        else ShowStatus(r->path + L" — " + ErrorText(r->r.error));
+        if (onChange) onChange();
+        // A saved folder that no longer exists must not leave the panel empty.
+        wchar_t win[MAX_PATH] = L"C:";
+        GetWindowsDirectoryW(win, MAX_PATH);
+        std::wstring safe = std::wstring(win, 2) + L"\\";
+        if (!list_.total() && !SamePath(r->path, safe)) StartLoad(safe, L"", Hist::None, false);
+        return;
+    }
+    bool same = SamePath(t.path, r->path);
+    if (r->hist == Hist::Back && !t.back.empty()) {
+        t.fwd.push_back(t.path);
+        t.back.pop_back();
+    } else if (r->hist == Hist::Forward && !t.fwd.empty()) {
+        t.back.push_back(t.path);
+        t.fwd.pop_back();
+    } else if (r->hist == Hist::Push && !same) {
+        t.back.push_back(t.path);
+        t.fwd.clear();
+    }
+    t.path = r->path;
+    archive_ = r->zip;
+    inner_ = r->inner;
+    if (!r->refresh) { CloseFilter(); Watch(); }
+    if (!r->refresh) Layout();  // first, so the list knows its height when it places the cursor
+    list_.sort = t.sort;
+    list_.SetItems(std::move(r->r.entries), r->refresh && r->focus.empty() ? list_.CursorName() : r->focus, r->refresh);
+    if (!r->refresh) SyncTree();
+    if (!same) { git_ = {}; list_.SetMarks({}, false); }
+    StartGit();
+}
+
+void Panel::StartGit() {
+    if (gitCancel_) *gitCancel_ = true;
+    unsigned gen = ++gitGen_;
+    if (!g.git || inArchive() || path().rfind(L"\\\\", 0) == 0) {
+        git_ = {};
+        list_.SetMarks({}, false);
+        return;
+    }
+    gitCancel_ = std::make_shared<std::atomic<bool>>(false);
+    RunAsync<GitDone>(hwnd_, WM_GIT, [gen, dir = path(), cancel = gitCancel_] { return GitDone{gen, ReadGit(dir, *cancel)}; });
+}
+
+void Panel::Leave() {
+    EndEdit(false);
+    CloseFilter();
+    list_.blank = true;
+    git_ = {};
+    list_.SetMarks({}, false);
+    list_.SetItems({}, L"", false);
+}
+
+// The shell reports changes made by any program. HDir itself keeps no handle on the folder,
+// which would stop others from renaming or deleting it. Network folders are skipped: building
+// their item list can block. They are still refreshed when HDir comes to the front.
+void Panel::Watch() {
+    if (watch_) SHChangeNotifyDeregister(watch_);
+    watch_ = 0;
+    if (inArchive() || path().rfind(L"\\\\", 0) == 0 || GetDriveTypeW((path().substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) return;
+    PIDLIST_ABSOLUTE id = nullptr;
+    if (FAILED(SHParseDisplayName(path().c_str(), nullptr, &id, 0, nullptr))) return;
+    SHChangeNotifyEntry e{id, FALSE};
+    watch_ = SHChangeNotifyRegister(hwnd_, SHCNRF_ShellLevel | SHCNRF_InterruptLevel | SHCNRF_NewDelivery,
+                                    SHCNE_DISKEVENTS | SHCNE_UPDATEDIR, WM_CHANGED, 1, &e);
+    CoTaskMemFree(id);
+}
+
+void Panel::Go(const std::wstring& p, const std::wstring& focus, Hist h) {
+    if (!p.empty()) StartLoad(NormalizePath(p, path()), focus, h, false);
+}
+void Panel::GoUp() {
+    if (!IsRoot(path())) Go(ParentPath(path()), LeafName(path()));
+}
+void Panel::GoRoot() {
+    std::wstring r = path();
+    while (!IsRoot(r)) r = ParentPath(r);
+    Go(r);
+}
+void Panel::Back() {
+    if (CanBack()) Go(tab().back.back(), L"", Hist::Back);
+}
+void Panel::Forward() {
+    if (CanForward()) Go(tab().fwd.back(), L"", Hist::Forward);
+}
+void Panel::Refresh(const std::wstring& f) {
+    if (!navigating_) StartLoad(path(), f, Hist::None, true);  // a folder being opened is fresh anyway
+}
+
+void OpenWithShell(const std::wstring& full) {
+    std::wstring dir = ParentPath(full);
+    SHELLEXECUTEINFOW x{};
+    x.cbSize = sizeof x;
+    x.fMask = SEE_MASK_FLAG_NO_UI;
+    x.hwnd = g.main;
+    x.lpFile = full.c_str();
+    x.lpDirectory = dir.c_str();
+    x.nShow = SW_SHOWNORMAL;
+    if (ShellExecuteExW(&x)) return;
+    DWORD err = GetLastError();
+    if (err == ERROR_NO_ASSOCIATION) {  // let the user choose a program
+        OPENASINFO oi{full.c_str(), nullptr, (OPEN_AS_INFO_FLAGS)(OAIF_EXEC | OAIF_ALLOW_REGISTRATION)};
+        SHOpenWithDialog(g.main, &oi);
+    } else if (err != ERROR_CANCELLED) {
+        ShowStatus(LeafName(full) + L" — " + ErrorText(err));
+    }
+}
+
+void Panel::OpenItem(int i) {
+    const Entry& e = list_.items()[i];
+    if (e.isParent()) return GoUp();
+    std::wstring full = JoinPath(path(), e.name);
+    if (e.isDir()) return Go(full);
+    if (inArchive()) { if (onArchiveFile) onArchiveFile(Inner(e.name)); return; }
+    if (IsZipName(e.name)) return Go(full);
+    OpenWithShell(full);
+}
+
+void Panel::SortByColumn(SortBy by) {
+    SortSpec& s = tab().sort;
+    if (s.by == by) s.desc = !s.desc;
+    else s = {by, by == SortBy::Size || by == SortBy::Date};  // largest and newest first
+    list_.Sort(s);
+}
+
+// ---- Tabs ----
+
+void Panel::NewTab() {
+    if (tabs_.size() >= 50) return;
+    tab().focus = list_.CursorName();
+    Tab t = tab();
+    t.back.clear();
+    t.fwd.clear();
+    tabs_.insert(tabs_.begin() + tab_ + 1, t);
+    SwitchTab(tab_ + 1);
+}
+
+void Panel::CloseTab(int i) {
+    if (tabs_.size() < 2) return;
+    tabs_.erase(tabs_.begin() + i);
+    if (i != tab_) {
+        if (i < tab_) --tab_;
+        Layout();
+        return;
+    }
+    tab_ = std::min(tab_, (int)tabs_.size() - 1);
+    Leave();
+    Layout();
+    StartLoad(tab().path, tab().focus, Hist::None, false);
+}
+
+void Panel::NextTab(int step) {
+    int n = (int)tabs_.size();
+    if (n > 1) SwitchTab((tab_ + step + n) % n);
+}
+
+void Panel::SwitchTab(int i) {
+    if (i == tab_) return;
+    tab().focus = list_.CursorName();
+    tab_ = i;
+    Leave();
+    Layout();
+    StartLoad(tab().path, tab().focus, Hist::None, false);
+}
+
+// ---- Path bar ----
+
+void Panel::EditPath() {
+    if (edit_) return;
+    RECT c;
+    GetClientRect(hwnd_, &c);
+    int x = (int)btns_.Find(ID_DRIVE)->rc.right + S(8), y = TabsH() + S(10);
+    c.right = btns_.Find(ID_FILTER)->rc.left;
+    edit_ = CreateWindowExW(0, L"EDIT", path().c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, x, y,
+                            (int)c.right - x - S(8), S(19), hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
+    SendMessageW(edit_, WM_SETFONT, (WPARAM)g.font, 0);
+    SetWindowSubclass(edit_, EditProc, 1, (DWORD_PTR)this);
+    SendMessageW(edit_, EM_SETSEL, 0, -1);
+    SetFocus(edit_);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Panel::EndEdit(bool go) {
+    if (!edit_) return;
+    HWND e = edit_;
+    edit_ = nullptr;
+    std::wstring s(GetWindowTextLengthW(e), L'\0');
+    GetWindowTextW(e, s.data(), (int)s.size() + 1);
+    bool focused = GetFocus() == e;
+    DestroyWindow(e);
+    if (focused) SetFocus(list_.hwnd());
+    if (go) Go(s);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+LRESULT CALLBACK Panel::EditProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR d) {
+    auto* self = (Panel*)d;
+    if (m == WM_KEYDOWN && (w == VK_RETURN || w == VK_ESCAPE)) {
+        PostMessageW(self->hwnd_, WM_END_EDIT, w == VK_RETURN, 0);  // not from inside its own message
+        return 0;
+    }
+    if (m == WM_CHAR && (w == L'\r' || w == 27)) return 0;
+    if (m == WM_KILLFOCUS) PostMessageW(self->hwnd_, WM_END_EDIT, 0, 0);
+    if (m == WM_NCDESTROY) RemoveWindowSubclass(h, EditProc, 1);
+    return DefSubclassProc(h, m, w, l);
+}
+
+// ---- Quick filter ----
+
+void Panel::OpenFilter() {
+    if (!filter_) {
+        filter_ = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 0, 0, hwnd_, nullptr,
+                                  GetModuleHandleW(nullptr), nullptr);
+        SendMessageW(filter_, WM_SETFONT, (WPARAM)g.font, 0);
+        SendMessageW(filter_, EM_SETCUEBANNER, TRUE, (LPARAM)L"이름 일부, *.txt, 초성(ㅎㄱ)");
+        SetWindowSubclass(filter_, FilterProc, 1, (DWORD_PTR)this);
+        Layout();
+    }
+    SetFocus(filter_);
+    SendMessageW(filter_, EM_SETSEL, 0, -1);
+}
+
+void Panel::CloseFilter() {
+    if (!filter_) return;
+    HWND f = filter_;
+    filter_ = nullptr;
+    bool focused = GetFocus() == f;
+    DestroyWindow(f);
+    if (focused) SetFocus(list_.hwnd());
+    if (list_.filtered()) list_.SetFilter(L"");
+    Layout();
+}
+
+LRESULT CALLBACK Panel::FilterProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR d) {
+    auto* self = (Panel*)d;
+    if (m == WM_KEYDOWN) {
+        if (w == VK_ESCAPE) { PostMessageW(self->hwnd_, WM_END_EDIT, 2, 0); return 0; }
+        if (w == VK_RETURN || w == VK_DOWN || w == VK_UP || w == VK_TAB) { SetFocus(self->list_.hwnd()); return 0; }
+    }
+    if (m == WM_CHAR && (w == L'\r' || w == 27 || w == L'\t')) return 0;
+    if (m == WM_SETFOCUS && self->onFocus) self->onFocus();
+    if (m == WM_NCDESTROY) RemoveWindowSubclass(h, FilterProc, 1);
+    return DefSubclassProc(h, m, w, l);
+}
+
+// A deep folder shifts the tree sideways. Scrolling up to shallow rows shifts it back, or
+// their names would be cut off on the left.
+LRESULT CALLBACK Panel::TreeProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    LRESULT r = DefSubclassProc(h, m, w, l);
+    if (m == WM_VSCROLL || m == WM_MOUSEWHEEL) {
+        RECT rc;
+        HTREEITEM top = TreeView_GetFirstVisible(h);
+        if (top && TreeView_GetItemRect(h, top, &rc, TRUE) && rc.left < S(20)) SendMessageW(h, WM_HSCROLL, SB_LEFT, 0);
+    }
+    return r;
+}
+
+// ---- Favourites ----
+
+void Panel::ToggleFavourite(const std::wstring& p) {
+    auto i = std::find_if(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, p); });
+    if (i != g.favs.end()) {
+        ShowStatus(L"즐겨찾기에서 제거했습니다: " + i->label);
+        g.favs.erase(i);
+    } else {
+        g.favs.push_back({LeafName(p), p});
+        ShowStatus(L"즐겨찾기에 추가했습니다: " + LeafName(p));
+    }
+    if (onFavourites) onFavourites();
+}
+
+void Panel::FavouritesChanged() {
+    if (tree_) {
+        HTREEITEM fav = TreeView_GetRoot(tree_);
+        while (HTREEITEM c = TreeView_GetChild(tree_, fav)) TreeView_DeleteItem(tree_, c);
+        FillFavourites(fav);
+        SyncTree();
+    }
+    Layout();
+}
+
+static std::wstring MenuText(std::wstring s) {
+    for (size_t i = 0; (i = s.find(L'&', i)) != std::wstring::npos; i += 2) s.insert(i, 1, L'&');
+    return s;
+}
+
+// C:\Users\...\parent\folder: the ends of a path tell more than its middle.
+static std::wstring ShortPath(const std::wstring& p) {
+    if (p.size() <= 48) return p;
+    size_t cut = p.find(L'\\', p.size() - 36);
+    return p.substr(0, 10) + L"…" + p.substr(cut == std::wstring::npos ? p.size() - 36 : cut);
+}
+
+void Panel::FavouritesMenu() {
+    HMENU m = CreatePopupMenu();
+    for (size_t i = 0; i < g.favs.size(); ++i)
+        AppendMenuW(m, MF_STRING, i + 1, ((i < 9 ? L"&" + std::to_wstring(i + 1) + L"  " : L"    ") + MenuText(g.favs[i].label) + L"\t" + MenuText(ShortPath(g.favs[i].path))).c_str());
+    if (!g.favs.empty()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
+    AppendMenuW(m, MF_STRING, 1000, fav ? L"현재 폴더를 즐겨찾기에서 제거(&D)" : L"현재 폴더를 즐겨찾기에 추가(&A)");
+    POINT p{S(5), HeadH()};
+    ClientToScreen(hwnd_, &p);
+    int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
+    DestroyMenu(m);
+    SetFocus(list_.hwnd());
+    if (id == 1000) ToggleFavourite(path());
+    else if (id) Go(std::wstring(g.favs[id - 1].path));
+}
+
+// Right-click in the sidebar.
+void Panel::TreeMenu() {
+    TVHITTESTINFO ht{};
+    POINT p;
+    GetCursorPos(&p);
+    ht.pt = p;
+    ScreenToClient(tree_, &ht.pt);
+    HTREEITEM h = TreeView_HitTest(tree_, &ht);
+    Node* n = NodeOf(h);
+    if (!n || n->path.empty() || !(ht.flags & (TVHT_ONITEM | TVHT_ONITEMRIGHT))) return;
+    std::wstring target = n->path;
+    int at = -1;
+    if (TreeView_GetParent(tree_, h) == TreeView_GetRoot(tree_))
+        for (size_t i = 0; i < g.favs.size(); ++i) if (SamePath(g.favs[i].path, target)) at = (int)i;
+    enum { OPEN = 1, ADD, RENAME, UP, DOWN, REMOVE };
+    HMENU m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING, OPEN, L"열기");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    if (at < 0) {
+        bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, target); });
+        AppendMenuW(m, MF_STRING, ADD, fav ? L"즐겨찾기에서 제거" : L"즐겨찾기에 추가");
+    } else {
+        AppendMenuW(m, MF_STRING, RENAME, L"표시 이름 바꾸기");
+        AppendMenuW(m, MF_STRING | (at ? 0 : MF_GRAYED), UP, L"위로 이동");
+        AppendMenuW(m, MF_STRING | (at + 1 < (int)g.favs.size() ? 0 : MF_GRAYED), DOWN, L"아래로 이동");
+        AppendMenuW(m, MF_STRING, REMOVE, L"즐겨찾기에서 제거");
+    }
+    int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
+    DestroyMenu(m);
+    switch (id) {
+        case OPEN: Go(target); break;
+        case ADD:
+        case REMOVE: ToggleFavourite(target); break;
+        case UP: std::swap(g.favs[at], g.favs[at - 1]); break;
+        case DOWN: std::swap(g.favs[at], g.favs[at + 1]); break;
+        case RENAME: {
+            Dialog d;
+            d.title = L"즐겨찾기";
+            d.text = L"사이드바에 표시할 이름입니다. 실제 폴더 이름은 바뀌지 않습니다.";
+            d.hasInput = true;
+            d.input = g.favs[at].label;
+            d.buttons = {{IDOK, L"확인"}, {IDCANCEL, L"취소"}};
+            d.validate = [](const std::wstring& s) { return s.find_first_not_of(L' ') == std::wstring::npos ? std::wstring(L"이름을 입력하세요.") : std::wstring(); };
+            if (RunDialog(g.main, d) != IDOK) return;
+            g.favs[at].label = d.input;
+            break;
+        }
+    }
+    if ((id == UP || id == DOWN || id == RENAME) && onFavourites) onFavourites();
+}
+
+static std::wstring DriveRoot(int i) { return std::wstring(1, (wchar_t)(L'A' + i)) + L":\\"; }
+
+void Panel::DriveMenu() {
+    HMENU menu = CreatePopupMenu();
+    DWORD mask = GetLogicalDrives();
+    for (int i = 0; i < 26; ++i) {
+        if (!(mask & (1u << i))) continue;
+        std::wstring root = DriveRoot(i), label = L"&" + root.substr(0, 2);
+        switch (GetDriveTypeW(root.c_str())) {
+            case DRIVE_FIXED: {  // only local disks are queried: others can block while offline
+                wchar_t vol[64] = L"";
+                ULARGE_INTEGER avail{};
+                GetVolumeInformationW(root.c_str(), vol, 64, nullptr, nullptr, nullptr, nullptr, 0);
+                label += std::wstring(L"  ") + (*vol ? vol : L"로컬 디스크");
+                if (GetDiskFreeSpaceExW(root.c_str(), &avail, nullptr, nullptr))
+                    label += L"\t" + FormatSize(avail.QuadPart) + L" 여유";
+                break;
+            }
+            case DRIVE_REMOTE: label += L"  네트워크"; break;
+            case DRIVE_REMOVABLE: label += L"  이동식"; break;
+            case DRIVE_CDROM: label += L"  CD/DVD"; break;
+        }
+        bool cur = !path().empty() && path()[0] == root[0];
+        AppendMenuW(menu, MF_STRING | (cur ? MF_CHECKED : 0), i + 1, label.c_str());
+    }
+    RECT r = btns_.Find(ID_DRIVE)->rc;
+    POINT p{r.left, r.bottom + S(2)};
+    ClientToScreen(hwnd_, &p);
+    int id = TrackPopupMenu(menu, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
+    DestroyMenu(menu);
+    SetFocus(list_.hwnd());
+    if (id) Go(DriveRoot(id - 1));
+}
+
+void Panel::LayoutCrumbs() {
+    crumbs_.clear();
+    RECT c;
+    GetClientRect(hwnd_, &c);
+    int x0 = (int)btns_.Find(ID_DRIVE)->rc.right + S(6), right = (int)btns_.Find(ID_FILTER)->rc.left - S(6), y = TabsH() + S(5), h = S(28);
+    HDC dc = GetDC(hwnd_);
+    auto v = Breadcrumbs(path());
+    std::vector<int> w;
+    int total = 0;
+    for (size_t i = 0; i < v.size(); ++i) {
+        w.push_back(TextWidth(dc, v[i].label, i + 1 == v.size() ? g.bold : g.font) + S(14));
+        total += w.back() + S(12);
+    }
+    ReleaseDC(hwnd_, dc);
+    size_t first = 0;  // drop leading folders until the current one fits
+    while (first + 1 < v.size() && total > right - x0 - (first ? S(18) : 0)) {
+        total -= w[first] + S(12);
+        ++first;
+    }
+    elided_ = first > 0;
+    int x = x0 + (elided_ ? S(18) : 0);
+    for (size_t i = first; i < v.size(); ++i) {
+        crumbs_.push_back({v[i], RECT{x, y, std::min(x + w[i], right), y + h}});
+        x += w[i] + S(12);
+    }
+}
+
+void Panel::Layout() {
+    RECT c;
+    GetClientRect(hwnd_, &c);
+    int W = c.right, H = c.bottom, top = TabsH();
+    Button *side = btns_.Find(ID_SIDE), *drive = btns_.Find(ID_DRIVE);
+    side->rc = {S(5), top + S(5), S(35), top + S(33)};
+    side->checked = sidebar_;
+    bool unc = path().rfind(L"\\\\", 0) == 0;
+    drive->text = (unc ? std::wstring(L"UNC") : path().substr(0, 2)) + L"  ▾";
+    drive->rc = {S(39), top + S(5), S(91), top + S(33)};
+    Button *star = btns_.Find(ID_STAR), *filter = btns_.Find(ID_FILTER);
+    star->rc = {W - S(35), top + S(5), W - S(5), top + S(33)};
+    filter->rc = {W - S(67), top + S(5), W - S(37), top + S(33)};
+    filter->checked = filter_ != nullptr;
+    bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
+    star->glyph = fav ? 0xE735 : 0xE734;
+    star->tip = fav ? L"즐겨찾기에서 제거" : L"즐겨찾기에 추가";
+    btns_.UpdateTips();
+    LayoutCrumbs();
+
+    tabRects_.clear();
+    if (TabsH()) {
+        int n = (int)tabs_.size(), w = std::min(S(150), (W - S(40)) / n), x = S(5);
+        for (int i = 0; i < n; ++i, x += w) tabRects_.push_back({x, S(4), x + w - S(3), S(30)});
+        plus_ = {x, S(4), x + S(26), S(30)};
+    }
+
+    int y = HeadH(), m = 1, x = m, h = std::max(0, H - y - m);
+    if (sidebar_ && tree_) {
+        int w = std::clamp(S(sideW_), S(80), std::max(S(80), W - S(160)));
+        MoveWindow(tree_, m, y, w, h, TRUE);
+        x = m + w + S(4);
+    }
+    filterRc_ = {};
+    if (filter_) {
+        int fh = S(34);
+        h = std::max(0, h - fh);
+        filterRc_ = {x, y + h, W - m, y + h + fh};
+        MoveWindow(filter_, x + S(34), y + h + S(9), std::max(0, W - m - x - S(130)), S(19), TRUE);
+    }
+    MoveWindow(list_.hwnd(), x, y, std::max(0, W - x - m), h, TRUE);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Panel::Paint() {
+    Painter p(hwnd_);
+    const Theme& t = g.th;
+    Fill(p.dc, p.rc, active_ ? t.accent : t.border);
+    Fill(p.dc, {1, 1, p.rc.right - 1, p.rc.bottom - 1}, t.surface);
+    for (size_t i = 0; i < tabRects_.size(); ++i) {
+        RECT r = tabRects_[i];
+        bool on = (int)i == tab_;
+        if (on) Round(p.dc, r, t.inactiveBg, t.inactiveBg);
+        RECT x{r.right - S(22), r.top, r.right, r.bottom};
+        Text(p.dc, LeafName(tabs_[i].path), {r.left + S(10), r.top, x.left, r.bottom}, on ? t.text : t.dim, on ? g.bold : g.font);
+        Text(p.dc, L"×", x, t.dim, g.font, DT_CENTER);
+    }
+    if (TabsH()) Text(p.dc, L"+", plus_, t.dim, g.font, DT_CENTER);
+
+    btns_.Paint(p.dc);
+    if (!edit_) {
+        int y = TabsH() + S(5), h = S(28);
+        if (elided_) {
+            int x = (int)btns_.Find(ID_DRIVE)->rc.right + S(6);
+            Text(p.dc, L"…", {x, y, x + S(18), y + h}, t.dim, g.font, DT_CENTER);
+        }
+        for (size_t i = 0; i < crumbs_.size(); ++i) {
+            RECT r = crumbs_[i].second;
+            bool last = i + 1 == crumbs_.size();
+            Text(p.dc, crumbs_[i].first.label, r, last ? t.text : t.dim, last ? g.bold : g.font, DT_CENTER);
+            if (!last) Text(p.dc, L"›", {r.right, r.top, r.right + S(12), r.bottom}, t.dim, g.font, DT_CENTER);
+        }
+    }
+    Fill(p.dc, {1, HeadH() - 1, p.rc.right - 1, HeadH()}, t.border);
+    if (filter_) {
+        RECT r = filterRc_;
+        Fill(p.dc, {r.left, r.top, r.right, r.top + 1}, t.border);
+        Text(p.dc, L"\xE71C", {r.left + S(10), r.top, r.left + S(34), r.bottom}, t.accent, g.glyph);
+        auto up = [](auto& v) { return !v.empty() && v[0].isParent(); };  // ".." is not counted
+        std::wstring n = std::to_wstring(list_.items().size() - up(list_.items())) + L" / " +
+                         std::to_wstring(list_.total() - !IsRoot(path()));
+        Text(p.dc, n, {r.right - S(96), r.top, r.right - S(28), r.bottom}, t.dim, g.font, DT_RIGHT);
+        Text(p.dc, L"×", {r.right - S(26), r.top, r.right - S(4), r.bottom}, t.dim, g.font, DT_CENTER);
+    }
+}
+
+// ---- Sidebar ----
+
+void Panel::ToggleSidebar() {
+    sidebar_ = !sidebar_;
+    if (sidebar_ && !tree_) {  // created on first use, so a hidden sidebar costs nothing at startup
+        tree_ = CreateWindowExW(0, WC_TREEVIEWW, L"", WS_CHILD | TVS_HASBUTTONS | TVS_SHOWSELALWAYS | TVS_FULLROWSELECT,
+                                0, 0, 0, 0, hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
+        TreeView_SetExtendedStyle(tree_, TVS_EX_DOUBLEBUFFER, TVS_EX_DOUBLEBUFFER);
+        Restyle();
+        FillTree();
+        treeDrop_.where = [this](POINT p) {
+            TVHITTESTINFO ht{};
+            ht.pt = p;
+            ScreenToClient(tree_, &ht.pt);
+            HTREEITEM h = TreeView_HitTest(tree_, &ht);
+            Node* n = ht.flags & (TVHT_ONITEM | TVHT_ONITEMRIGHT) ? NodeOf(h) : nullptr;
+            TreeView_SelectDropTarget(tree_, n && !n->path.empty() ? h : nullptr);
+            return n ? n->path : std::wstring();
+        };
+        treeDrop_.leave = [this] { TreeView_SelectDropTarget(tree_, nullptr); };
+        treeDrop_.drop = listDrop_.drop;
+        treeDrop_.Register(tree_);
+        SetWindowSubclass(tree_, TreeProc, 1, 0);
+    }
+    if (!sidebar_ && GetFocus() == tree_) SetFocus(list_.hwnd());
+    ShowWindow(tree_, sidebar_ ? SW_SHOW : SW_HIDE);
+    Layout();
+    if (sidebar_) SyncTree();
+}
+
+HTREEITEM Panel::AddNode(HTREEITEM parent, const std::wstring& label, const std::wstring& path, int icon, bool kids,
+                         HTREEITEM after) {
+    auto* n = new Node{++nextNode_, path};
+    TVINSERTSTRUCTW is{};
+    is.hParent = parent;
+    is.hInsertAfter = after;
+    is.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_CHILDREN;
+    is.item.pszText = const_cast<wchar_t*>(label.c_str());
+    is.item.lParam = (LPARAM)n;
+    is.item.iImage = is.item.iSelectedImage = icon;
+    is.item.cChildren = kids;
+    HTREEITEM h = TreeView_InsertItem(tree_, &is);
+    nodes_[n->id] = h;
+    return h;
+}
+
+void Panel::FillTree() {
+    Entry folder;
+    folder.attr = FILE_ATTRIBUTE_DIRECTORY;
+    int fi = IconFor(folder);
+    TreeView_SetImageList(tree_, g.icons, TVSIL_NORMAL);
+    HTREEITEM fav = AddNode(TVI_ROOT, L"즐겨찾기", L"", fi, true);
+    FillFavourites(fav);
+    HTREEITEM pc = AddNode(TVI_ROOT, L"내 PC", L"", StockIcon(SIID_DESKTOPPC), true);
+    DWORD mask = GetLogicalDrives();
+    for (int i = 0; i < 26; ++i) {
+        if (!(mask & (1u << i))) continue;
+        std::wstring root = DriveRoot(i);
+        UINT type = GetDriveTypeW(root.c_str());
+        AddNode(pc, root.substr(0, 2), root,
+                StockIcon(type == DRIVE_REMOTE ? SIID_DRIVENET : type == DRIVE_REMOVABLE ? SIID_DRIVEREMOVE
+                          : type == DRIVE_CDROM ? SIID_DRIVECD : SIID_DRIVEFIXED), true);
+    }
+    TreeView_Expand(tree_, pc, TVE_EXPAND);
+}
+
+void Panel::FillFavourites(HTREEITEM fav) {
+    Entry folder;
+    folder.attr = FILE_ATTRIBUTE_DIRECTORY;
+    for (auto& f : g.favs) AddNode(fav, f.label, f.path, IconFor(folder), false);
+    TVITEMW ti{};
+    ti.mask = TVIF_CHILDREN;
+    ti.hItem = fav;
+    ti.cChildren = !g.favs.empty();
+    TreeView_SetItem(tree_, &ti);
+    TreeView_Expand(tree_, fav, TVE_EXPAND);
+}
+
+Panel::Node* Panel::NodeOf(HTREEITEM h) {
+    TVITEMW it{};
+    it.mask = TVIF_PARAM;
+    it.hItem = h;
+    return h && TreeView_GetItem(tree_, &it) ? (Node*)it.lParam : nullptr;
+}
+
+void Panel::LoadNode(HTREEITEM h, bool expand) {
+    Node* n = NodeOf(h);
+    if (!n || n->loading || n->loaded || n->path.empty()) return;
+    n->loading = true;
+    unsigned id = n->id;
+    std::wstring path = n->path;
+    bool hidden = g.showHidden;
+    RunAsync<TreeLoaded>(hwnd_, WM_TREE_LOADED, [=] {
+        TreeLoaded o{id, expand, false, ListDirectory(path, {hidden, true})};
+        SortEntries(o.r.entries, {});
+        return o;
+    });
+}
+
+void Panel::OnTreeLoaded(std::unique_ptr<TreeLoaded> r) {
+    auto it = nodes_.find(r->node);
+    if (it == nodes_.end()) return;
+    HTREEITEM h = it->second;
+    if (r->merge) {
+        if (!r->r.error) MergeNode(h, r->r);
+        return;
+    }
+    Node* n = NodeOf(h);
+    n->loading = false;
+    n->loaded = !r->r.error;
+    if (r->r.error) ShowStatus(n->path + L" — " + ErrorText(r->r.error));
+    SendMessageW(tree_, WM_SETREDRAW, FALSE, 0);
+    for (auto& e : r->r.entries) AddNode(h, e.name, JoinPath(n->path, e.name), IconFor(e), true);
+    if (r->r.entries.empty()) {
+        TVITEMW ti{};
+        ti.mask = TVIF_CHILDREN;
+        ti.hItem = h;
+        ti.cChildren = r->r.error ? 1 : 0;  // keep the arrow after an error, to allow a retry
+        TreeView_SetItem(tree_, &ti);
+    } else if (r->expand) {
+        TreeView_Expand(tree_, h, TVE_EXPAND);
+    }
+    SendMessageW(tree_, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(tree_, nullptr, TRUE);
+    if (!r->r.error && syncing_) SyncTree();
+}
+
+// After a file operation: reads the changed folders again, where the tree shows them.
+void Panel::RefreshTree(const std::vector<std::wstring>& dirs) {
+    if (!tree_) return;
+    for (auto& [id, h] : nodes_) {
+        Node* n = NodeOf(h);
+        if (!n || !n->loaded || std::none_of(dirs.begin(), dirs.end(), [&](auto& d) { return SamePath(d, n->path); })) continue;
+        RunAsync<TreeLoaded>(hwnd_, WM_TREE_LOADED, [id = id, path = n->path, hidden = g.showHidden] {
+            TreeLoaded o{id, false, true, ListDirectory(path, {hidden, true})};
+            SortEntries(o.r.entries, {});
+            return o;
+        });
+    }
+}
+
+// Adds and removes only what changed, so that expanded folders stay expanded.
+void Panel::MergeNode(HTREEITEM h, const ListResult& r) {
+    std::wstring base = NodeOf(h)->path;
+    std::unordered_map<std::wstring, HTREEITEM> old;
+    for (HTREEITEM c = TreeView_GetChild(tree_, h); c; c = TreeView_GetNextSibling(tree_, c)) old[LeafName(NodeOf(c)->path)] = c;
+    HTREEITEM prev = TVI_FIRST;
+    for (auto& e : r.entries) {
+        auto it = old.find(e.name);
+        if (it != old.end()) {
+            prev = it->second;
+            old.erase(it);
+        } else {
+            prev = AddNode(h, e.name, JoinPath(base, e.name), IconFor(e), true, prev);
+        }
+    }
+    for (auto& [name, item] : old) TreeView_DeleteItem(tree_, item);
+    TVITEMW ti{};
+    ti.mask = TVIF_CHILDREN;
+    ti.hItem = h;
+    ti.cChildren = !r.entries.empty();
+    TreeView_SetItem(tree_, &ti);
+    SyncTree();
+}
+
+// Selects the current folder, loading one level at a time. Continues from OnTreeLoaded.
+void Panel::SyncTree() {
+    syncing_ = false;
+    if (!sidebar_ || !tree_) return;
+    HTREEITEM pc = TreeView_GetNextSibling(tree_, TreeView_GetRoot(tree_));
+    HTREEITEM cur = nullptr;
+    for (HTREEITEM h = TreeView_GetChild(tree_, pc); h; h = TreeView_GetNextSibling(tree_, h))
+        if (Node* n = NodeOf(h); n && SamePath(n->path.substr(0, 2), path().substr(0, 2))) cur = h;
+    while (cur && !SamePath(NodeOf(cur)->path, path())) {
+        if (!NodeOf(cur)->loaded) {
+            syncing_ = true;
+            LoadNode(cur, true);
+            return;
+        }
+        HTREEITEM next = nullptr;
+        for (HTREEITEM h = TreeView_GetChild(tree_, cur); h && !next; h = TreeView_GetNextSibling(tree_, h)) {
+            const std::wstring& q = NodeOf(h)->path;
+            if (path().size() >= q.size() && SamePath(path().substr(0, q.size()), q) &&
+                (path().size() == q.size() || path()[q.size()] == L'\\'))
+                next = h;
+        }
+        if (!next) break;  // a hidden folder: stay on its nearest visible parent
+        cur = next;
+    }
+    TreeView_SelectItem(tree_, cur);
+    if (cur) TreeView_EnsureVisible(tree_, cur);
+}
+
+LRESULT Panel::Notify(NMHDR* n) {
+    if (!tree_ || n->hwndFrom != tree_) return 0;
+    switch (n->code) {
+        case TVN_ITEMEXPANDINGW: {
+            auto* tv = (NMTREEVIEWW*)n;
+            Node* d = (Node*)tv->itemNew.lParam;
+            if (tv->action == TVE_EXPAND && d && !d->path.empty() && !d->loaded) {
+                LoadNode(tv->itemNew.hItem, true);
+                return TRUE;  // expands once the folders arrive
+            }
+            return 0;
+        }
+        case TVN_DELETEITEMW: {
+            auto* d = (Node*)((NMTREEVIEWW*)n)->itemOld.lParam;
+            if (d) nodes_.erase(d->id);
+            delete d;
+            return 0;
+        }
+        case NM_CLICK:
+        case NM_RETURN: {
+            HTREEITEM h = TreeView_GetSelection(tree_);
+            if (n->code == NM_CLICK) {
+                TVHITTESTINFO ht{};
+                GetCursorPos(&ht.pt);
+                ScreenToClient(tree_, &ht.pt);
+                h = TreeView_HitTest(tree_, &ht);
+                if (!(ht.flags & (TVHT_ONITEM | TVHT_ONITEMRIGHT))) return 0;
+            }
+            Node* d = NodeOf(h);
+            if (d && !d->path.empty()) Go(d->path);
+            return n->code == NM_RETURN;
+        }
+        case NM_RCLICK: TreeMenu(); return 1;
+        case NM_SETFOCUS:
+            if (onFocus) onFocus();
+            return 0;
+    }
+    return 0;
+}
+
+// ---- Window ----
+
+void Panel::SetActive(bool a) {
+    active_ = a;
+    list_.SetActive(a);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Panel::Restyle() {
+    ApplyThemeTo(list_.hwnd());
+    if (tree_) {
+        ApplyThemeTo(tree_);
+        SendMessageW(tree_, WM_SETFONT, (WPARAM)g.font, TRUE);
+        TreeView_SetBkColor(tree_, g.th.surface);
+        TreeView_SetTextColor(tree_, g.th.text);
+        TreeView_SetItemHeight(tree_, S(g.compact ? 20 : 25));
+        TreeView_SetIndent(tree_, S(14));
+    }
+    list_.MetricsChanged();
+    if (!path().empty()) Layout();
+}
+
+LRESULT CALLBACK Panel::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_NCCREATE) {
+        auto* self = (Panel*)((CREATESTRUCTW*)l)->lpCreateParams;
+        self->hwnd_ = h;
+        SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)self);
+    }
+    auto* self = (Panel*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    return self ? self->Handle(m, w, l) : DefWindowProcW(h, m, w, l);
+}
+
+LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
+    POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+    switch (m) {
+        case WM_PAINT: Paint(); return 0;
+        case WM_ERASEBKGND: return 1;
+        case WM_SIZE: if (!path().empty()) Layout(); return 0;
+        case WM_NOTIFY: return Notify((NMHDR*)l);
+        case WM_LOADED: OnLoaded(std::unique_ptr<Loaded>((Loaded*)l)); return 0;
+        case WM_TREE_LOADED: OnTreeLoaded(std::unique_ptr<TreeLoaded>((TreeLoaded*)l)); return 0;
+        case WM_END_EDIT:
+            if (w == 2) CloseFilter();
+            else EndEdit(w != 0);
+            return 0;
+        case WM_COMMAND:
+            if (filter_ && (HWND)l == filter_ && HIWORD(w) == EN_CHANGE) {
+                std::wstring s(GetWindowTextLengthW(filter_), L'\0');
+                GetWindowTextW(filter_, s.data(), (int)s.size() + 1);
+                list_.SetFilter(s);
+                InvalidateRect(hwnd_, &filterRc_, FALSE);
+            }
+            return 0;
+        case WM_CHANGED: {
+            PIDLIST_ABSOLUTE* ids = nullptr;
+            LONG event = 0;
+            if (HANDLE k = SHChangeNotification_Lock((HANDLE)w, (DWORD)l, &ids, &event)) SHChangeNotification_Unlock(k);
+            SetTimer(hwnd_, TIMER_CHANGED, 500, nullptr);  // many changes at once: one refresh
+            return 0;
+        }
+        case WM_GIT: {
+            std::unique_ptr<GitDone> d((GitDone*)l);
+            if (d->gen != gitGen_) return 0;
+            bool fresh = git_.root != d->info.root || git_.note != d->info.note;
+            git_ = std::move(d->info);
+            if (fresh && !git_.note.empty()) ShowStatus(L"Git: " + git_.note);
+            list_.SetMarks(git_.marks, git_.allNew);
+            if (onChange) onChange();
+            return 0;
+        }
+        case WM_DESTROY: if (watch_) SHChangeNotifyDeregister(watch_); watch_ = 0; return 0;
+        case WM_TIMER:
+            if (w == TIMER_CHANGED) {
+                if (list_.editing() || GetCapture()) return 0;  // not under the user's hands: try again later
+                KillTimer(hwnd_, w);
+                Refresh();
+                RefreshTree({path()});
+                return 0;
+            }
+            KillTimer(hwnd_, w);
+            list_.loading = true;
+            ShowStatus(L"읽는 중…");
+            InvalidateRect(list_.hwnd(), nullptr, FALSE);
+            return 0;
+        case WM_CTLCOLOREDIT:
+            SetTextColor((HDC)w, g.th.text);
+            SetBkColor((HDC)w, g.th.surface);
+            SetDCBrushColor((HDC)w, g.th.surface);
+            return (LRESULT)GetStockObject(DC_BRUSH);
+
+        case WM_SETCURSOR: {
+            if ((HWND)w != hwnd_ || LOWORD(l) != HTCLIENT) break;
+            POINT c;
+            GetCursorPos(&c);
+            ScreenToClient(hwnd_, &c);
+            SetCursor(LoadCursorW(nullptr, c.y >= HeadH() && sidebar_ && !PtInRect(&filterRc_, c) ? IDC_SIZEWE : IDC_ARROW));
+            return TRUE;
+        }
+        case WM_MOUSEMOVE:
+            if (sizing_) {
+                sideW_ = std::clamp(MulDiv(pt.x, 96, (int)g.dpi), 100, 800);
+                Layout();
+            } else {
+                btns_.MouseMove(pt);
+            }
+            return 0;
+        case WM_MOUSELEAVE: btns_.MouseLeave(); return 0;
+        case WM_LBUTTONUP: if (sizing_) ReleaseCapture(); return 0;
+        case WM_CAPTURECHANGED: sizing_ = false; return 0;
+        case WM_MBUTTONDOWN:
+            for (size_t i = 0; i < tabRects_.size(); ++i)
+                if (PtInRect(&tabRects_[i], pt)) { CloseTab((int)i); break; }
+            return 0;
+        case WM_LBUTTONDBLCLK:
+        case WM_LBUTTONDOWN: {
+            SetFocus(list_.hwnd());
+            if (filter_ && PtInRect(&filterRc_, pt)) {
+                if (pt.x > filterRc_.right - S(28)) CloseFilter();
+                else SetFocus(filter_);
+                return 0;
+            }
+            if (pt.y >= HeadH()) {
+                if (sidebar_) { sizing_ = true; SetCapture(hwnd_); }
+                return 0;
+            }
+            for (size_t i = 0; i < tabRects_.size(); ++i) {
+                if (!PtInRect(&tabRects_[i], pt)) continue;
+                if (pt.x >= tabRects_[i].right - S(22)) CloseTab((int)i);
+                else SwitchTab((int)i);
+                return 0;
+            }
+            if (pt.y < TabsH()) {
+                if (PtInRect(&plus_, pt)) NewTab();
+                return 0;
+            }
+            if (const Button* b = btns_.Hit(pt)) {
+                if (b->id == ID_SIDE) ToggleSidebar();
+                else if (b->id == ID_STAR) ToggleFavourite(path());
+                else if (b->id == ID_FILTER) filter_ ? CloseFilter() : OpenFilter();
+                else DriveMenu();
+                return 0;
+            }
+            for (auto& [c, r] : crumbs_)
+                if (PtInRect(&r, pt) && !SamePath(c.path, path())) { Go(c.path); return 0; }
+            EditPath();  // the current folder, or the empty part of the bar
+            return 0;
+        }
+    }
+    return DefWindowProcW(hwnd_, m, w, l);
+}
+
+}  // namespace ui

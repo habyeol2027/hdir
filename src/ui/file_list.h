@@ -1,0 +1,91 @@
+#pragma once
+#include <functional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "ui/app.h"
+
+namespace ui {
+
+// Draws only the visible rows, so the cost does not depend on the folder size.
+// As in Total Commander, the cursor row and the marked rows are separate.
+class FileList {
+public:
+    std::function<void(int)> onOpen;
+    std::function<void()> onFocus, onChange;
+    std::function<void(core::SortBy)> onSort;
+    std::function<void(const std::wstring& from, const std::wstring& to)> onRename;
+    std::function<void(POINT screen, bool background)> onMenu;
+    std::function<void()> onDrag, onEscape;
+
+    void Create(HWND parent);
+    HWND hwnd() const { return hwnd_; }
+
+    // keepView: a refresh, so marks and scroll position survive.
+    void SetItems(std::vector<core::Entry> items, const std::wstring& focusName, bool keepView);
+    void Sort(core::SortSpec spec);
+    void SetActive(bool a);
+    void MetricsChanged();
+    std::vector<std::wstring> Selected() const;  // marked names, or else the one under the cursor
+    void Unmark() { ClearMarks(); Changed(); }
+    void BeginRename();
+    bool editing() const { return edit_ != nullptr; }
+
+    // Shows only matching names. Marks on hidden rows are cleared, so that no operation
+    // can touch a file that is not visible.
+    void SetFilter(const std::wstring& query);
+    bool filtered() const { return !filter_.empty(); }
+    size_t total() const { return items_.size() + hidden_.size(); }
+
+    int RowAtScreen(POINT screen) const;  // -1: none
+    enum { DropNone = -1, DropAll = -2 };
+    void ShowDrop(int row);
+
+    const std::vector<core::Entry>& items() const { return items_; }
+    int cursor() const { return cursor_; }
+    std::wstring CursorName() const { return items_.empty() ? L"" : items_[cursor_].name; }
+
+    // Git marks by lower-case name, as in core::GitInfo. allNew marks every row as new.
+    void SetMarks(std::unordered_map<std::wstring, wchar_t> m, bool allNew);
+
+    core::SortSpec sort;
+    bool loading = false, blank = false;  // blank: say nothing about the missing rows yet
+
+private:
+    static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);
+    LRESULT Handle(UINT, WPARAM, LPARAM);
+    static LRESULT CALLBACK EditProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
+    void EndRename(bool commit);
+    void Paint();
+    void UpdateScroll();
+    void ScrollTo(int top);
+    void MoveCursor(int i, bool extend);
+    void MarkRange(int a, int b);
+    void ClearMarks();
+    void ApplyFilter();
+    void Toggle(int i);
+    void Find(wchar_t c);
+    void Changed();
+    int RowH() const { return S(g.compact ? 21 : 27); }
+    int HeadH() const { return S(26); }
+    int Visible() const;
+    int HitRow(int y) const;
+    void Columns(int width, int& size, int& date) const;
+
+    HWND hwnd_ = nullptr, edit_ = nullptr;
+    std::wstring editing_;
+    std::vector<core::Entry> items_, hidden_;
+    std::wstring filter_;
+    std::unordered_map<std::wstring, wchar_t> git_;
+    bool allNew_ = false;
+    int drop_ = DropNone;
+    bool pressed_ = false, clearOnUp_ = false;
+    POINT press_{};
+    int cursor_ = 0, top_ = 0, anchor_ = 0, hot_ = -1, wheel_ = 0;
+    bool active_ = false, clicked_ = false;
+    std::wstring typed_;
+    DWORD typedAt_ = 0;
+};
+
+}  // namespace ui
