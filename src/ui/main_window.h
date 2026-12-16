@@ -73,7 +73,8 @@ private:
     void Unpack();
     void Extract(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Panel* from);
     void WithTempCopy(const std::wstring& inner, std::function<void(const std::wstring&)> use);
-    bool ReadOnly(const Panel& p);  // true, with a message, inside a ZIP file
+    bool ReadOnly(const Panel& p);  // true, with a message, inside an archive
+    bool Fixed(const std::wstring& place);  // true, with a message, inside an archive that can only be read
     void Enqueue(Job j);
     void Finished(const std::wstring& verb, const core::OpResult& r, Panel* focusPanel = nullptr, const std::wstring& focus = L"");
     bool OnSplitter(POINT p) const;

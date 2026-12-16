@@ -156,7 +156,7 @@ void Panel::StartLoad(const std::wstring& path, const std::wstring& focus, Hist 
     RunAsync<Loaded>(hwnd_, WM_LOADED, [=] {
         Loaded o{gen, path, focus, h, refresh, {}, L"", L""};
         if (SplitArchive(path, o.zip, o.inner)) {
-            if (auto z = OpenZip(o.zip, &o.r.error)) o.r = ListZip(*z, o.inner, {hidden, false});
+            if (auto z = OpenZip(o.zip, &o.r.error, cancel.get())) o.r = ListZip(*z, o.inner, {hidden, false});
         } else {
             o.r = ListDirectory(path, {hidden, false}, cancel.get());
         }
@@ -197,7 +197,7 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     }
     if (r->r.error) {
         InvalidateRect(list_.hwnd(), nullptr, FALSE);
-        if (r->r.error == ERROR_FILE_CORRUPT) ShowStatus(LeafName(r->zip) + L" — " + Tr(L"The file is damaged or not a ZIP file."));
+        if (std::wstring why = r->zip.empty() ? L"" : ArchiveProblem(r->r.error); !why.empty()) ShowStatus(LeafName(r->zip) + L" — " + why);
         else ShowStatus(r->path + L" — " + ErrorText(r->r.error));
         if (onChange) onChange();
         // A saved folder that no longer exists must not leave the panel empty.
@@ -350,7 +350,7 @@ void Panel::OpenItem(int i) {
     std::wstring full = JoinPath(path(), e.name);
     if (e.isDir()) return Go(full);
     if (inArchive()) { if (onArchiveFile) onArchiveFile(Inner(e.name)); return; }
-    if (IsZipName(e.name)) return Go(full);
+    if (IsArchiveName(e.name)) return Go(full);
     OpenWithShell(full);
 }
 

@@ -59,7 +59,7 @@ public:
     void SetMarks(std::unordered_map<std::wstring, wchar_t> m, bool allNew);
 
     core::SortSpec sort;
-    std::wstring folder;  // to read thumbnails from; "" inside a ZIP file, which has only icons
+    std::wstring folder;  // to read thumbnails from; "" inside an archive, which has only icons
     bool loading = false, blank = false;  // blank: say nothing about the missing rows yet
 
 private:

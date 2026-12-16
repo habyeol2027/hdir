@@ -59,7 +59,7 @@ void SaveTools(Settings& s, const ToolItems& items) {
 ToolItem ToolFor(const std::wstring& path, bool folder) {
     ToolItem t;
     t.target = path;
-    t.kind = folder || IsZipName(path) ? ToolItem::Folder : ToolItem::Program;
+    t.kind = folder || IsArchiveName(path) ? ToolItem::Folder : ToolItem::Program;
     if (t.kind == ToolItem::Program) {
         std::wstring name = LeafName(path);
         size_t dot = name.rfind(L'.');

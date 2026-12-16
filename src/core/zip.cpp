@@ -7,6 +7,7 @@
 #include <mutex>
 #include <set>
 
+#include "core/archive.h"
 #include "core/i18n.h"
 #include "core/inflate64.h"
 #include "core/path_util.h"
@@ -199,7 +200,7 @@ DWORD ReadDirectory(const std::wstring& path, ull size, ZipFile& z, Toc* toc = n
 bool KnownMethod(unsigned m) { return m == 0 || m == 8 || m == 9; }  // stored, Deflate, Deflate64
 
 constexpr DWORD E_ENCRYPTED = 0x20000001, E_METHOD = 0x20000002, E_DAMAGED = 0x20000003,
-                E_PASSWORD = 0x20000004;  // ours, not Windows'
+                E_PASSWORD = 0x20000004, E_LINK = 0x20000005;  // ours, not Windows'
 
 // Hands the content of one entry to write(bytes, count) and checks it. An encrypted one needs a password;
 // E_PASSWORD: it is wrong. fits: it seems right, but E_DAMAGED can still mean that it is not.
@@ -284,6 +285,7 @@ DWORD Unpack(File& f, const ZipFile& z, const ZipEntry& e, F write, Progress& p,
 std::wstring Reason(DWORD e, const std::wstring& name) {
     return e == E_ENCRYPTED  ? Tr(L"This kind of encryption is not supported: {0}", name)
            : e == E_PASSWORD ? Tr(L"Skipped without the password: {0}", name)
+           : e == E_LINK     ? Tr(L"Links in an archive are not extracted: {0}", name)
            : e == E_METHOD   ? Tr(L"This kind of compression is not supported: {0}", name)
                              : Tr(L"The file is damaged: {0}", name);
 }
@@ -389,6 +391,45 @@ private:
     bool skip_ = false;
 };
 
+DWORD UnpackForeign(ArchiveReader& a, const ZipEntry& e, File& out, Progress& p) {
+    if (e.link) return E_LINK;
+    if (e.encrypted()) return E_ENCRYPTED;
+    ull made = 0;
+    DWORD err = a.Read(e.offset, [&](const unsigned char* b, size_t n) -> DWORD {
+        if (p.cancel) return ERROR_CANCELLED;
+        made += n;
+        p.bytes += n;
+        return out.Write(b, n);
+    });
+    if (!err && made != e.size && !e.unsized) err = E_DAMAGED;
+    return err == ERROR_FILE_CORRUPT ? E_DAMAGED : err == ERROR_INVALID_FUNCTION ? E_METHOD : err == ERROR_FILE_ENCRYPTED ? E_ENCRYPTED : err;
+}
+
+DWORD ReadForeign(const std::wstring& path, ZipFile& z, const std::atomic<bool>* cancel) {
+    z.foreign = true;
+    ArchiveReader a;
+    DWORD err = a.Open(path, cancel);
+    std::map<std::wstring, size_t> seen;
+    ArchiveItem i;
+    for (ull n = 0; !err && !(err = a.Next(i)); ++n) {
+        ZipEntry e;
+        e.path = SafePath(i.name);
+        if (e.path.empty()) continue;  // "./"
+        e.dir = i.dir;
+        e.link = i.link;
+        e.size = i.dir ? 0 : i.size;
+        e.offset = n;
+        e.flags = i.encrypted;
+        e.unsized = !i.sized;
+        e.mtime = i.mtime;
+        // A TAR file that was added to holds changed files twice; the last one counts.
+        auto [it, fresh] = seen.try_emplace(e.path, z.entries.size());
+        if (fresh) z.entries.push_back(std::move(e));
+        else z.entries[it->second] = std::move(e);
+    }
+    return err == ERROR_NO_MORE_FILES ? 0 : err;
+}
+
 std::wstring TempName(const std::wstring& dir) {
     static std::atomic<int> n{0};
     return JoinPath(dir, L"~hdir" + std::to_wstring(GetCurrentProcessId()) + L"_z" + std::to_wstring(++n) + L".tmp");
@@ -407,9 +448,12 @@ DWORD Publish(const std::wstring& tmp, const std::wstring& dst, bool overwrite) 
 
 bool IsZipName(const std::wstring& n) { return n.size() > 4 && !_wcsicmp(n.c_str() + n.size() - 4, L".zip"); }
 
+bool IsArchiveName(const std::wstring& n) { return IsZipName(n) || ForeignExt(n); }
+std::wstring ArchiveStem(const std::wstring& n) { return n.substr(0, n.size() - (IsZipName(n) ? 4 : ForeignExt(n))); }
+
 bool SplitArchive(const std::wstring& path, std::wstring& zip, std::wstring& inner) {
     for (std::wstring p = path; !IsRoot(p); p = ParentPath(p)) {
-        if (!IsZipName(p)) continue;
+        if (!IsArchiveName(p)) continue;
         DWORD a = GetFileAttributesW(ToApiPath(p).c_str());
         if (a == INVALID_FILE_ATTRIBUTES) continue;
         if (a & FILE_ATTRIBUTE_DIRECTORY) return false;
@@ -420,7 +464,7 @@ bool SplitArchive(const std::wstring& path, std::wstring& zip, std::wstring& inn
     return false;
 }
 
-std::shared_ptr<const ZipFile> OpenZip(const std::wstring& path, DWORD* err) {
+std::shared_ptr<const ZipFile> OpenZip(const std::wstring& path, DWORD* err, const std::atomic<bool>* cancel) {
     static std::mutex lock;
     static std::shared_ptr<const ZipFile> last[2];  // one for each panel
     static FileInfo info[2];
@@ -437,7 +481,7 @@ std::shared_ptr<const ZipFile> OpenZip(const std::wstring& path, DWORD* err) {
     }
     auto z = std::make_shared<ZipFile>();
     z->path = path;
-    *err = ReadDirectory(path, i.size, *z);
+    *err = ForeignExt(path) ? ReadForeign(path, *z, cancel) : ReadDirectory(path, i.size, *z);
     if (*err) return nullptr;
     File zone;
     if (!zone.OpenRead(path + L":Zone.Identifier")) {
@@ -457,10 +501,21 @@ std::shared_ptr<const ZipFile> OpenZip(const std::wstring& path, DWORD* err) {
     return z;
 }
 
+std::wstring ArchiveProblem(DWORD err) {
+    switch (err) {
+        case ERROR_FILE_CORRUPT: return Tr(L"The file is damaged or not a valid archive.");
+        case ERROR_FILE_ENCRYPTED: return Tr(L"This archive is encrypted. Passwords are supported only for ZIP files.");
+        case ERROR_NOT_SUPPORTED:
+        case ERROR_INVALID_FUNCTION: return Tr(L"This version of Windows cannot read this kind of archive.");
+    }
+    return L"";
+}
+
 DWORD ReadZipFile(const std::wstring& zip, const std::wstring& inner, ull limit, std::string& out) {
     DWORD err = 0;
     auto z = OpenZip(zip, &err);
     if (!z) return err;
+    if (z->foreign) return ERROR_NOT_SUPPORTED;
     std::wstring low = Lower(inner);
     for (auto& e : z->entries) {
         if (e.dir || Lower(e.path) != low) continue;
@@ -509,12 +564,15 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
     Locksmith keys(h, r);
     r.undo.title = Tr(L"Extract: {0}", LeafName(zip));
     DWORD err = 0;
-    auto z = OpenZip(zip, &err);
+    auto z = OpenZip(zip, &err, &p.cancel);
     File f;
-    if (z) err = f.OpenRead(zip);
+    ArchiveReader reader;
+    if (z) err = z->foreign ? reader.Open(zip, &p.cancel) : f.OpenRead(zip);
+    if (err == ERROR_CANCELLED) { r.cancelled = true; return r; }
     if (err) {
         r.skipped = 1;
-        r.note = err == ERROR_FILE_CORRUPT ? Tr(L"The file is damaged or not a ZIP file.") : Tr(L"The ZIP file cannot be opened.");
+        r.note = ArchiveProblem(err);
+        if (r.note.empty()) r.note = Tr(L"The archive cannot be opened.");
         return r;
     }
     struct Work { const ZipEntry* e; std::wstring rel; };
@@ -532,6 +590,9 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
             if (!e.dir) { p.totalBytes += e.size; ++p.totalItems; }
         }
     }
+
+    // All in one pass.
+    if (z->foreign) std::stable_sort(work.begin(), work.end(), [](auto& a, auto& b) { return a.e->offset < b.e->offset; });
 
     // Folders made here are recorded once, at the top; undo removes them with all they hold.
     std::set<std::wstring> made, refused;
@@ -577,7 +638,7 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
             std::wstring tmp = TempName(ParentPath(dst));
             File out;
             out.h = CreateFileW(ToApiPath(tmp).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
-            err = out.ok() ? keys.Unpack(f, *z, *w.e, out, p) : GetLastError();
+            err = !out.ok() ? GetLastError() : z->foreign ? UnpackForeign(reader, *w.e, out, p) : keys.Unpack(f, *z, *w.e, out, p);
             if (!err && (w.e->mtime.dwLowDateTime || w.e->mtime.dwHighDateTime)) SetFileTime(out.h, nullptr, nullptr, &w.e->mtime);
             out.Close();
             if (!err && !z->zone.empty()) {
@@ -596,7 +657,7 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
             DeleteFileW(ToApiPath(tmp).c_str());
             p.bytes = before;
             if (p.cancel || r.cancelled) { r.cancelled = true; break; }
-            if (err >= E_ENCRYPTED && err <= E_PASSWORD) {
+            if (err >= E_ENCRYPTED && err <= E_LINK) {
                 ++r.skipped;
                 if (r.note.empty()) r.note = Reason(err, LeafName(w.e->path));
                 break;
@@ -952,6 +1013,11 @@ bool Within(const std::wstring& path, const std::wstring& folder) {  // or the s
 OpResult EditZip(const std::wstring& zip, const std::vector<std::wstring>& src, const std::wstring& inner,
                  const std::vector<std::wstring>& items, Hooks& h, Progress& p) {
     OpResult r;
+    if (ForeignExt(zip)) {
+        r.skipped = 1;
+        r.note = Tr(L"Only ZIP files can be changed. This archive can only be read.");
+        return r;
+    }
     Asker ask{h, r};
     auto fail = [&](const std::wstring& why) {
         r.done = r.overwritten = 0;

@@ -35,7 +35,7 @@ struct FolderTotal {
     unsigned long long size = 0, files = 0;
     int unreadable = 0;  // folders below that are missing from the sum
 };
-// The size of one folder, which may also be inside a ZIP file. Blocking.
+// The size of one folder, which may also be inside an archive. Blocking.
 FolderTotal MeasureFolder(const std::wstring& path, UsageProgress& p);
 
 }  // namespace core

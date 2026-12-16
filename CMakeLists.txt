@@ -28,7 +28,7 @@ add_library(hdir_core STATIC
   src/core/dir_listing.cpp src/core/path_util.cpp src/core/settings.cpp
   src/core/file_ops.cpp src/core/recycle.cpp
   src/core/filter.cpp src/core/text_file.cpp
-  src/core/search.cpp src/core/multi_rename.cpp src/core/compare.cpp src/core/zip.cpp src/core/zip_crypto.cpp src/core/inflate64.cpp
+  src/core/search.cpp src/core/multi_rename.cpp src/core/compare.cpp src/core/archive.cpp src/core/zip.cpp src/core/zip_crypto.cpp src/core/inflate64.cpp
   src/core/git_status.cpp src/core/document.cpp src/core/disk_usage.cpp src/core/highlight.cpp
   src/core/text_diff.cpp src/core/checksum.cpp src/core/toolbar.cpp src/core/icon_art.cpp
   src/core/i18n.cpp src/core/lang/ko.cpp
@@ -67,6 +67,10 @@ add_executable(hdir_test_tools tests/test_tools.cpp)
 target_link_libraries(hdir_test_tools PRIVATE hdir_core)
 add_test(NAME tools COMMAND hdir_test_tools)
 
+add_executable(hdir_test_archive tests/test_archive.cpp)
+target_link_libraries(hdir_test_archive PRIVATE hdir_core)
+add_test(NAME archive COMMAND hdir_test_archive)
+
 add_executable(hdir_test_extras tests/test_extras.cpp)
 target_link_libraries(hdir_test_extras PRIVATE hdir_core)
 add_test(NAME extras COMMAND hdir_test_extras)
@@ -96,7 +100,7 @@ if(WIN32)
   if(GIT_CMD)
     string(APPEND test_path "\\;$ENV{ProgramFiles}/Git/cmd")
   endif()
-  set_tests_properties(core ops text drop tools extras compare thumbs toolbar i18n PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
+  set_tests_properties(core ops text drop tools archive extras compare thumbs toolbar i18n PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
 endif()
 
 # cpack --config build/CPackConfig.cmake: the ZIP to give away. The notices must go along with the program.

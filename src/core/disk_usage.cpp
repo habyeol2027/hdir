@@ -97,7 +97,7 @@ FolderTotal MeasureFolder(const std::wstring& path, UsageProgress& p) {
     FolderTotal t;
     std::wstring zip, inner;
     if (SplitArchive(path, zip, inner)) {
-        auto z = OpenZip(zip, &t.error);
+        auto z = OpenZip(zip, &t.error, &p.cancel);
         if (!z) return t;
         for (auto& e : z->entries) {
             if (e.dir || (!inner.empty() && (e.path.size() <= inner.size() || e.path[inner.size()] != L'\\' ||

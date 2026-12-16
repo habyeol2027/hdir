@@ -47,7 +47,7 @@ static const struct { int id; Msg title, keys, find; } kCommands[] = {
     {C_HASH, Mark(L"Calculate and check checksums"), L"Ctrl+Shift+K", Mark(L"hash sha256 md5 crc integrity")},
     {C_USAGE, Mark(L"Disk usage"), L"Ctrl+Shift+D", Mark(L"size space folder")},
     {C_PACK, Mark(L"Compress to ZIP"), L"Alt+F5", L"pack archive"},
-    {C_UNPACK, Mark(L"Extract ZIP files"), L"Alt+F9", Mark(L"unzip unpack")},
+    {C_UNPACK, Mark(L"Extract archives"), L"Alt+F9", Mark(L"unzip unpack 7z rar tar")},
     {C_SPACES, Mark(L"Open a workspace"), L"Ctrl+Shift+W", L""},
     {C_SPACE_SAVE, Mark(L"Save the open tabs as a workspace"), L"", L""},
     {C_VIEW, Mark(L"View"), L"F3", L""},
@@ -192,7 +192,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
         p->onArchiveFile = [this](const std::wstring& inner) {
             WithTempCopy(inner, [](const std::wstring& f) {
                 OpenWithShell(f);
-                ShowStatus(Tr(L"This is a temporary copy. Changes to it are not saved in the ZIP file."));
+                ShowStatus(Tr(L"This is a temporary copy. Changes to it are not saved in the archive."));
             });
         };
         p->list().onDrag = [this, p] {
@@ -487,7 +487,7 @@ void MainWindow::SettingsMenu() {
     add(C_HASH, Keyed(std::wstring(Tr(L"Calculate and check checksums")) + L"…", L"Ctrl+Shift+K"), false);
     add(C_USAGE, Keyed(std::wstring(Tr(L"Disk usage")) + L"…", L"Ctrl+Shift+D"), false);
     add(C_PACK, Keyed(std::wstring(Tr(L"Compress to ZIP")) + L"…", L"Alt+F5"), false);
-    add(C_UNPACK, Keyed(std::wstring(Tr(L"Extract ZIP files")) + L"…", L"Alt+F9"), false);
+    add(C_UNPACK, Keyed(std::wstring(Tr(L"Extract archives")) + L"…", L"Alt+F9"), false);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     HMENU themes = CreatePopupMenu();
     for (auto& c : kCommands) {
@@ -689,7 +689,7 @@ void MainWindow::OpenTool(const ToolItem& t) {
     if (args.size() > 30000) return ShowStatus(Tr(L"Too many files are selected to pass them to the program."));
     if ((INT_PTR)ShellExecuteW(hwnd_, nullptr, t.target.c_str(), args.c_str(), dir.c_str(), SW_SHOWNORMAL) <= 32)
         ShowStatus(Tr(L"Could not run: {0}", t.target));
-    else if (t.pass && p.inArchive()) ShowStatus(Tr(L"Started without the selected files, because they are inside a ZIP file."));
+    else if (t.pass && p.inArchive()) ShowStatus(Tr(L"Started without the selected files, because they are inside an archive."));
 }
 
 // ---- File operations ----
@@ -772,6 +772,7 @@ void MainWindow::StartTransfer(bool move) {
     bool unpack = from->inArchive();
     if (unpack && move) { ReadOnly(*from); return; }
     if (!unpack && p_[!active_]->inArchive()) {
+        if (Fixed(p_[!active_]->path())) return;
         if (move) return ShowStatus(Tr(L"Files cannot be moved into a ZIP file. Add them with F5."));
         return AddTo(p_[!active_]->path(), FullPaths(from->path(), names), from);
     }
@@ -803,6 +804,10 @@ void MainWindow::AddTo(const std::wstring& place, const Names& src, Panel* from)
 void MainWindow::RunTransfer(const std::vector<std::wstring>& src, const std::wstring& dest, bool move, Panel* from,
                              std::shared_ptr<bool> finished) {
     std::wstring zip, inner;
+    if (Fixed(dest)) {
+        if (finished) *finished = true;
+        return;
+    }
     if (SplitArchive(dest, zip, inner)) {
         std::wstring base = from ? from->path() : L"";
         return Enqueue({Tr(L"Add to ZIP"), [=](Hooks& h, Progress& p) {
@@ -844,6 +849,7 @@ void MainWindow::Dropped(const Names& files, const std::wstring& dest, bool move
 }
 
 void MainWindow::Paste() {
+    if (Fixed(cur().path())) return;
     bool move = false;
     Names files = FilesFromClipboard(move);
     if (files.empty()) return ShowStatus(Tr(L"There are no files on the clipboard."));
@@ -860,11 +866,11 @@ void MainWindow::ItemMenu(POINT pt, bool background) {
             AppendMenuW(m, MF_STRING, 1, Keyed(Tr(L"Open"), L"Enter").c_str());
             if (!p.list().items()[p.list().cursor()].isDir()) AppendMenuW(m, MF_STRING, C_VIEW, Keyed(Tr(L"View"), L"F3").c_str());
             AppendMenuW(m, MF_STRING, C_COPY, Keyed(std::wstring(Tr(L"Extract the selected items")) + L"…", L"F5").c_str());
-            AppendMenuW(m, MF_STRING, C_DELETE, Keyed(std::wstring(Tr(L"Delete from ZIP")) + L"…", L"F8").c_str());
+            if (!p.fixedArchive()) AppendMenuW(m, MF_STRING, C_DELETE, Keyed(std::wstring(Tr(L"Delete from ZIP")) + L"…", L"F8").c_str());
             AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         }
         bool move;
-        AppendMenuW(m, MF_STRING | (FilesFromClipboard(move).empty() ? MF_GRAYED : 0), C_PASTE, Keyed(Tr(L"Paste into the ZIP file"), L"Ctrl+V").c_str());
+        if (!p.fixedArchive()) AppendMenuW(m, MF_STRING | (FilesFromClipboard(move).empty() ? MF_GRAYED : 0), C_PASTE, Keyed(Tr(L"Paste into the ZIP file"), L"Ctrl+V").c_str());
         AppendMenuW(m, MF_STRING, C_UNPACK, Keyed(std::wstring(Tr(L"Extract all")) + L"…", L"Alt+F9").c_str());
         int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd_, nullptr);
         DestroyMenu(m);
@@ -934,6 +940,7 @@ void MainWindow::ChooseEditor() {
 void MainWindow::StartDelete(bool permanent) {
     auto names = cur().list().Selected();
     if (names.empty()) return ShowStatus(Tr(L"Nothing is selected."));
+    if (Fixed(cur().path())) return;
     if (cur().inArchive()) {
         std::wstring zip = cur().archive();
         Dialog d;
@@ -1051,8 +1058,15 @@ void MainWindow::StartUndo() {
 // ---- Tools ----
 
 bool MainWindow::ReadOnly(const Panel& p) {
-    if (p.inArchive()) ShowStatus(Tr(L"This is not possible inside a ZIP file. Extract the files with F5 first."));
+    if (p.inArchive()) ShowStatus(Tr(L"This is not possible inside an archive. Extract the files with F5 first."));
     return p.inArchive();
+}
+
+bool MainWindow::Fixed(const std::wstring& place) {
+    std::wstring zip, inner;
+    if (!SplitArchive(place, zip, inner) || IsZipName(zip)) return false;
+    ShowStatus(Tr(L"Only ZIP files can be changed. This archive can only be read."));
+    return true;
 }
 
 void MainWindow::Search(const std::wstring& name) {
@@ -1256,7 +1270,7 @@ void MainWindow::UpdateQuickView() {
         const Entry& e = list.items()[list.cursor()];
         path = JoinPath(cur().path(), e.name);
         if (e.isDir()) note = Tr(L"This is a folder: {0}", e.name);
-        else if (cur().inArchive()) note = Tr(L"Press F3 to view a file inside a ZIP file.");
+        else if (cur().inArchive()) note = Tr(L"Press F3 to view a file inside an archive.");
         else if (e.attr & (FILE_ATTRIBUTE_OFFLINE | 0x00400000 /* RECALL_ON_DATA_ACCESS */)) note = Tr(L"This file is online-only. Opening it would download it, so there is no preview.");
         FILETIME t = e.mtime;
         path += L"|" + std::to_wstring(e.size) + L"|" + std::to_wstring(((ULONGLONG)t.dwHighDateTime << 32) | t.dwLowDateTime);
@@ -1386,17 +1400,17 @@ void MainWindow::Unpack() {
     if (p->inArchive()) zips.push_back(p->archive());
     else
         for (auto& n : p->list().Selected())
-            if (IsZipName(n)) zips.push_back(JoinPath(p->path(), n));
-    if (zips.empty()) return ShowStatus(Tr(L"Select the ZIP files to extract."));
+            if (IsArchiveName(n)) zips.push_back(JoinPath(p->path(), n));
+    if (zips.empty()) return ShowStatus(Tr(L"Select the archives to extract."));
     for (auto& z : zips) names.push_back(LeafName(z));
     Panel* o = p_[!active_];
     std::wstring here = ParentPath(zips[0]);
     Dialog d;
-    d.title = Tr(L"Extract ZIP files");
+    d.title = Tr(L"Extract archives");
     d.text = Tr(L"Extract to this folder:") + Listing(names);
     d.hasInput = true;
     d.input = o->inArchive() ? here : o->path();
-    d.check = Tr(L"Into a folder of its own for each ZIP file");
+    d.check = Tr(L"Into a folder of its own for each archive");
     d.checked = true;
     d.buttons = {{IDOK, Tr(L"Extract")}, {IDCANCEL, Tr(L"Cancel")}};
     d.validate = [](const std::wstring& s) {
@@ -1405,8 +1419,7 @@ void MainWindow::Unpack() {
     if (RunDialog(hwnd_, d) != IDOK) return;
     std::wstring dest = NormalizePath(d.input, here);
     for (auto& z : zips) {
-        std::wstring stem = LeafName(z);
-        stem.resize(stem.size() - 4);
+        std::wstring stem = ArchiveStem(LeafName(z));
         while (!stem.empty() && (stem.back() == L' ' || stem.back() == L'.')) stem.pop_back();
         Extract(z, {L""}, d.checked && !stem.empty() ? JoinPath(dest, stem) : dest, p);
     }

@@ -10,6 +10,7 @@
 #include "core/git_status.h"
 #include "core/path_util.h"
 #include "core/settings.h"
+#include "core/zip.h"
 #include "ui/file_list.h"
 #include "ui/shell.h"
 #include "ui/widgets.h"
@@ -22,7 +23,7 @@ void OpenWithShell(const std::wstring& path);  // as a double click in Explorer 
 class Panel {
 public:
     std::function<void()> onFocus, onChange;
-    std::function<void(const std::wstring& inner)> onArchiveFile;  // Enter on a file inside a ZIP
+    std::function<void(const std::wstring& inner)> onArchiveFile;  // Enter on a file inside an archive
     std::function<void()> onFavourites;  // g.favs changed
     std::function<void(const Names& files, const std::wstring& dest, bool move)> onDrop;
 
@@ -43,9 +44,10 @@ public:
     bool CanBack() const { return !tab().back.empty(); }
     bool CanForward() const { return !tab().fwd.empty(); }
     const std::wstring& path() const { return tab().path; }
-    // Inside a ZIP file, path() continues into it: "C:\\a.zip\\folder".
+    // Inside an archive, path() continues into it: "C:\\a.zip\\folder".
     bool inArchive() const { return !archive_.empty(); }
     const std::wstring& archive() const { return archive_; }
+    bool fixedArchive() const { return inArchive() && !core::IsZipName(archive_); }  // one that can only be read
     std::wstring Inner(const std::wstring& name) const { return core::JoinPath(inner_, name); }
 
     const core::GitInfo& git() const { return git_; }
