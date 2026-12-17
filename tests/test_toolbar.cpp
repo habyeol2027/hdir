@@ -27,7 +27,7 @@ static std::wstring Order(const ToolItems& v) {
 
 static void TestSettings() {
     Settings none;
-    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 9);
+    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 10);
 
     ToolItems v = DefaultTools();
     v.push_back(ToolFor(L"C:\\한글=폴더", true));
@@ -48,7 +48,25 @@ static void TestSettings() {
     SaveTools(empty, {});
     CHECK(LoadTools(empty).empty());
 
+    // Saved by a version without the button for four panels.
+    Settings old;
+    old.SetInt("tools", 3);
+    old.Set("tool0", L"command:quickview");
+    old.Set("tool1", L"separator");
+    old.Set("tool2", L"command:pack");
+    CHECK(Order(LoadTools(old)) == L"quickviewquad|pack");
+    old.Set("tool0", L"command:search");
+    CHECK(Order(LoadTools(old)) == L"search|packquad");
+    old.Set("tool0", L"command:quad");
+    CHECK(Order(LoadTools(old)) == L"quad|pack");
+    old.SetInt("tools", 0);
+    CHECK(LoadTools(old).empty());
+    Settings removed;  // taken away by the user: not added again
+    SaveTools(removed, {Cmd(L"quickview")});
+    CHECK(Order(LoadTools(removed)) == L"quickview");
+
     Settings bad;
+    bad.SetInt("toolsVersion", 1);
     bad.SetInt("tools", 1000000);
     bad.Set("tool0", L"nonsense:x");
     bad.Set("tool1", L"folder:");
