@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "core/i18n.h"
+#include "core/tab_widths.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
 #include "ui/scrollbars.h"
@@ -546,16 +547,17 @@ void Panel::LayoutTabs(int width) {
         close->rc = {width - S(33), S(5), width - S(6), S(30)};
         keep = S(30);
     }
-    int n = (int)tabs_.size(), room = std::max(0, width - S(6) - S(36) - keep), w = std::min(S(170), room / n), own = w, x = S(6);
-    if (n > 1 && w < S(100)) {  // with many tabs, the open one stays readable
-        own = std::min(S(100), room);
-        w = (room - own) / (n - 1);
-    }
+    // As wide as the name, within limits. The rest is the icon and, with more than one tab, the cross: see PaintTabs.
+    int iw = 16, ih = 16, x = S(6), n = (int)tabs_.size();
+    if (g.icons) ImageList_GetIconSize(g.icons, &iw, &ih);
+    std::vector<int> wish;
+    HDC dc = GetDC(hwnd_);
+    for (auto& t : tabs_) wish.push_back(std::clamp(S(9) + iw + S(6) + TextWidth(dc, LeafName(t.path), g.font) + S(4) + (n > 1 ? S(25) : S(6)), S(80), S(170)));
+    ReleaseDC(hwnd_, dc);
     tabRects_.clear();
-    for (int i = 0; i < n; ++i) {
-        int to = x + (i == tab_ ? own : w);
-        tabRects_.push_back({x, S(5), to, TabsH()});
-        x = to;
+    for (int w : core::TabWidths(wish, width - S(6) - S(36) - keep, tab_, S(100))) {
+        tabRects_.push_back({x, S(5), x + w, TabsH()});
+        x += w;
     }
     btns_.Find(ID_NEWTAB)->rc = {x + S(4), S(5), x + S(30), S(29)};
     hotTab_ = -1;
