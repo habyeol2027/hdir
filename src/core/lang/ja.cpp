@@ -327,8 +327,6 @@ const Translation kJapanese[] = {
     {L"Move to the right", L"右へ移動"},
     {L"Copy to the left", L"左へコピー"},
     {L"Copy to the right", L"右へコピー"},
-    {L"Move to {0}", L"{0} へ移動"},
-    {L"Copy to {0}", L"{0} へコピー"},
     {L"The panel is closed. Ctrl+Shift+Q brings it back with its tabs.", L"パネルを閉じました。Ctrl+Shift+Q でタブごと元に戻ります。"},
     {L"{0}, {1} changed", L"{0}、変更 {1} 個"},
     {L"{0} {0:folder|folders}, {1} {1:file|files}", L"フォルダー {0} 個、ファイル {1} 個"},
@@ -476,9 +474,6 @@ const Translation kJapanese[] = {
     {L"Files, favorites, recent folders, folder paths", L"ファイル、お気に入り、最近のフォルダー、フォルダーのパス"},
     {L"Nothing matches.", L"一致する項目がありません。"},
     // ui/panel.cpp
-    {L"No longer pin this panel as the target", L"このパネルの宛先としての固定を解除"},
-    {L"Pin this panel as the target of copying and moving", L"このパネルをコピーと移動の宛先として固定"},
-    {L"Target", L"宛先"},
     {L"Close this panel", L"このパネルを閉じる"},
     {L"Sidebar", L"サイドバー"},
     {L"Choose a drive", L"ドライブの選択"},

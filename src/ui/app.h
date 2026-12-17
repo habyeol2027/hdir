@@ -17,7 +17,6 @@ namespace ui {
 struct Theme {
     bool dark = false;
     COLORREF window, surface, text, dim, border, accent, accentBg, inactiveBg, hover;
-    COLORREF Target() const { return dark ? RGB(240, 170, 60) : RGB(176, 96, 0); }  // the panel that files are copied to
 };
 enum class ThemeMode { System, Light, Dark, DeepBlue, Nord, Forest, Purple, Sepia, Sky };  // the settings hold the number
 constexpr int kThemes = 9;

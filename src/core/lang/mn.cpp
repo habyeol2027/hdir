@@ -327,8 +327,6 @@ const Translation kMongolian[] = {
     {L"Move to the right", L"Баруун тийш зөөх"},
     {L"Copy to the left", L"Зүүн тийш хуулах"},
     {L"Copy to the right", L"Баруун тийш хуулах"},
-    {L"Move to {0}", L"{0} руу зөөх"},
-    {L"Copy to {0}", L"{0} руу хуулах"},
     {L"The panel is closed. Ctrl+Shift+Q brings it back with its tabs.", L"Самбарыг хаалаа. Ctrl+Shift+Q дарвал табуудтайгаа буцаж гарна."},
     {L"{0}, {1} changed", L"{0}, {1} өөрчлөгдсөн"},
     {L"{0} {0:folder|folders}, {1} {1:file|files}", L"{0} хавтас, {1} файл"},
@@ -476,9 +474,6 @@ const Translation kMongolian[] = {
     {L"Files, favorites, recent folders, folder paths", L"Файл, дуртай зүйлс, сүүлийн хавтас, хавтасны зам"},
     {L"Nothing matches.", L"Таарах зүйл алга."},
     // ui/panel.cpp
-    {L"No longer pin this panel as the target", L"Энэ самбарыг очих газраар тогтоосныг болих"},
-    {L"Pin this panel as the target of copying and moving", L"Энэ самбарыг хуулах, зөөхөд очих газраар тогтоох"},
-    {L"Target", L"Очих газар"},
     {L"Close this panel", L"Энэ самбарыг хаах"},
     {L"Sidebar", L"Хажуугийн самбар"},
     {L"Choose a drive", L"Диск сонгох"},

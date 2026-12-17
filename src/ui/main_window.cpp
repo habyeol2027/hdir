@@ -36,7 +36,7 @@ enum Cmd {
     C_FIND, C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK,
-    C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_PIN, C_PIN_LAST = C_PIN + 3, C_SERVERS, C_DISCONNECT
+    C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
@@ -128,7 +128,6 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     split_ = std::clamp(set_.GetInt("split", 500), 150, 850);
     splitRows_ = std::clamp(set_.GetInt("splitRows", 500), 200, 800);
     grid_.quad = set_.GetInt("quad", 0) != 0;
-    grid_.pinned = std::clamp(set_.GetInt("pinnedPanel", -1), -1, 3);
     if (grid_.quad) grid_.closed = std::clamp(set_.GetInt("closedPanel", -1), -1, 3);
     if ((grid_.closed == 0 && !o.left.empty()) || (grid_.closed == 1 && !o.right.empty())) grid_.closed = -1;  // asked for
     const core::ColumnWidths usual;
@@ -215,7 +214,6 @@ bool MainWindow::Create(const StartOptions& o, int show) {
 void MainWindow::SetUp(Panel* p) {
     p->Create(hwnd_);
     p->onFocus = [this, p] { Activate((int)(std::find(p_, p_ + 4, p) - p_)); };
-    p->onPin = [this, p] { Command(C_PIN + (int)(std::find(p_, p_ + 4, p) - p_)); };
     p->onClose = [this, p] { ClosePanel((int)(std::find(p_, p_ + 4, p) - p_)); };
     p->list().onRename = [this, p](const std::wstring& a, const std::wstring& b) { StartRename(*p, a, b); };
     p->list().onMenu = [this](POINT pt, bool bg) { ItemMenu(pt, bg); };
@@ -241,8 +239,6 @@ void MainWindow::SetUp(Panel* p) {
         if (p == &cur()) {
             UpdateButtons();
             if (quick_) SetTimer(hwnd_, TIMER_QUICK, 120, nullptr);  // not for every row while a key is held
-        } else if (grid_.quad && p == &target()) {
-            UpdateButtons();  // they name its folder
         }
         CheckMeasure();
     };
@@ -308,7 +304,6 @@ void MainWindow::Save() {
     s.SetInt("split", split_);
     s.SetInt("splitRows", splitRows_);
     s.SetInt("quad", grid_.quad);
-    s.SetInt("pinnedPanel", grid_.pinned);
     s.SetInt("closedPanel", grid_.closed);
     s.SetInt("sizeWidth", g.columns.size);
     s.SetInt("dateWidth", g.columns.date);
@@ -375,7 +370,7 @@ void MainWindow::Activate(int i) {
     for (int k = 0; k < 4; ++k) {
         if (!grid_.Shows(k)) continue;
         p_[k]->SetActive(k == i);
-        p_[k]->SetRole(grid_.quad, k + 1, grid_.quad && k == grid_.Target(), grid_.quad && k == grid_.pinned);
+        p_[k]->SetQuad(grid_.quad);
     }
     if (quick_) Layout();
     if (quick_ && other) SetTimer(hwnd_, TIMER_QUICK, 120, nullptr);
@@ -439,16 +434,14 @@ void MainWindow::UpdateButtons() {
     btns_.Find(C_BACK)->enabled = cur().CanBack();
     btns_.Find(C_FWD)->enabled = cur().CanForward();
     Button *m = btns_.Find(C_MOVE), *copy = btns_.Find(C_COPY);
-    bool quad = grid_.quad, left = !quad && grid_.active;
+    bool left = grid_.active & 1, none = !other();
+    m->enabled = copy->enabled = !none;
     m->glyph = left ? 0xE72B : 0xE72A;
-    m->bar = quad ? 0 : left ? -1 : 1;
-    m->turn = copy->turn = quad ? grid_.Heading() : 0;
-    copy->arrow = quad;
-    const std::wstring& to = target().path();
-    std::wstring tip = Tip(quad ? Tr(L"Move to {0}", to) : left ? Tr(L"Move to the left") : Tr(L"Move to the right"), L"F6");
+    m->bar = left ? -1 : 1;
+    std::wstring tip = none ? Tr(L"There is no panel beside this one.") : Tip(left ? Tr(L"Move to the left") : Tr(L"Move to the right"), L"F6");
     if (m->tip != tip) {
         m->tip = tip;
-        copy->tip = Tip(quad ? Tr(L"Copy to {0}", to) : left ? Tr(L"Copy to the left") : Tr(L"Copy to the right"), L"F5");
+        copy->tip = none ? tip : Tip(left ? Tr(L"Copy to the left") : Tr(L"Copy to the right"), L"F5");
         btns_.UpdateTips();
     }
     std::wstring title = LeafName(cur().path()) + L" - HDir";
@@ -503,9 +496,8 @@ void MainWindow::Layout() {
     x = S(10);
     for (int id : {C_VIEW, C_EDIT, C_COPY, C_MOVE, C_NEWDIR, C_DELETE}) {
         if (id == C_COPY || id == C_DELETE) x += S(13);  // room for a separator
-        int w = id == C_COPY && grid_.quad ? S(76) : S(56);  // its arrow
-        btns_.Find(id)->rc = {x, by, x + w, by + h};
-        x += w + S(2);
+        btns_.Find(id)->rc = {x, by, x + S(56), by + h};
+        x += S(58);
     }
     status_ = {x + S(12), by, CW - S(14), by + h};
     btns_.Find(C_CANCEL_JOBS)->rc = {};
@@ -658,12 +650,6 @@ void MainWindow::Command(int id) {
     if (id >= C_LANG_SYS && id <= C_LANG_LAST) return ChangeLanguage(id == C_LANG_SYS ? L"" : UiLanguages()[(size_t)(id - C_LANG_SYS - 1)].code);
     if (id >= C_PANEL && id <= C_PANEL_LAST) {
         if (grid_.quad && grid_.Shows(id - C_PANEL)) FocusPanel(id - C_PANEL);
-        return;
-    }
-    if (id >= C_PIN && id <= C_PIN_LAST) {
-        if (!grid_.quad || !grid_.Shows(id - C_PIN)) return;
-        grid_.Pin(id - C_PIN);
-        Activate(grid_.active);
         return;
     }
     switch (id) {
@@ -894,12 +880,12 @@ static std::wstring TransferQuestion(bool move, size_t n) {
 
 // dest: in: where a relative path starts, out: the folder.
 bool MainWindow::AskFolder(HWND owner, const std::wstring& verb, const std::wstring& question, const std::vector<std::wstring>& names, std::wstring& dest) {
-    Panel* other = &target();
+    Panel* to = other() ? other() : &cur();
     Dialog d;
     d.title = verb;
     d.text = question + Listing(names);
     d.hasInput = true;
-    d.input = other->inArchive() ? ParentPath(other->archive()) : other->path();
+    d.input = to->inArchive() ? ParentPath(to->archive()) : to->path();
     const std::wstring proposed = d.input;
     d.buttons = {{IDOK, verb}, {IDCANCEL, Tr(L"Cancel")}};
     d.validate = [](const std::wstring& s) {
@@ -921,17 +907,18 @@ static bool AskDelete(HWND owner, bool permanent, const std::vector<std::wstring
 }
 
 void MainWindow::StartTransfer(bool move) {
-    Panel* from = &cur();
+    Panel *from = &cur(), *to = other();
+    if (!to) return ShowStatus(Tr(L"There is no panel beside this one."));
     auto names = from->list().Selected();
     if (names.empty()) return ShowStatus(Tr(L"Nothing is selected."));
     bool unpack = from->inArchive();
     if (unpack && move) { ReadOnly(*from); return; }
-    if (move && (from->remote() || target().remote()))
+    if (move && (from->remote() || to->remote()))
         return ShowStatus(Tr(L"Files cannot be moved from or to a server. Copy them with F5, then delete the originals."));
-    if (!unpack && !from->remote() && target().inArchive()) {
-        if (Fixed(target().path())) return;
+    if (!unpack && !from->remote() && to->inArchive()) {
+        if (Fixed(to->path())) return;
         if (move) return ShowStatus(Tr(L"Files cannot be moved into a ZIP file. Add them with F5."));
-        return AddTo(target().path(), FullPaths(from->path(), names), from);
+        return AddTo(to->path(), FullPaths(from->path(), names), from);
     }
     std::wstring verb = unpack ? Tr(L"Extract") : move ? Tr(L"Move") : Tr(L"Copy"), base = from->path();
     std::wstring dest = unpack ? ParentPath(from->archive()) : base;
@@ -1459,8 +1446,9 @@ void MainWindow::MultiRename() {
 }
 
 void MainWindow::Compare() {
-    Panel *left = &cur(), *right = &target();
-    if (grid_.Before(grid_.Target(), grid_.active)) std::swap(left, right);
+    Panel *left = &cur(), *right = other();
+    if (!right) return ShowStatus(Tr(L"There is no panel beside this one."));
+    if (grid_.active & 1) std::swap(left, right);
     for (Panel* p : {left, right}) if (ReadOnly(*p)) return;
     OpenCompare(left->path(), right->path(), [this](const std::vector<SyncOp>& ops, std::function<void()> after) {
         Enqueue({Tr(L"Synchronize"), [=](Hooks& h, Progress& q) { return SyncItems(ops, h, q); },
@@ -1474,7 +1462,7 @@ void MainWindow::Compare() {
 // Two marked files of this panel, or else this file and the one on the other side: that of the same
 // name, unless something is marked there, or the one at the cursor.
 void MainWindow::CompareText() {
-    for (Panel* p : {&cur(), &target()}) if (ReadOnly(*p)) return;
+    if (ReadOnly(cur())) return;
     auto files = [](Panel& p, bool marked) {
         std::vector<std::wstring> v;
         auto& all = p.list().items();
@@ -1487,7 +1475,9 @@ void MainWindow::CompareText() {
     if (here.size() > 2) return ShowStatus(Tr(L"Select no more than two files to compare."));
     if (here.empty()) here = files(cur(), false);
     if (here.empty()) return ShowStatus(Tr(L"Select a file to compare."));
-    Panel& o = target();
+    if (!other()) return ShowStatus(Tr(L"There is no panel beside this one."));
+    Panel& o = *other();
+    if (ReadOnly(o)) return;
     auto there = files(o, true);
     if (there.size() > 1) return ShowStatus(Tr(L"Select only one file to compare in the other panel."));
     if (there.empty()) {
@@ -1496,9 +1486,9 @@ void MainWindow::CompareText() {
         if (!there.empty() && SamePath(there[0], here[0])) there.clear();
     }
     if (there.empty()) there = files(o, false);
-    std::wstring other = there.empty() || SamePath(there[0], here[0]) ? L"" : there[0];
-    if (grid_.Before(grid_.Target(), grid_.active)) OpenTextCompare(other, here[0]);
-    else OpenTextCompare(here[0], other);
+    std::wstring second = there.empty() || SamePath(there[0], here[0]) ? L"" : there[0];
+    if (grid_.active & 1) OpenTextCompare(second, here[0]);
+    else OpenTextCompare(here[0], second);
 }
 
 void MainWindow::Pack() {
@@ -1550,13 +1540,13 @@ void MainWindow::Unpack() {
             if (IsArchiveName(n)) zips.push_back(JoinPath(p->path(), n));
     if (zips.empty()) return ShowStatus(Tr(L"Select the archives to extract."));
     for (auto& z : zips) names.push_back(LeafName(z));
-    Panel* o = &target();
+    Panel* o = other();
     std::wstring here = ParentPath(zips[0]);
     Dialog d;
     d.title = Tr(L"Extract archives");
     d.text = Tr(L"Extract to this folder:") + Listing(names);
     d.hasInput = true;
-    d.input = o->inArchive() || o->remote() ? here : o->path();
+    d.input = !o || o->inArchive() || o->remote() ? here : o->path();
     const std::wstring proposed = d.input;
     d.check = Tr(L"Into a folder of its own for each archive");
     d.checked = true;
@@ -1766,7 +1756,6 @@ bool MainWindow::PreTranslate(const MSG& m) {
     static const Key keys[] = {
         {VK_TAB, 0, C_SWITCH}, {VK_TAB, 2, C_SWITCH_BACK}, {'Q', 3, C_QUAD},
         {'1', 1, C_PANEL}, {'2', 1, C_PANEL + 1}, {'3', 1, C_PANEL + 2}, {'4', 1, C_PANEL + 3},
-        {'1', 3, C_PIN}, {'2', 3, C_PIN + 1}, {'3', 3, C_PIN + 2}, {'4', 3, C_PIN + 3},
         {VK_TAB, 1, C_TAB_NEXT}, {VK_TAB, 3, C_TAB_PREV},
         {VK_F3, 0, C_VIEW}, {VK_F4, 0, C_EDIT}, {VK_F5, 0, C_COPY}, {VK_F6, 0, C_MOVE},
         {VK_F7, 0, C_NEWDIR}, {VK_F8, 0, C_DELETE}, {VK_DELETE, 0, C_DELETE}, {VK_F9, 0, C_SIDEBAR},

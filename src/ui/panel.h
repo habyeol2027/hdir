@@ -27,7 +27,7 @@ public:
     std::function<void(const std::wstring& inner)> onArchiveFile;  // Enter on a file inside an archive
     std::function<void(const std::wstring& path)> onRemoteFile;    // Enter on a file on a server
     std::function<void()> onServers, onDisconnect;  // chosen in the menu of the drives
-    std::function<void()> onPin, onClose;  // of the panel itself
+    std::function<void()> onClose;  // of the panel itself
     std::function<void()> onFavourites;  // g.favs changed
     std::function<void(const Names& files, const std::wstring& dest, bool move)> onDrop;
 
@@ -88,8 +88,7 @@ public:
     void ToggleThumbs();  // of the open tab
     bool thumbs() const { return tab().thumb != 0; }
     void SetActive(bool a);
-    // With three or four panels, the one that files are copied to is marked, and each can be pinned to be it, or closed. number: of the keys.
-    void SetRole(bool quad, int number, bool target, bool pinned);
+    void SetQuad(bool on);  // one of three or four: it has a button to close it
     void SetShown(bool on);  // hidden, it does not follow the changes on the disk; shown again, it catches up
     void LanguageChanged();  // the window is drawn anew afterwards
     void Restyle();  // theme, fonts, density, or DPI changed
@@ -174,9 +173,7 @@ private:
     ButtonRow btns_;
     std::vector<Tab> tabs_ = std::vector<Tab>(1);
     int tab_ = 0;
-    bool quad_ = false, target_ = false, pinned_ = false, shown_ = true;
-    int number_ = 0;
-    RECT badge_{};  // where the target says so
+    bool quad_ = false, shown_ = true;
     bool active_ = false, sidebar_ = false, sizing_ = false, syncing_ = false, navigating_ = false, remoteLoad_ = false;
     int sideW_ = 200;  // in 96-DPI pixels
     std::vector<std::pair<core::Crumb, RECT>> crumbs_;

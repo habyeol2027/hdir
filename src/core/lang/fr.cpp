@@ -327,8 +327,6 @@ const Translation kFrench[] = {
     {L"Move to the right", L"Déplacer vers la droite"},
     {L"Copy to the left", L"Copier vers la gauche"},
     {L"Copy to the right", L"Copier vers la droite"},
-    {L"Move to {0}", L"Déplacer vers {0}"},
-    {L"Copy to {0}", L"Copier vers {0}"},
     {L"The panel is closed. Ctrl+Shift+Q brings it back with its tabs.", L"Le panneau est fermé. Ctrl+Shift+Q le rétablit avec ses onglets."},
     {L"{0}, {1} changed", L"{0}, {1} {1:modifié|modifiés}"},
     {L"{0} {0:folder|folders}, {1} {1:file|files}", L"{0} {0:dossier|dossiers}, {1} {1:fichier|fichiers}"},
@@ -476,9 +474,6 @@ const Translation kFrench[] = {
     {L"Files, favorites, recent folders, folder paths", L"Fichiers, favoris, dossiers récents, chemins de dossiers"},
     {L"Nothing matches.", L"Aucun résultat."},
     // ui/panel.cpp
-    {L"No longer pin this panel as the target", L"Ne plus épingler ce panneau comme cible"},
-    {L"Pin this panel as the target of copying and moving", L"Épingler ce panneau comme cible des copies et déplacements"},
-    {L"Target", L"Cible"},
     {L"Close this panel", L"Fermer ce panneau"},
     {L"Sidebar", L"Barre latérale"},
     {L"Choose a drive", L"Choisir un lecteur"},

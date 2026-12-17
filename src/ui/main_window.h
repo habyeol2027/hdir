@@ -95,7 +95,7 @@ private:
     int OnSplitter(POINT p) const;  // 1: between left and right, 2: between above and below, 3: where they cross
     std::wstring StatusText();
     Panel& cur() { return *p_[grid_.active]; }
-    Panel& target() { return *p_[grid_.Target()]; }
+    Panel* other() { return grid_.Other() < 0 ? nullptr : p_[grid_.Other()]; }  // the one beside it, if any
     std::vector<Panel*> Shown() {
         std::vector<Panel*> v;
         for (int i = 0; i < 4; ++i) if (grid_.Shows(i)) v.push_back(p_[i]);
