@@ -36,6 +36,8 @@ struct Button {
     RECT rc{};
     bool enabled = true, checked = false;
     int bar = 0;            // -1 / 1: a line on the left / right of the glyph (move direction)
+    int turn = 0;           // of the arrow, in degrees clockwise
+    bool arrow = false;     // one after the text, instead of the glyph being the arrow
     HBITMAP picture = nullptr;  // drawn instead of the glyph: 32 bits, premultiplied alpha; not owned
     SIZE size{};
 };

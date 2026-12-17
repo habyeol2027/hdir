@@ -14,6 +14,8 @@ public:
     int GetInt(const std::string& key, int def) const;
     void Set(const std::string& key, const std::wstring& v) { map_[key] = v; }
     void SetInt(const std::string& key, int v) { map_[key] = std::to_wstring(v); }
+    bool Has(const std::string& key) const { return map_.count(key) != 0; }
+    void CopyFrom(const Settings& s, const std::string& prefix);  // the keys that begin with it
 
 private:
     std::map<std::string, std::wstring> map_;

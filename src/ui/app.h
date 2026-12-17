@@ -16,6 +16,7 @@ namespace ui {
 struct Theme {
     bool dark = false;
     COLORREF window, surface, text, dim, border, accent, accentBg, inactiveBg, hover;
+    COLORREF Target() const { return dark ? RGB(240, 170, 60) : RGB(176, 96, 0); }  // the panel that files are copied to
 };
 enum class ThemeMode { System, Light, Dark, DeepBlue, Nord, Forest, Purple, Sepia, Sky };  // the settings hold the number
 constexpr int kThemes = 9;
@@ -30,12 +31,12 @@ struct App {
     HFONT font = nullptr, bold = nullptr, glyph = nullptr;
     HIMAGELIST icons = nullptr;  // owned by the shell
     int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
-    core::ColumnWidths columns;  // of both panels
+    core::ColumnWidths columns;  // of all panels
     bool showHidden = false, git = true;
     int density = 0;  // of the rows in all lists: 0 normal, 1 dense, 2 very dense
     HWND main = nullptr;
     std::vector<Favourite> favs;
-    std::vector<std::wstring> recent;  // folders opened in either panel, the latest first
+    std::vector<std::wstring> recent;  // folders opened in any panel, the latest first
 };
 extern App g;
 

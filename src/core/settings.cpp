@@ -62,4 +62,8 @@ int Settings::GetInt(const std::string& key, int def) const {
     return end == it->second.c_str() ? def : (int)v;
 }
 
+void Settings::CopyFrom(const Settings& s, const std::string& prefix) {
+    for (auto& [k, v] : s.map_) if (k.rfind(prefix, 0) == 0) map_[k] = v;
+}
+
 }  // namespace core

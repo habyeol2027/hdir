@@ -6,6 +6,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <array>
 #include <memory>
 
 #include "core/i18n.h"
@@ -33,7 +34,8 @@ enum Cmd {
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
     C_PALETTE, C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
-    C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN
+    C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWITCH_BACK,
+    C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_PIN, C_PIN_LAST = C_PIN + 3
 };
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
 
@@ -76,6 +78,7 @@ static const struct { int id; Msg title, keys, find; } kCommands[] = {
     {C_TAB_CLOSE, Mark(L"Close the tab"), L"Ctrl+W", L""},
     {C_TAB_OPEN, Mark(L"Open in a new tab"), L"Ctrl+Enter", L""},
     {C_SWAP, Mark(L"Swap the two panels"), L"Ctrl+U", L""},
+    {C_QUAD, Mark(L"Four panels on/off"), L"Ctrl+Shift+Q", Mark(L"quad split grid")},
     {C_REFRESH, Mark(L"Refresh"), L"Ctrl+R", L"reload"},
     {C_SORT_NAME, Mark(L"Sort by name"), L"Ctrl+F3", L""},
     {C_SORT_EXT, Mark(L"Sort by extension"), L"Ctrl+F4", L""},
@@ -112,7 +115,7 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_CLIP_COPY, L"clipcopy"}, {C_CLIP_CUT, L"clipcut"}, {C_PASTE, L"paste"},
     {C_UNDO, L"undo"}, {C_RECENT, L"recent"}, {C_FAVS, L"favourites"},
     {C_FILTER, L"filter"}, {C_SIDEBAR, L"sidebar"}, {C_THUMBS, L"thumbnails"},
-    {C_TAB_NEW, L"newtab"}, {C_SWAP, L"swap"}, {C_HIDDEN, L"hidden"},
+    {C_TAB_NEW, L"newtab"}, {C_SWAP, L"swap"}, {C_QUAD, L"quad"}, {C_HIDDEN, L"hidden"},
     {C_GIT, L"git"},
 };
 // The favorites of the first start. They change their names with the language, unless the user gave them others.
@@ -121,6 +124,7 @@ static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
 
 static int TopH() { return S(48); }
 static int BottomH() { return S(44); }
+static const char* const kPanelKeys[] = {"left.", "right.", "panel3.", "panel4."};  // in the settings file
 
 bool MainWindow::Create(const StartOptions& o, int show) {
     opt_ = o;
@@ -132,6 +136,9 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.density = std::clamp(set_.GetInt("compact", 0), 0, 2);
     g.thumb = std::clamp(set_.GetInt("thumb", 128), 32, 256);
     split_ = std::clamp(set_.GetInt("split", 500), 150, 850);
+    splitRows_ = std::clamp(set_.GetInt("splitRows", 500), 200, 800);
+    grid_.quad = set_.GetInt("quad", 0) != 0;
+    grid_.pinned = std::clamp(set_.GetInt("pinnedPanel", -1), -1, 3);
     const core::ColumnWidths usual;
     g.columns.size = std::clamp(set_.GetInt("sizeWidth", usual.size), usual.kMin, usual.kMaxWidth);
     if (int n = set_.GetInt("nameWidth", 0); n > 0) g.columns.name = std::clamp(n, usual.kMinName, usual.kMaxWidth);
@@ -181,37 +188,11 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     Tips();
     InitToolbar();
 
-    for (Panel& panel : panels_) {
-        Panel* p = &panel;
-        p->Create(hwnd_);
-        p->onFocus = [this, p] { Activate(p == p_[1]); };
-        p->list().onRename = [this, p](const std::wstring& a, const std::wstring& b) { StartRename(*p, a, b); };
-        p->list().onMenu = [this](POINT pt, bool bg) { ItemMenu(pt, bg); };
-        p->onArchiveFile = [this](const std::wstring& inner) {
-            WithTempCopy(inner, [](const std::wstring& f) {
-                OpenWithShell(f);
-                ShowStatus(Tr(L"This is a temporary copy. Changes to it are not saved in the archive."));
-            });
-        };
-        p->list().onDrag = [this, p] {
-            if (ReadOnly(*p)) return;
-            dragging_ = true;
-            DragFiles(p->list().hwnd(), p->path(), p->list().Selected());
-            dragging_ = false;
-        };
-        p->onDrop = [this](const Names& f, const std::wstring& d, bool m) { Dropped(f, d, m); };
-        p->onFavourites = [this] { for (Panel* q : p_) q->FavouritesChanged(); };
-        p->list().onColumns = [this] { for (Panel* q : p_) q->list().MetricsChanged(); };
-        p->onChange = [this, p] {
-            if (p == &cur()) {
-                UpdateButtons();
-                if (quick_) SetTimer(hwnd_, TIMER_QUICK, 120, nullptr);  // not for every row while a key is held
-            }
-            CheckMeasure();
-        };
-    }
+    SetUp(p_[0]);
+    SetUp(p_[1]);
     p_[0]->LoadSettings(set_, "left.", o.left);
     p_[1]->LoadSettings(set_, "right.", o.right);
+    if (grid_.quad) SetUpLower();
     ready_ = true;
 
     int w = set_.GetInt("width", 0), h = set_.GetInt("height", 0);
@@ -226,11 +207,52 @@ bool MainWindow::Create(const StartOptions& o, int show) {
         SetWindowPos(hwnd_, nullptr, 0, 0, S(1180), S(720), SWP_NOMOVE | SWP_NOZORDER);
         ShowWindow(hwnd_, show);
     }
-    Activate(set_.GetInt("activePanel", 0) == 1);
-    SetFocus(cur().list().hwnd());
+    FitQuad();
+    FocusPanel(std::clamp(set_.GetInt("activePanel", 0), 0, grid_.Count() - 1));
     UpdateWindow(hwnd_);
     SetTimer(hwnd_, TIMER_ICONS, 300, nullptr);
     return true;
+}
+
+void MainWindow::SetUp(Panel* p) {
+    p->Create(hwnd_);
+    p->onFocus = [this, p] { Activate((int)(std::find(p_, p_ + 4, p) - p_)); };
+    p->onPin = [this, p] { Command(C_PIN + (int)(std::find(p_, p_ + 4, p) - p_)); };
+    p->list().onRename = [this, p](const std::wstring& a, const std::wstring& b) { StartRename(*p, a, b); };
+    p->list().onMenu = [this](POINT pt, bool bg) { ItemMenu(pt, bg); };
+    p->onArchiveFile = [this](const std::wstring& inner) {
+        WithTempCopy(inner, [](const std::wstring& f) {
+            OpenWithShell(f);
+            ShowStatus(Tr(L"This is a temporary copy. Changes to it are not saved in the archive."));
+        });
+    };
+    p->list().onDrag = [this, p] {
+        if (ReadOnly(*p)) return;
+        dragging_ = true;
+        DragFiles(p->list().hwnd(), p->path(), p->list().Selected());
+        dragging_ = false;
+    };
+    p->onDrop = [this](const Names& f, const std::wstring& d, bool m) { Dropped(f, d, m); };
+    p->onFavourites = [this] { for (Panel* q : Made()) q->FavouritesChanged(); };
+    p->list().onColumns = [this] { for (Panel* q : Made()) q->list().MetricsChanged(); };
+    p->onChange = [this, p] {
+        if (p == &cur()) {
+            UpdateButtons();
+            if (quick_) SetTimer(hwnd_, TIMER_QUICK, 120, nullptr);  // not for every row while a key is held
+        } else if (grid_.quad && p == &target()) {
+            UpdateButtons();  // they name its folder
+        }
+        CheckMeasure();
+    };
+}
+
+void MainWindow::SetUpLower() {
+    if (p_[2]->hwnd()) return;
+    for (int i : {2, 3}) {
+        SetUp(p_[i]);
+        bool known = set_.Has(std::string(kPanelKeys[i]) + "tabs");  // else as the one above it
+        p_[i]->LoadSettings(set_, kPanelKeys[i], known ? L"" : p_[i - 2]->path());
+    }
 }
 
 // Those of the copy and move buttons depend on the active panel: see UpdateButtons.
@@ -254,7 +276,7 @@ void MainWindow::ChangeLanguage(const std::wstring& code) {
     ChangeLanguageFont();
     for (auto& [i, label] : known) g.favs[i].label = Tr(label);
     Tips();
-    for (Panel* p : p_) p->LanguageChanged();
+    for (Panel* p : Made()) p->LanguageChanged();
     ToolWindow::RelabelAll();
     RelabelViewers();
     if (quick_) { QuickView(); QuickView(); }  // made anew in the new language
@@ -282,10 +304,13 @@ void MainWindow::Save() {
     s.SetInt("compact", g.density);
     s.SetInt("thumb", g.thumb);
     s.SetInt("split", split_);
+    s.SetInt("splitRows", splitRows_);
+    s.SetInt("quad", grid_.quad);
+    s.SetInt("pinnedPanel", grid_.pinned);
     s.SetInt("sizeWidth", g.columns.size);
     s.SetInt("dateWidth", g.columns.date);
     s.SetInt("nameWidth", g.columns.name);
-    s.SetInt("activePanel", active_);
+    s.SetInt("activePanel", grid_.active);
     s.SetInt("git", g.git);
     s.SetInt("toolbar", toolbar_.visible);
     SaveTools(s, toolbar_.items);
@@ -300,12 +325,17 @@ void MainWindow::Save() {
     for (size_t i = 0; i < g.recent.size(); ++i) s.Set("recent" + std::to_string(i), g.recent[i]);
     p_[0]->SaveSettings(s, "left.");
     p_[1]->SaveSettings(s, "right.");
+    for (int i : {2, 3}) {
+        if (p_[i]->hwnd()) p_[i]->SaveSettings(s, kPanelKeys[i]);
+        else s.CopyFrom(set_, kPanelKeys[i]);  // not shown since the start
+    }
     s.Save(opt_.config);
 }
 
 // Time from process creation until both folders are on screen.
 void MainWindow::CheckMeasure() {
-    if (opt_.measure.empty() || !ready_ || p_[0]->list().items().empty() || p_[1]->list().items().empty()) return;
+    if (opt_.measure.empty() || !ready_) return;
+    for (Panel* p : Shown()) if (p->list().items().empty()) return;
     ready_ = false;
     RedrawWindow(hwnd_, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
     GdiFlush();
@@ -326,24 +356,70 @@ void MainWindow::CheckMeasure() {
 }
 
 void MainWindow::Activate(int i) {
-    active_ = i;
-    p_[0]->SetActive(i == 0);
-    p_[1]->SetActive(i == 1);
+    bool other = i != grid_.active;
+    grid_.active = i;
+    auto shown = Shown();
+    for (int k = 0; k < (int)shown.size(); ++k) {
+        shown[k]->SetActive(k == i);
+        shown[k]->SetRole(grid_.quad, k + 1, grid_.quad && k == grid_.Target(), grid_.quad && k == grid_.pinned);
+    }
     if (quick_) Layout();
+    if (quick_ && other) SetTimer(hwnd_, TIMER_QUICK, 120, nullptr);
     UpdateButtons();
+}
+
+void MainWindow::FocusPanel(int i) {
+    Activate(i);  // first, as the quick view may cover the panel
+    SetFocus(cur().list().hwnd());
+}
+
+void MainWindow::SetQuad(bool on) {
+    if (on == grid_.quad) return;
+    grid_.SetQuad(on);
+    if (on) SetUpLower();
+    for (int i : {2, 3}) p_[i]->SetShown(on);
+    FitQuad();
+    FocusPanel(grid_.active);
+    Layout();
+    Save();
+}
+
+int MainWindow::MinHeight() const {
+    if (!grid_.quad) return S(400);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof mi;
+    GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi);
+    return std::clamp((int)(mi.rcWork.bottom - mi.rcWork.top), S(400), S(560));
+}
+
+void MainWindow::FitQuad() {
+    if (!grid_.quad || IsZoomed(hwnd_) || IsIconic(hwnd_)) return;
+    RECT r;
+    GetWindowRect(hwnd_, &r);
+    int h = MinHeight();
+    if (r.bottom - r.top >= h) return;
+    MONITORINFO mi{};
+    mi.cbSize = sizeof mi;
+    GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi);
+    int y = std::max((int)mi.rcWork.top, std::min((int)r.top, (int)mi.rcWork.bottom - h));
+    SetWindowPos(hwnd_, nullptr, r.left, y, r.right - r.left, h, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 void MainWindow::UpdateButtons() {
     if (cur().path().empty()) return;
     btns_.Find(C_BACK)->enabled = cur().CanBack();
     btns_.Find(C_FWD)->enabled = cur().CanForward();
-    Button* m = btns_.Find(C_MOVE);
-    m->glyph = active_ ? 0xE72B : 0xE72A;
-    m->bar = active_ ? -1 : 1;
-    std::wstring tip = Tip(active_ ? Tr(L"Move to the left") : Tr(L"Move to the right"), L"F6");
+    Button *m = btns_.Find(C_MOVE), *copy = btns_.Find(C_COPY);
+    bool quad = grid_.quad, left = !quad && grid_.active;
+    m->glyph = left ? 0xE72B : 0xE72A;
+    m->bar = quad ? 0 : left ? -1 : 1;
+    m->turn = copy->turn = quad ? grid_.Heading() : 0;
+    copy->arrow = quad;
+    const std::wstring& to = target().path();
+    std::wstring tip = Tip(quad ? Tr(L"Move to {0}", to) : left ? Tr(L"Move to the left") : Tr(L"Move to the right"), L"F6");
     if (m->tip != tip) {
         m->tip = tip;
-        btns_.Find(C_COPY)->tip = Tip(active_ ? Tr(L"Copy to the left") : Tr(L"Copy to the right"), L"F5");
+        copy->tip = Tip(quad ? Tr(L"Copy to {0}", to) : left ? Tr(L"Copy to the left") : Tr(L"Copy to the right"), L"F5");
         btns_.UpdateTips();
     }
     std::wstring title = LeafName(cur().path()) + L" - HDir";
@@ -398,8 +474,9 @@ void MainWindow::Layout() {
     x = S(10);
     for (int id : {C_VIEW, C_EDIT, C_COPY, C_MOVE, C_NEWDIR, C_DELETE}) {
         if (id == C_COPY || id == C_DELETE) x += S(13);  // room for a separator
-        btns_.Find(id)->rc = {x, by, x + S(56), by + h};
-        x += S(58);
+        int w = id == C_COPY && grid_.quad ? S(76) : S(56);  // its arrow
+        btns_.Find(id)->rc = {x, by, x + w, by + h};
+        x += w + S(2);
     }
     status_ = {x + S(12), by, CW - S(14), by + h};
     btns_.Find(C_CANCEL_JOBS)->rc = {};
@@ -409,18 +486,32 @@ void MainWindow::Layout() {
     }
     btns_.UpdateTips();
 
-    int m = S(8), gap = S(8), W = CW - 2 * m - gap, H = CH - TopH() - BottomH();
-    int lw = MulDiv(W, split_, 1000);
-    HDWP d = BeginDeferWindowPos(2);
-    d = DeferWindowPos(d, p_[0]->hwnd(), nullptr, m, TopH(), lw, H, SWP_NOZORDER | SWP_NOACTIVATE);
-    d = DeferWindowPos(d, p_[1]->hwnd(), nullptr, m + lw + gap, TopH(), W - lw, H, SWP_NOZORDER | SWP_NOACTIVATE);
+    HDWP d = BeginDeferWindowPos(4);
+    for (int i = 0; i < grid_.Count(); ++i) {
+        RECT r = PanelRect(i);
+        d = DeferWindowPos(d, p_[i]->hwnd(), nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
     EndDeferWindowPos(d);
-    for (int i = 0; i < 2; ++i) {
-        bool covered = quick_ && i != active_;
-        if (covered) MoveWindow(quick_, i ? m + lw + gap : m, TopH(), i ? W - lw : lw, H, TRUE);
-        ShowWindow(p_[i]->hwnd(), covered ? SW_HIDE : SW_SHOWNA);
+    for (int i = 0; i < (int)Made().size(); ++i) {
+        bool covered = quick_ && i == grid_.Preview();
+        if (covered) {
+            RECT r = PanelRect(i);
+            MoveWindow(quick_, r.left, r.top, r.right - r.left, r.bottom - r.top, TRUE);
+        }
+        ShowWindow(p_[i]->hwnd(), covered || i >= grid_.Count() ? SW_HIDE : SW_SHOWNA);
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+RECT MainWindow::PanelRect(int i) const {
+    RECT c;
+    GetClientRect(hwnd_, &c);
+    int m = S(8), gap = S(8), W = c.right - 2 * m - gap, H = c.bottom - TopH() - BottomH();
+    int lw = MulDiv(W, split_, 1000), x = i & 1 ? m + lw + gap : m, w = i & 1 ? W - lw : lw;
+    if (!grid_.quad) return {x, TopH(), x + w, TopH() + H};
+    int uh = MulDiv(H - gap, splitRows_, 1000);
+    if (i < 2) return {x, TopH(), x + w, TopH() + uh};
+    return {x, TopH() + uh + gap, x + w, TopH() + H};
 }
 
 void MainWindow::Paint() {
@@ -456,8 +547,7 @@ void MainWindow::Paint() {
 
 void MainWindow::Restyle(UINT oldDpi) {
     ApplyTitleBar(hwnd_);
-    p_[0]->Restyle();
-    p_[1]->Restyle();
+    for (Panel* p : Made()) p->Restyle();
     ToolWindow::RestyleAll(oldDpi);
     RestyleViewers(oldDpi);
     if (quick_) { QuickView(); QuickView(); }  // made anew in the new colours
@@ -470,6 +560,7 @@ void MainWindow::SettingsMenu() {
     auto add = [&](int id, const std::wstring& s, bool on) { AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s.c_str()); };
     add(C_PALETTE, Keyed(std::wstring(Tr(L"Command palette")) + L"…", L"Ctrl+Shift+P"), false);
     add(C_QUICK, Keyed(Tr(L"Quick view (other panel)"), L"Ctrl+Q"), quick_ != nullptr);
+    add(C_QUAD, Keyed(Tr(L"Four panels"), L"Ctrl+Shift+Q"), grid_.quad);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     add(C_RECENT, Keyed(std::wstring(Tr(L"Recent folders")) + L"…", L"Alt+↓"), false);
     add(C_TERMINAL, Keyed(Tr(L"Open a terminal here"), L"Ctrl+`"), false);
@@ -525,13 +616,23 @@ void MainWindow::SettingsMenu() {
 
 void MainWindow::Command(int id) {
     Panel& p = cur();
-    if (quick_ && id == (active_ ? C_DRIVE_L : C_DRIVE_R)) QuickView();  // that panel is covered
+    if (quick_ && (id == C_DRIVE_L || id == C_DRIVE_R) && grid_.Side(id == C_DRIVE_R) == grid_.Preview()) QuickView();  // that panel is covered
     if (id >= C_THEME_SYS && id <= C_THEME_LAST) {
         g.mode = (ThemeMode)(id - C_THEME_SYS);
         UpdateTheme();
         return Restyle(g.dpi);
     }
     if (id >= C_LANG_SYS && id <= C_LANG_LAST) return ChangeLanguage(id == C_LANG_SYS ? L"" : UiLanguages()[(size_t)(id - C_LANG_SYS - 1)].code);
+    if (id >= C_PANEL && id <= C_PANEL_LAST) {
+        if (grid_.quad) FocusPanel(id - C_PANEL);
+        return;
+    }
+    if (id >= C_PIN && id <= C_PIN_LAST) {
+        if (!grid_.quad) return;
+        grid_.Pin(id - C_PIN);
+        Activate(grid_.active);
+        return;
+    }
     switch (id) {
         case C_BACK: p.Back(); break;
         case C_FWD: p.Forward(); break;
@@ -541,28 +642,34 @@ void MainWindow::Command(int id) {
         case C_ROOT: p.GoRoot(); break;
         case C_PATH: p.EditPath(); break;
         case C_SIDEBAR: p.ToggleSidebar(); break;
-        case C_SWITCH: if (quick_) SetFocus(quick_); else SetFocus(p_[!active_]->list().hwnd()); break;
+        case C_SWITCH:
+            if (quick_ && !grid_.quad) SetFocus(quick_);
+            else FocusPanel(grid_.Next(1));
+            break;
+        case C_SWITCH_BACK: if (grid_.quad) FocusPanel(grid_.Next(-1)); break;
+        case C_QUAD: SetQuad(!grid_.quad); break;
         case C_TAB_NEW: p.NewTab(); break;
         case C_TAB_CLOSE: p.CloseTab(p.activeTab()); break;
         case C_TAB_OPEN: p.OpenInTab(p.list().cursor(), true); break;
         case C_TAB_NEXT: p.NextTab(1); break;
         case C_TAB_PREV: p.NextTab(-1); break;
-        case C_DRIVE_L: p_[0]->DriveMenu(); break;
-        case C_DRIVE_R: p_[1]->DriveMenu(); break;
+        case C_DRIVE_L: p_[grid_.Side(0)]->DriveMenu(); break;
+        case C_DRIVE_R: p_[grid_.Side(1)]->DriveMenu(); break;
         case C_SORT_NAME: p.SortByColumn(SortBy::Name); break;
         case C_SORT_EXT: p.SortByColumn(SortBy::Ext); break;
         case C_SORT_DATE: p.SortByColumn(SortBy::Date); break;
         case C_SORT_SIZE: p.SortByColumn(SortBy::Size); break;
         case C_SETTINGS: SettingsMenu(); break;
-        case C_SWAP:
-            std::swap(p_[0], p_[1]);
+        case C_SWAP: {
+            auto [a, b] = grid_.Swap();  // the active panel stays so in its new place
+            std::swap(p_[a], p_[b]);
             Layout();
-            Activate(!active_);  // the focused panel moved to the other side
+            Activate(grid_.active);
             break;
+        }
         case C_HIDDEN:
             g.showHidden = !g.showHidden;
-            p_[0]->Refresh();
-            p_[1]->Refresh();
+            for (Panel* q : Shown()) q->Refresh();
             break;
         case C_ROWS:
         case C_ROWS + 1:
@@ -580,7 +687,7 @@ void MainWindow::Command(int id) {
         case C_QUICK: QuickView(); break;
         case C_GIT:
             g.git = !g.git;
-            for (Panel* q : p_) q->StartGit();
+            for (Panel* q : Shown()) q->StartGit();
             UpdateButtons();
             ShowStatus(g.git ? Tr(L"The Git status is shown.") : Tr(L"The Git status is no longer shown."));
             break;
@@ -662,6 +769,7 @@ void MainWindow::InitToolbar() {
 bool MainWindow::IsOn(int id) {
     switch (id) {
         case C_QUICK: return quick_ != nullptr;
+        case C_QUAD: return grid_.quad;
         case C_SIDEBAR: return cur().sidebar();
         case C_THUMBS: return cur().thumbs();
         case C_HIDDEN: return g.showHidden;
@@ -717,12 +825,13 @@ void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp
         if (undo_.size() > 50) undo_.erase(undo_.begin());
     }
     ShowStatus(Outcome(verb, r));
-    std::vector<std::wstring> dirs{p_[0]->path(), p_[1]->path()};
-    for (auto& s2 : r.undo.steps) {  // places outside the two panels, such as a typed destination
+    std::vector<std::wstring> dirs;
+    for (Panel* p : Shown()) dirs.push_back(p->path());
+    for (auto& s2 : r.undo.steps) {  // places outside the panels, such as a typed destination
         std::wstring d = ParentPath(s2.a);
         if (dirs.size() < 20 && !SamePath(dirs.back(), d)) dirs.push_back(d);
     }
-    for (Panel* p : p_) {
+    for (Panel* p : Shown()) {
         p->Refresh(p == fp ? focus : L"");
         p->RefreshTree(dirs);
     }
@@ -736,7 +845,7 @@ static std::wstring TransferQuestion(bool move, size_t n) {
 
 // dest: in: where a relative path starts, out: the folder.
 bool MainWindow::AskFolder(HWND owner, const std::wstring& verb, const std::wstring& question, const std::vector<std::wstring>& names, std::wstring& dest) {
-    Panel* other = p_[!active_];
+    Panel* other = &target();
     Dialog d;
     d.title = verb;
     d.text = question + Listing(names);
@@ -767,10 +876,10 @@ void MainWindow::StartTransfer(bool move) {
     if (names.empty()) return ShowStatus(Tr(L"Nothing is selected."));
     bool unpack = from->inArchive();
     if (unpack && move) { ReadOnly(*from); return; }
-    if (!unpack && p_[!active_]->inArchive()) {
-        if (Fixed(p_[!active_]->path())) return;
+    if (!unpack && target().inArchive()) {
+        if (Fixed(target().path())) return;
         if (move) return ShowStatus(Tr(L"Files cannot be moved into a ZIP file. Add them with F5."));
-        return AddTo(p_[!active_]->path(), FullPaths(from->path(), names), from);
+        return AddTo(target().path(), FullPaths(from->path(), names), from);
     }
     std::wstring verb = unpack ? Tr(L"Extract") : move ? Tr(L"Move") : Tr(L"Copy"), base = from->path();
     std::wstring dest = unpack ? ParentPath(from->archive()) : base;
@@ -1221,8 +1330,10 @@ void MainWindow::MultiRename() {
 }
 
 void MainWindow::Compare() {
-    for (Panel* p : p_) if (ReadOnly(*p)) return;
-    OpenCompare(p_[0]->path(), p_[1]->path(), [this](const std::vector<SyncOp>& ops, std::function<void()> after) {
+    Panel *left = &cur(), *right = &target();
+    if (PanelGrid::Before(grid_.Target(), grid_.active)) std::swap(left, right);
+    for (Panel* p : {left, right}) if (ReadOnly(*p)) return;
+    OpenCompare(left->path(), right->path(), [this](const std::vector<SyncOp>& ops, std::function<void()> after) {
         Enqueue({Tr(L"Synchronize"), [=](Hooks& h, Progress& q) { return SyncItems(ops, h, q); },
                  [=, this](const OpResult& r) {
                      Finished(Tr(L"Synchronize"), r);
@@ -1234,7 +1345,7 @@ void MainWindow::Compare() {
 // Two marked files of this panel, or else this file and the one on the other side: that of the same
 // name, unless something is marked there, or the one at the cursor.
 void MainWindow::CompareText() {
-    for (Panel* p : p_) if (ReadOnly(*p)) return;
+    for (Panel* p : {&cur(), &target()}) if (ReadOnly(*p)) return;
     auto files = [](Panel& p, bool marked) {
         std::vector<std::wstring> v;
         auto& all = p.list().items();
@@ -1247,7 +1358,7 @@ void MainWindow::CompareText() {
     if (here.size() > 2) return ShowStatus(Tr(L"Select no more than two files to compare."));
     if (here.empty()) here = files(cur(), false);
     if (here.empty()) return ShowStatus(Tr(L"Select a file to compare."));
-    Panel& o = *p_[!active_];
+    Panel& o = target();
     auto there = files(o, true);
     if (there.size() > 1) return ShowStatus(Tr(L"Select only one file to compare in the other panel."));
     if (there.empty()) {
@@ -1257,7 +1368,7 @@ void MainWindow::CompareText() {
     }
     if (there.empty()) there = files(o, false);
     std::wstring other = there.empty() || SamePath(there[0], here[0]) ? L"" : there[0];
-    if (active_) OpenTextCompare(other, here[0]);
+    if (PanelGrid::Before(grid_.Target(), grid_.active)) OpenTextCompare(other, here[0]);
     else OpenTextCompare(here[0], other);
 }
 
@@ -1307,7 +1418,7 @@ void MainWindow::Unpack() {
             if (IsArchiveName(n)) zips.push_back(JoinPath(p->path(), n));
     if (zips.empty()) return ShowStatus(Tr(L"Select the archives to extract."));
     for (auto& z : zips) names.push_back(LeafName(z));
-    Panel* o = p_[!active_];
+    Panel* o = &target();
     std::wstring here = ParentPath(zips[0]);
     Dialog d;
     d.title = Tr(L"Extract archives");
@@ -1388,7 +1499,10 @@ bool MainWindow::PreTranslate(const MSG& m) {
     if (m.hwnd == quick_ && !(m.wParam == 'Q' && GetKeyState(VK_CONTROL) < 0)) return false;  // it has keys of its own
     struct Key { WPARAM vk; int mod; int cmd; };  // mod: 1 Ctrl, 2 Shift, 4 Alt
     static const Key keys[] = {
-        {VK_TAB, 0, C_SWITCH}, {VK_TAB, 1, C_TAB_NEXT}, {VK_TAB, 3, C_TAB_PREV},
+        {VK_TAB, 0, C_SWITCH}, {VK_TAB, 2, C_SWITCH_BACK}, {'Q', 3, C_QUAD},
+        {'1', 1, C_PANEL}, {'2', 1, C_PANEL + 1}, {'3', 1, C_PANEL + 2}, {'4', 1, C_PANEL + 3},
+        {'1', 3, C_PIN}, {'2', 3, C_PIN + 1}, {'3', 3, C_PIN + 2}, {'4', 3, C_PIN + 3},
+        {VK_TAB, 1, C_TAB_NEXT}, {VK_TAB, 3, C_TAB_PREV},
         {VK_F3, 0, C_VIEW}, {VK_F4, 0, C_EDIT}, {VK_F5, 0, C_COPY}, {VK_F6, 0, C_MOVE},
         {VK_F7, 0, C_NEWDIR}, {VK_F8, 0, C_DELETE}, {VK_DELETE, 0, C_DELETE}, {VK_F9, 0, C_SIDEBAR},
         {VK_ADD, 0, C_SELECT}, {VK_SUBTRACT, 0, C_DESELECT}, {VK_MULTIPLY, 0, C_INVERT}, {VK_RETURN, 6, C_DIR_SIZES},
@@ -1411,11 +1525,15 @@ bool MainWindow::PreTranslate(const MSG& m) {
     return false;
 }
 
-bool MainWindow::OnSplitter(POINT p) const {
-    RECT r;
-    GetWindowRect(p_[0]->hwnd(), &r);
-    MapWindowPoints(nullptr, hwnd_, (POINT*)&r, 2);
-    return p.y >= r.top && p.y < r.bottom && p.x >= r.right - S(1) && p.x <= r.right + S(9);
+int MainWindow::OnSplitter(POINT p) const {
+    RECT r = PanelRect(0), all = PanelRect(grid_.Count() - 1);
+    all.left = r.left;
+    all.top = r.top;
+    if (!PtInRect(&all, p)) return 0;
+    int x = p.x - r.right, y = p.y - r.bottom, near_ = S(14);  // the crossing itself would be hard to hit
+    bool col = x >= -S(1) && x <= S(9), row = grid_.quad && y >= -S(1) && y <= S(9);
+    if ((col || row) && grid_.quad && x >= -near_ && x <= S(8) + near_ && y >= -near_ && y <= S(8) + near_) return 3;
+    return col ? 1 : row ? 2 : 0;
 }
 
 LRESULT CALLBACK MainWindow::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -1434,7 +1552,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_PAINT: Paint(); return 0;
         case WM_ERASEBKGND: return 1;
         case WM_SIZE: if (ready_ && w != SIZE_MINIMIZED) Layout(); return 0;
-        case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {S(640), S(400)}; return 0;
+        case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {S(640), MinHeight()}; return 0;
         case WM_DPICHANGED: {
             UINT was = g.dpi;
             g.dpi = HIWORD(w);
@@ -1455,7 +1573,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             if (LOWORD(w) != WA_INACTIVE && ready_ && !HIWORD(w)) {
                 SetFocus(cur().list().hwnd());
                 // Back from another program, which may have changed the folders.
-                for (Panel* p : p_)
+                for (Panel* p : Shown())
                     if (p->list().total()) p->Refresh();
             }
             return 0;
@@ -1495,14 +1613,15 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             POINT q;
             GetCursorPos(&q);
             ScreenToClient(hwnd_, &q);
-            SetCursor(LoadCursorW(nullptr, OnSplitter(q) ? IDC_SIZEWE : IDC_ARROW));
+            SetCursor(LoadCursorW(nullptr, std::array{IDC_ARROW, IDC_SIZEWE, IDC_SIZENS, IDC_SIZEALL}[OnSplitter(q)]));
             return TRUE;
         }
         case WM_MOUSEMOVE:
             if (sizing_) {
                 RECT c;
                 GetClientRect(hwnd_, &c);
-                split_ = std::clamp(MulDiv(pt.x - S(12), 1000, std::max(1, (int)c.right - S(24))), 150, 850);
+                if (sizing_ & 1) split_ = std::clamp(MulDiv(pt.x - S(12), 1000, std::max(1, (int)c.right - S(24))), 150, 850);
+                if (sizing_ & 2) splitRows_ = std::clamp(MulDiv(pt.y - TopH() - S(4), 1000, std::max(1, (int)c.bottom - TopH() - BottomH() - S(8))), 200, 800);
                 Layout();
             } else {
                 btns_.MouseMove(pt);
@@ -1511,11 +1630,12 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_MOUSELEAVE: btns_.MouseLeave(); toolbar_.Leave(); return 0;
         case WM_LBUTTONUP: if (sizing_) ReleaseCapture(); else toolbar_.Up(pt); return 0;
-        case WM_CAPTURECHANGED: sizing_ = false; toolbar_.Cancel(); return 0;
+        case WM_CAPTURECHANGED: sizing_ = 0; toolbar_.Cancel(); return 0;
         case WM_RBUTTONUP: if (pt.y < TopH()) toolbar_.Menu(pt); return 0;
         case WM_LBUTTONDBLCLK:
-            if (OnSplitter(pt)) {
-                split_ = 500;  // both panels the same width
+            if (int s = OnSplitter(pt)) {  // the same size on both sides
+                if (s & 1) split_ = 500;
+                if (s & 2) splitRows_ = 500;
                 Layout();
                 return 0;
             }
@@ -1527,8 +1647,8 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
                 SetCapture(hwnd_);
             } else if (PtInRect(&search_, pt)) {
                 Command(C_PALETTE);
-            } else if (OnSplitter(pt)) {
-                sizing_ = true;
+            } else if (int s = OnSplitter(pt)) {
+                sizing_ = s;
                 SetCapture(hwnd_);
             }
             return 0;

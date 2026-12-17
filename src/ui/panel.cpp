@@ -17,7 +17,7 @@ using namespace core;
 
 constexpr UINT WM_LOADED = WM_APP + 10, WM_TREE_LOADED = WM_APP + 11, WM_END_EDIT = WM_APP + 12, WM_CHANGED = WM_APP + 13, WM_GIT = WM_APP + 14,
                WM_MEASURED = WM_APP + 15, WM_TAB_ICON = WM_APP + 16;
-enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER, ID_VIEW, ID_NEWTAB };
+enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER, ID_VIEW, ID_NEWTAB, ID_PIN };
 enum { TIMER_LOADING = 1, TIMER_CHANGED };
 
 constexpr int kThumbSizes[] = {32, 48, 64, 96, 128, 192, 256}, kThumbLast = 6;
@@ -62,7 +62,7 @@ void Panel::Create(HWND parent) {
     btns_.Attach(hwnd_);
     btns_.items = {{ID_SIDE, 0xE90C, L"", L""}, {ID_DRIVE, 0, L"C:", L""}, {ID_VIEW, 0xE8A9, L"", L""},
                    {ID_FILTER, 0xE71C, L"", L""}, {ID_STAR, 0xE734, L"", L""},
-                   {ID_NEWTAB, 0xE710, L"", L""}};
+                   {ID_NEWTAB, 0xE710, L"", L""}, {ID_PIN, 0xE718, L"", L""}};
     Tips();
     list_.onOpen = [this](int i) { OpenItem(i); };
     list_.onOpenTab = [this](int i) { OpenInTab(i, false); };
@@ -91,6 +91,8 @@ void Panel::Tips() {  // that of the star depends on the folder: see Layout
     btns_.Find(ID_VIEW)->tip = Tip(Tr(L"Thumbnails"), L"Ctrl+Shift+F1");
     btns_.Find(ID_FILTER)->tip = Tip(Tr(L"Quick filter"), L"Ctrl+S");
     btns_.Find(ID_NEWTAB)->tip = Tip(Tr(L"New tab"), L"Ctrl+T");
+    btns_.Find(ID_PIN)->tip = Tip(pinned_ ? Tr(L"No longer pin this panel as the target") : Tr(L"Pin this panel as the target of copying and moving"),
+                                  (L"Ctrl+Shift+" + std::to_wstring(number_)).c_str());
 }
 
 static void SetFilterCue(HWND filter) { SendMessageW(filter, EM_SETCUEBANNER, TRUE, (LPARAM)Tr(L"Part of the name, *.txt")); }
@@ -299,7 +301,7 @@ void Panel::Leave() {
 void Panel::Watch() {
     if (watch_) SHChangeNotifyDeregister(watch_);
     watch_ = 0;
-    if (inArchive() || path().rfind(L"\\\\", 0) == 0 || GetDriveTypeW((path().substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) return;
+    if (!shown_ || inArchive() || path().rfind(L"\\\\", 0) == 0 || GetDriveTypeW((path().substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) return;
     PIDLIST_ABSOLUTE id = nullptr;
     if (FAILED(SHParseDisplayName(path().c_str(), nullptr, &id, 0, nullptr))) return;
     SHChangeNotifyEntry e{id, FALSE};
@@ -445,7 +447,23 @@ void Panel::SwitchTab(int i) {
 }
 
 void Panel::LayoutTabs(int width) {
-    int n = (int)tabs_.size(), room = std::max(0, width - S(6) - S(36)), w = std::min(S(170), room / n), own = w, x = S(6);
+    int keep = 0;  // at the right, whether it is the target or not, so that the tabs do not jump
+    badge_ = {};
+    Button* pin = btns_.Find(ID_PIN);
+    pin->rc = {};
+    if (quad_) {
+        HDC dc = GetDC(hwnd_);
+        int w = TextWidth(dc, Tr(L"Target"), g.font) + S(16);
+        ReleaseDC(hwnd_, dc);
+        pin->rc = {width - S(33), S(5), width - S(6), S(30)};
+        pin->checked = pinned_;
+        keep = S(30);
+        if (width > w + S(150)) {
+            badge_ = {(int)pin->rc.left - S(4) - w, S(7), (int)pin->rc.left - S(4), S(28)};
+            keep += w + S(8);
+        }
+    }
+    int n = (int)tabs_.size(), room = std::max(0, width - S(6) - S(36) - keep), w = std::min(S(170), room / n), own = w, x = S(6);
     if (n > 1 && w < S(100)) {  // with many tabs, the open one stays readable
         own = std::min(S(100), room);
         w = (room - own) / (n - 1);
@@ -474,7 +492,7 @@ RECT Panel::CloseRect(int i) const {
 
 void Panel::PaintTabs(HDC dc, int width) {
     const Theme& t = g.th;
-    Fill(dc, {1, 1, width - 1, TabsH()}, t.window);
+    Fill(dc, {Edge(), Edge(), width - Edge(), TabsH()}, t.window);
     for (int i = 0; i < (int)tabRects_.size(); ++i) {
         RECT r = tabRects_[i], x = CloseRect(i);
         bool on = i == tab_, hot = i == hotTab_;
@@ -492,7 +510,11 @@ void Panel::PaintTabs(HDC dc, int width) {
         if (hot && hotClose_) Round(dc, x, t.inactiveBg, t.inactiveBg);
         Text(dc, L"×", x, hot && hotClose_ ? t.text : t.dim, g.font, DT_CENTER);
     }
-    Fill(dc, {1, TabsH(), width - 1, HeadH()}, t.surface);
+    if (target_ && badge_.right) {
+        Round(dc, badge_, t.Target(), t.Target());
+        Text(dc, Tr(L"Target"), badge_, t.dark ? RGB(0, 0, 0) : RGB(255, 255, 255), g.font, DT_CENTER);
+    }
+    Fill(dc, {Edge(), TabsH(), width - Edge(), HeadH()}, t.surface);
 }
 
 // The open tab follows the mouse past the middle of its neighbours.
@@ -857,7 +879,7 @@ void Panel::Layout() {
     btns_.UpdateTips();
     LayoutCrumbs();
 
-    int y = HeadH(), m = 1, x = m, h = std::max(0, H - y - m);
+    int y = HeadH(), m = Edge(), x = m, h = std::max(0, H - y - m);
     if (sidebar_ && tree_) {
         int w = std::clamp(S(sideW_), S(80), std::max(S(80), W - S(160)));
         MoveWindow(tree_, m, y, w, h, TRUE);
@@ -878,7 +900,13 @@ void Panel::Paint() {
     Painter p(hwnd_);
     const Theme& t = g.th;
     Fill(p.dc, p.rc, active_ ? t.accent : t.border);
-    Fill(p.dc, {1, 1, p.rc.right - 1, p.rc.bottom - 1}, t.surface);
+    int m = Edge(), W = p.rc.right, H = p.rc.bottom;
+    if (target_) {  // a broken line, so that it is not taken for the active one
+        Fill(p.dc, p.rc, t.window);
+        for (int x = 0; x < W; x += S(11)) for (int y : {0, H - m}) Fill(p.dc, {x, y, std::min(W, x + S(7)), y + m}, t.Target());
+        for (int y = 0; y < H; y += S(11)) for (int x : {0, W - m}) Fill(p.dc, {x, y, x + m, std::min(H, y + S(7))}, t.Target());
+    }
+    Fill(p.dc, {m, m, W - m, H - m}, t.surface);
     PaintTabs(p.dc, p.rc.right);
     btns_.Paint(p.dc);
     if (!edit_) {
@@ -894,7 +922,7 @@ void Panel::Paint() {
             if (!last) Text(p.dc, L"›", {r.right, r.top, r.right + S(12), r.bottom}, t.dim, g.font, DT_CENTER);
         }
     }
-    Fill(p.dc, {1, HeadH() - 1, p.rc.right - 1, HeadH()}, t.border);
+    Fill(p.dc, {m, HeadH() - 1, W - m, HeadH()}, t.border);
     if (filter_) {
         RECT r = filterRc_;
         Fill(p.dc, {r.left, r.top, r.right, r.top + 1}, t.border);
@@ -1163,6 +1191,25 @@ void Panel::SetActive(bool a) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+void Panel::SetRole(bool quad, int number, bool target, bool pinned) {
+    if (quad == quad_ && number == number_ && target == target_ && pinned == pinned_) return;
+    quad_ = quad;
+    number_ = number;
+    target_ = target;
+    pinned_ = pinned;
+    Tips();
+    if (!path().empty()) Layout();
+}
+
+void Panel::SetShown(bool on) {
+    if (on == shown_) return;
+    shown_ = on;
+    Watch();
+    if (!on) return;
+    Refresh();
+    RefreshTree({path()});
+}
+
 void Panel::Restyle() {
     ApplyThemeTo(list_.hwnd());
     for (HWND e : {edit_, filter_})
@@ -1312,6 +1359,10 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
         }
         case WM_LBUTTONDBLCLK:
         case WM_LBUTTONDOWN: {
+            if (const Button* b = btns_.Hit(pt); b && b->id == ID_PIN) {  // the panel does not become the active one
+                if (onPin) onPin();
+                return 0;
+            }
             SetFocus(list_.hwnd());
             if (filter_ && PtInRect(&filterRc_, pt)) {
                 if (pt.x > filterRc_.right - S(28)) CloseFilter();

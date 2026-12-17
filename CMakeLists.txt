@@ -87,6 +87,10 @@ add_executable(hdir_test_toolbar tests/test_toolbar.cpp)
 target_link_libraries(hdir_test_toolbar PRIVATE hdir_core)
 add_test(NAME toolbar COMMAND hdir_test_toolbar)
 
+add_executable(hdir_test_panels tests/test_panels.cpp)
+target_link_libraries(hdir_test_panels PRIVATE hdir_core)
+add_test(NAME panels COMMAND hdir_test_panels)
+
 # Reads the source as well, to find texts without a translation.
 add_executable(hdir_test_i18n tests/test_i18n.cpp)
 target_link_libraries(hdir_test_i18n PRIVATE hdir_core)
@@ -100,7 +104,7 @@ if(WIN32)
   if(GIT_CMD)
     string(APPEND test_path "\\;$ENV{ProgramFiles}/Git/cmd")
   endif()
-  set_tests_properties(core ops text drop tools archive extras compare thumbs toolbar i18n PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
+  set_tests_properties(core ops text drop tools archive extras compare thumbs toolbar panels i18n PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
 endif()
 
 # cpack --config build/CPackConfig.cmake: the ZIP to give away. The notices must go along with the program.

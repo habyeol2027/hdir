@@ -113,7 +113,7 @@ static void TestIcons() {
     const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"quickview", L"multirename", L"compare", L"difftext",
         L"diskusage", L"pack", L"unpack", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
         L"copyname", L"clipcopy", L"clipcut", L"paste", L"undo", L"recent", L"favourites", L"filter", L"sidebar", L"thumbnails", L"newtab", L"swap",
-        L"hidden", L"git"};
+        L"hidden", L"git", L"quad"};
     for (auto* n : names)
         for (int px : {20, 25, 30, 40, 60}) {
             auto v = DrawIcon(n, px);

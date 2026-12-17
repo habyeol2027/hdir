@@ -3,6 +3,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace ui {
 
@@ -74,6 +75,18 @@ void ButtonRow::UpdateTips() {
     ApplyThemeTo(tips_);
 }
 
+// The glyph turned around the middle of r.
+static void TurnedGlyph(HDC dc, wchar_t glyph, const RECT& r, COLORREF c, int degrees) {
+    double a = degrees * 3.14159265358979 / 180, cx = (r.left + r.right) / 2.0, cy = (r.top + r.bottom) / 2.0;
+    FLOAT cs = (FLOAT)cos(a), sn = (FLOAT)sin(a);
+    XFORM x{cs, sn, -sn, cs, (FLOAT)(cx - cs * cx + sn * cy), (FLOAT)(cy - sn * cx - cs * cy)};
+    int mode = SetGraphicsMode(dc, GM_ADVANCED);
+    SetWorldTransform(dc, &x);
+    Text(dc, std::wstring(1, glyph), r, c, g.glyph, DT_CENTER | DT_NOCLIP);
+    ModifyWorldTransform(dc, nullptr, MWT_IDENTITY);
+    SetGraphicsMode(dc, mode);
+}
+
 void ButtonRow::Paint(HDC dc) const {
     const Theme& t = g.th;
     auto color = [&](const Button& b) { return !b.enabled ? t.border : b.checked ? t.accent : t.text; };
@@ -100,7 +113,8 @@ void ButtonRow::Paint(HDC dc) const {
             if (b.glyph || b.picture) {
                 RECT q = r;
                 q.right = q.left + S(18);
-                icon(b, q, DT_LEFT | DT_NOCLIP);
+                if (b.turn && !b.arrow) TurnedGlyph(dc, b.glyph, q, c, b.turn);
+                else icon(b, q, DT_LEFT | DT_NOCLIP);
                 if (b.bar) {
                     int mid = (r.top + r.bottom) / 2, x = b.bar > 0 ? q.left + S(17) : q.left - S(2);
                     Fill(dc, {x, mid - S(7), x + std::max(1, S(1)), mid + S(7)}, c);
@@ -108,6 +122,7 @@ void ButtonRow::Paint(HDC dc) const {
                 r.left += b.picture ? b.size.cx + S(6) : S(23);
             }
             Text(dc, b.text, r, b.enabled && (!b.glyph || b.checked) ? t.text : t.dim, g.font);
+            if (b.arrow) TurnedGlyph(dc, 0xE72A, {r.right - S(24), r.top, r.right - S(6), r.bottom}, t.dim, b.turn);
         }
     }
 }

@@ -1,6 +1,8 @@
 #pragma once
+#include <span>
 #include <string>
 
+#include "core/panel_grid.h"
 #include "ui/jobs.h"
 #include "ui/panel.h"
 #include "ui/toolbar.h"
@@ -27,6 +29,13 @@ private:
     void Layout();
     void UpdateButtons();
     void Activate(int i);
+    void FocusPanel(int i);
+    void SetUp(Panel* p);       // makes its window
+    void SetUpLower();          // the third and the fourth one, when they are first needed
+    void SetQuad(bool on);      // four panels, or two
+    void FitQuad();             // makes a window that is too low for four panels higher
+    int MinHeight() const;
+    RECT PanelRect(int i) const;
     void SettingsMenu();
     void Restyle(UINT oldDpi);  // after the theme or g.dpi changed
     void Tips();                // of the buttons, in the current language
@@ -72,16 +81,20 @@ private:
     bool Fixed(const std::wstring& place);  // true, with a message, inside an archive that can only be read
     void Enqueue(Job j);
     void Finished(const std::wstring& verb, const core::OpResult& r, Panel* focusPanel = nullptr, const std::wstring& focus = L"");
-    bool OnSplitter(POINT p) const;
+    int OnSplitter(POINT p) const;  // 1: between left and right, 2: between above and below, 3: where they cross
     std::wstring StatusText();
-    Panel& cur() { return *p_[active_]; }
+    Panel& cur() { return *p_[grid_.active]; }
+    Panel& target() { return *p_[grid_.Target()]; }
+    std::span<Panel*> Shown() { return {p_, (size_t)grid_.Count()}; }
+    std::span<Panel*> Made() { return {p_, p_[2]->hwnd() ? 4u : 2u}; }  // also those that are hidden
 
     HWND hwnd_ = nullptr;
-    Panel panels_[2];
-    Panel* p_[2] = {&panels_[0], &panels_[1]};  // left, right
-    int active_ = 0;
-    int split_ = 500;  // left share, in 1/1000
-    bool sizing_ = false, ready_ = false;
+    Panel panels_[4];
+    Panel* p_[4] = {&panels_[0], &panels_[1], &panels_[2], &panels_[3]};  // left, right, and those below them
+    core::PanelGrid grid_;
+    int split_ = 500, splitRows_ = 500;  // the share of the left ones and of the upper ones, in 1/1000
+    int sizing_ = 0;  // what OnSplitter said
+    bool ready_ = false;
     ButtonRow btns_;
     Toolbar toolbar_;
     DropTarget toolDrop_;
@@ -92,7 +105,7 @@ private:
     core::Settings set_;
     JobQueue jobs_;
     std::vector<core::UndoRecord> undo_;
-    HWND quick_ = nullptr;       // covers the panel that is not active
+    HWND quick_ = nullptr;       // covers a panel: see PanelGrid::Preview
     std::wstring quickPath_;
     bool closing_ = false, dragging_ = false;
     std::wstring language_;       // the code chosen in the menu; empty: as Windows

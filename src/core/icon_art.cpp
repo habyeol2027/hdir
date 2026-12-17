@@ -105,6 +105,9 @@ Shapes ShapesOf(const std::wstring& n) {
     if (n == L"newtab") return Shapes{{Box, kBlue, {1, 2, 10, 8, 1.5f}}, {Box, kBlue, {1, 5, 19, 16, 1.5f}}, {Box, kWhite, {2, 7, 18, 15, 0.6f}}} + Plus();
     if (n == L"swap")
         return {{Line, kBlue, {2, 6, 13, 6, 2.2f}}, {Tri, kBlue, {12.5f, 1.5f, 19, 6, 12.5f, 10.5f}}, {Line, kOrange, {7, 14, 18, 14, 2.2f}}, {Tri, kOrange, {7.5f, 9.5f, 1, 14, 7.5f, 18.5f}}};
+    if (n == L"quad")
+        return {{Box, kBlue, {1, 2, 19, 18, 2}}, {Box, kWhite, {2.5f, 3.5f, 9.3f, 9.3f, 0.6f}}, {Box, kYellow, {10.7f, 3.5f, 17.5f, 9.3f, 0.6f}},
+                {Box, kWhite, {2.5f, 10.7f, 9.3f, 16.5f, 0.6f}}, {Box, kWhite, {10.7f, 10.7f, 17.5f, 16.5f, 0.6f}}};
     if (n == L"hidden") return {{Lens, kGray, {10, 10, 9.5f, 6.5f}}, {Lens, kWhite, {10, 10, 7.6f, 5}}, {Disc, kBlue, {10, 10, 3.6f}}, {Disc, kInk, {10, 10, 1.7f}}};
     if (n == L"git")
         return {{Line, kGit, {5.5f, 4, 5.5f, 16, 1.8f}}, {Line, kGit, {14.5f, 7, 14.5f, 9, 1.8f}}, {Line, kGit, {14.5f, 9, 5.5f, 13, 1.8f}},
