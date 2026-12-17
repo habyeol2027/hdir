@@ -999,6 +999,9 @@ void Panel::Paint() {
     Fill(p.dc, {m, m, W - m, H - m}, t.surface);
     PaintTabs(p.dc, p.rc.right);
     btns_.Paint(p.dc);
+    // A field of its own for the path, as in the Explorer. While it is edited, it looks like one to type in.
+    RECT field{btns_.Find(ID_DRIVE)->rc.right + S(2), TabsH() + S(5), btns_.Find(ID_VIEW)->rc.left - S(4), TabsH() + S(33)};
+    if (field.right > field.left + S(16)) Round(p.dc, field, edit_ ? t.surface : t.inactiveBg, edit_ ? t.accent : t.border);
     if (!edit_) {
         int y = TabsH() + S(5), h = S(28);
         if (elided_) {
