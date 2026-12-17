@@ -151,6 +151,8 @@ void Follow(HWND h, Bars& b) {
     if (changed) Draw(h, b);
 }
 
+Bars* Of(HWND h);
+
 LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR d) {
     Bars& b = *(Bars*)d;
     switch (m) {
@@ -225,8 +227,9 @@ LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR d)
             return r;
         }
     }
+    const bool cover = b.cover;
     LRESULT r = DefSubclassProc(h, m, w, l);
-    if (b.cover) Follow(h, b);
+    if (cover && Of(h) == &b) Follow(h, b);  // the message may have closed the window, and b with it
     return r;
 }
 

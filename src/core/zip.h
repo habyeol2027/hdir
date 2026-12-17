@@ -30,6 +30,7 @@ struct ZipFile {
     std::wstring path;
     std::vector<ZipEntry> entries;
     unsigned long long shift = 0;  // data in front of the archive, as in self-extracting files
+    bool partial = false;          // the list of its files breaks off, so some are missing
     bool foreign = false;          // not a ZIP file. The offset of an entry is its number in the archive
     std::string zone;              // the "downloaded from the Internet" mark, passed on to extracted files
 };

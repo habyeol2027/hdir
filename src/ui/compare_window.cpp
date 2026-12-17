@@ -219,7 +219,7 @@ private:
         EnableWindow(syncB_, !running_ && !busy_ && !PlanSync(rows_, left_, right_).empty());
         if (running_ || busy_) return;
         Status(Tr(L"→ {0}   ← {1}   delete {2}   ·   copy {3}   ·   same {4}", c.right, c.left, c.remove, FormatSize(c.bytes), c.same) +
-               (c.blocked ? L"   ·   " + Tr(L"left out {0} (unreadable, a link, or a file and a folder of the same name)", c.blocked) : L"") +
+               (c.blocked ? L"   ·   " + Tr(L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", c.blocked) : L"") +
                L"   ·   " + Tr(L"Click an action to change it, Enter: compare the text of two files"));
     }
 
@@ -227,15 +227,17 @@ private:
         auto ops = PlanSync(rows_, left_, right_);
         if (ops.empty() || busy_ || running_) return;
         Count c = Total();
+        const auto dirs = std::count_if(ops.begin(), ops.end(), [](auto& o) { return o.remove && o.expect.isDir(); });
         Dialog d;
         d.title = Tr(L"Synchronize folders");
         d.text = Tr(L"Left: {0}", left_) + L"\n" + Tr(L"Right: {0}", right_) + L"\n";
         if (c.right) d.text += L"\n" + Tr(L"Copy to the right: {0} {0:file|files}", c.right);
         if (c.left) d.text += L"\n" + Tr(L"Copy to the left: {0} {0:file|files}", c.left);
         if (c.remove) d.text += L"\n" + Tr(L"Delete (to the Recycle Bin): {0} {0:file|files}", c.remove);
+        if (dirs) d.text += L"\n" + Tr(L"Delete with all that is in them (to the Recycle Bin): {0} {0:folder|folders}", dirs);
         if (c.over) d.text += L"\n\n" + Tr(L"{0} of these {0:overwrites|overwrite} an existing file. Overwritten files cannot be restored.", c.over);
         d.buttons = {{IDOK, Tr(L"Synchronize")}, {IDCANCEL, Tr(L"Cancel")}};
-        d.defaultId = c.remove || c.over ? IDCANCEL : IDOK;
+        d.defaultId = c.remove || dirs || c.over ? IDCANCEL : IDOK;
         if (RunDialog(hwnd_, d) != IDOK) return;
         busy_ = true;
         EnableWindow(syncB_, FALSE);

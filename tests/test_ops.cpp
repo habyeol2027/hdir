@@ -277,6 +277,18 @@ static void TestDelete() {
     Progress s;
     r = DeleteItems({P(L"del"), P(L"del.txt"), P(L"del (2).txt")}, true, h, s);
     CHECK(r.done == 3 && r.undo.steps.empty() && !Has(P(L"del")));
+
+    // The shell knows no names that end with a dot: the neighbour must not go instead
+    Put(P(L"dot"), "neighbour");
+    Put(ToApiPath(P(L"dot.")), "dotted");
+    Progress t, u2;
+    r = DeleteItems({P(L"dot.")}, true, h, t);
+    CHECK(r.done == 0 && r.skipped == 1 && !r.note.empty() && Get(P(L"dot")) == "neighbour");
+    DeleteFileW(ToApiPath(P(L"dot.")).c_str());
+    DeleteFileW(ToApiPath(P(L"dot")).c_str());
+    // What cannot be looked at is not "deleted"
+    r = DeleteItems({P(L"no<name")}, true, h, u2);
+    CHECK(r.done == 0 && r.skipped == 1);
 }
 
 static void TestNames() {

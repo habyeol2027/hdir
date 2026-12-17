@@ -8,6 +8,9 @@ namespace core {
 // Absolute, normalised path without a trailing backslash, except for "C:\".
 // Expands %VARS%, strips quotes, and resolves relative input against `base`.
 std::wstring NormalizePath(std::wstring input, const std::wstring& base = L"");
+// For paths that come from a listing, the shell or the settings. A full one stays as it is: NormalizePath
+// would turn the folders "a." and "%TEMP%" into others. Anything else is normalized.
+std::wstring KnownPath(const std::wstring& path, const std::wstring& base = L"");
 
 // Places on a server are written "sftp://user@host:port/folder/file", without any escaping; upper and lower case
 // differ there. Without the slash after the host it is the folder that the server opens after the login.

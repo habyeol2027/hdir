@@ -116,7 +116,9 @@ struct Walker {
                 bool sameTime = std::abs(d) <= 20000000;  // FAT drives store dates in steps of two seconds
                 bool same = p->l.size == p->r.size && sameTime;
                 if (o.content && p->l.size == p->r.size) {
-                    int c = SameContent(JoinPath(left, row.rel), JoinPath(right, row.rel), cancel);
+                    // Reading a file that is only online would download it.
+                    const DWORD online = FILE_ATTRIBUTE_OFFLINE | 0x00040000 | 0x00400000;  // RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS
+                    int c = (p->l.attr | p->r.attr) & online ? -1 : SameContent(JoinPath(left, row.rel), JoinPath(right, row.rel), cancel);
                     if (c < 0) row.diff = Diff::Blocked;
                     same = c != 0;
                 }

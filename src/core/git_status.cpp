@@ -136,6 +136,44 @@ bool Run(const std::wstring& exe, const std::wstring& args, const std::wstring& 
     return ok;
 }
 
+bool Slashes(const std::string& s) { return s.size() > 1 && (s[0] == '/' || s[0] == '\\') && (s[1] == '/' || s[1] == '\\'); }
+
+// What a ".git" or "commondir" file names. Empty for a place on the network: merely opening a downloaded
+// folder must not sign in to a server that someone else has chosen. Variables are not expanded.
+std::wstring Named(const std::string& text, const std::wstring& base) {
+    if (Slashes(text)) return L"";
+    std::wstring s = Wide(text);
+    std::replace(s.begin(), s.end(), L'/', L'\\');
+    if (s.empty()) return L"";
+    if (s[0] == L'\\') {
+        std::wstring root = base;
+        while (!IsRoot(root)) root = ParentPath(root);
+        s = JoinPath(root, s.substr(1));
+    } else if (s.size() < 2 || s[1] != L':') {
+        s = JoinPath(base, s);
+    }
+    std::wstring r(GetFullPathNameW(s.c_str(), 0, nullptr, nullptr), L'\0');
+    r.resize(GetFullPathNameW(s.c_str(), (DWORD)r.size(), r.data(), nullptr));
+    while (r.size() > 3 && r.back() == L'\\') r.pop_back();
+    return r;
+}
+
+// A setting that makes git itself go to the network, such as core.worktree. The address of a remote does not.
+bool NamesNetwork(std::string s) {
+    for (const char* k : {"\\\r\n", "\\\n"})  // a line that goes on in the next one
+        for (size_t i; (i = s.find(k)) != std::string::npos;) s.erase(i, strlen(k));
+    for (size_t at = 0; at < s.size();) {
+        size_t end = std::min(s.find('\n', at), s.size()), eq = s.find('=', at);
+        if (eq < end) {
+            size_t v = s.find_first_not_of(" \t\"", eq + 1), k = s.find_last_not_of(" \t", eq ? eq - 1 : 0);
+            bool url = k != std::string::npos && k >= at + 2 && s.compare(k - 2, 3, "url") == 0;
+            if (v < end && !url && Slashes(s.substr(v, 2))) return true;
+        }
+        at = end + 1;
+    }
+    return false;
+}
+
 // Filters and included files in a repository's own settings can name programs that "git status"
 // would start. Merely opening a downloaded folder must not do that.
 bool MayRunPrograms(const std::wstring& gitDir, const std::wstring& common) {
@@ -143,8 +181,12 @@ bool MayRunPrograms(const std::wstring& gitDir, const std::wstring& common) {
         std::string s;
         if (!ReadSmall(f, s)) continue;
         for (char& c : s) if (c >= 'A' && c <= 'Z') c += 32;
-        if (s.size() >= (1 << 20) || s.find("[filter") != std::string::npos || s.find("[include") != std::string::npos) return true;
+        if (s.size() >= (1 << 20) || s.find("[filter") != std::string::npos || s.find("[include") != std::string::npos || NamesNetwork(s)) return true;
     }
+    std::string s;  // other places with objects, one in each line
+    if (ReadSmall(JoinPath(common, L"objects\\info\\alternates"), s))
+        for (size_t at = 0; at < s.size(); at = std::min(s.find('\n', at), s.size()) + 1)
+            if (Slashes(s.substr(at + (s[at] == '"'), 2))) return true;
     return false;
 }
 
@@ -209,7 +251,8 @@ GitInfo ReadGit(const std::wstring& dir, const std::atomic<bool>& cancel) {
         DWORD a = GetFileAttributesW(ToApiPath(git).c_str());
         if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) break;
         if (a != INVALID_FILE_ATTRIBUTES && ReadSmall(git, s) && s.rfind("gitdir: ", 0) == 0) {  // a worktree or submodule
-            git = NormalizePath(Wide(FirstLine(s).substr(8)), root);
+            git = Named(FirstLine(s).substr(8), root);
+            if (git.empty()) return g;
             break;
         }
         if (IsRoot(root) || cancel) return g;
@@ -219,7 +262,8 @@ GitInfo ReadGit(const std::wstring& dir, const std::atomic<bool>& cancel) {
     s = FirstLine(s);
     g.branch = Wide(s.rfind("ref: refs/heads/", 0) == 0 ? s.substr(16) : s.substr(0, 7));
     std::wstring common = git;
-    if (ReadSmall(JoinPath(git, L"commondir"), s)) common = NormalizePath(Wide(FirstLine(s)), git);
+    if (ReadSmall(JoinPath(git, L"commondir"), s)) common = Named(FirstLine(s), git);
+    if (common.empty()) return {};
 
     if (dir.size() >= git.size() && SamePath(dir.substr(0, git.size()), git)) return g;  // inside .git itself
     std::wstring exe = FindGit();

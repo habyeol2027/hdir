@@ -44,6 +44,9 @@ int wmain() {
     CHECK(NormalizePath(L"..\\b", L"C:\\x\\a") == L"C:\\x\\b");
     CHECK(NormalizePath(L"\\top", L"C:\\x\\a") == L"C:\\top");
     CHECK(NormalizePath(L"", L"C:\\x") == L"C:\\x");
+    for (auto p : {L"C:\\x\\%TEMP%", L"C:\\x\\a.", L"C:\\x\\a \\b", L"C:\\", L"\\\\s\\h\\a.", L"C:\\x\\..a"}) CHECK(KnownPath(p) == p);
+    CHECK(KnownPath(L"c:/x/") == L"C:\\x" && KnownPath(L"C:\\x\\..\\y") == L"C:\\y" && KnownPath(L"C:\\x\\") == L"C:\\x" && KnownPath(L"b", L"C:\\x") == L"C:\\x\\b");
+    CHECK(KnownPath(L"", L"C:\\") == L"C:\\" && KnownPath(L"\\\\?\\C:\\x") == L"C:\\x" && KnownPath(L"%WINDIR%") != L"%WINDIR%");
     CHECK(ParentPath(L"C:\\ws") == L"C:\\");
     CHECK(ParentPath(L"C:\\") == L"C:\\");
     CHECK(ParentPath(L"\\\\srv\\share\\a") == L"\\\\srv\\share");
