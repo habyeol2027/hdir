@@ -39,7 +39,7 @@ enum Cmd {
     C_FIND, C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK,
-    C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU
+    C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU, C_ABOUT
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
@@ -632,12 +632,22 @@ void MainWindow::SettingsMenu() {
         for (size_t i = 0; (i = s.find(L'&', i)) != std::wstring::npos; i += 2) s.insert(i, 1, L'&');
         add(C_UNDO, Keyed(Tr(L"Undo ({0})", s), L"Ctrl+Z"), false);
     }
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    add(C_ABOUT, Tr(L"About HDir"), false);
     RECT r = btns_.Find(C_SETTINGS)->rc;
     POINT p{r.right, r.bottom + S(2)};
     ClientToScreen(hwnd_, &p);
     int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTALIGN, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
     if (id) Command(id);
+}
+
+void MainWindow::About() {
+    Dialog d;
+    d.title = Tr(L"About HDir");
+    d.text = L"HDir\n\n" + Tr(L"Version {0}", HDIR_VERSION) + L"\n" + Tr(L"Made by {0}", L"Habyeol");
+    d.buttons = {{IDOK, Tr(L"OK")}};
+    RunDialog(hwnd_, d);
 }
 
 void MainWindow::Command(int id) {
@@ -680,6 +690,7 @@ void MainWindow::Command(int id) {
         case C_SORT_DATE: p.SortByColumn(SortBy::Date); break;
         case C_SORT_SIZE: p.SortByColumn(SortBy::Size); break;
         case C_SETTINGS: SettingsMenu(); break;
+        case C_ABOUT: About(); break;
         case C_QUICK_MENU: {
             RECT r = btns_.Find(C_QUICK_MENU)->rc;
             POINT q{r.right, r.top - S(2)};

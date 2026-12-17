@@ -39,6 +39,7 @@ private:
     int MinHeight() const;
     RECT PanelRect(int i) const;
     void SettingsMenu();
+    void About();
     void Restyle(UINT oldDpi);  // after the theme or g.dpi changed
     void Tips();                // of the buttons, in the current language
     void ChangeLanguage(const std::wstring& code);

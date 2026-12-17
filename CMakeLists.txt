@@ -47,6 +47,9 @@ target_link_libraries(hdir PRIVATE hdir_core
   comctl32 uxtheme dwmapi shell32 shlwapi ole32 gdi32 user32 advapi32 psapi
   msimg32 windowscodecs comdlg32)
 
+# For "About HDir". A new version also has to go into res/hdir.rc.
+set_source_files_properties(src/ui/main_window.cpp PROPERTIES COMPILE_DEFINITIONS "HDIR_VERSION=L\"${PROJECT_VERSION}\"")
+
 add_executable(hdir_tests tests/test_core.cpp)
 target_link_libraries(hdir_tests PRIVATE hdir_core)
 enable_testing()
