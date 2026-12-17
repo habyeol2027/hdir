@@ -26,6 +26,9 @@ private:
     LRESULT Handle(UINT, WPARAM, LPARAM);
     void Command(int id);
     void Paint();
+    bool Frame(UINT m, WPARAM w, LPARAM l, LRESULT& result);  // the top row stands in for the title bar; true: handled
+    LRESULT HitTop(POINT p);             // what a point of the top row is to Windows
+    RECT CaptionButton(int hit) const;   // HTMINBUTTON, HTMAXBUTTON or HTCLOSE
     void Layout();
     void UpdateButtons();
     void Activate(int i);
@@ -118,7 +121,9 @@ private:
     Toolbar toolbar_;
     core::ToolItems quickItems_;  // the user's own in the quick menu
     DropTarget toolDrop_;
-    RECT search_{}, status_{};
+    RECT status_{};
+    int captionHot_ = 0, captionDown_ = 0;  // the one of the caption buttons under the mouse, and the one pressed
+    bool lit_ = true;                       // the window is the active one
     std::wstring message_, pattern_ = L"*.*";
     bool patternDirs_ = false;
     StartOptions opt_;

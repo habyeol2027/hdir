@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <utility>
 
 #include "core/command_line.h"
 #include "core/i18n.h"
@@ -178,8 +179,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     SetRemoteAsker([main = hwnd_](RemoteAsk& a) { SendMessageW(main, WM_APP_REMOTE, 0, (LPARAM)&a); });
     btns_.Attach(hwnd_);
     btns_.items = {{C_BACK, 0xE72B, L"", L""},     {C_FWD, 0xE72A, L"", L""},   {C_REFRESH, 0xE72C, L"", L""},
-                   {C_SETTINGS, 0xE713, L"", L""}, {C_VIEW, 0xE890, L"F3", L""}, {C_EDIT, 0xE70F, L"F4", L""},
-                   {C_COPY, 0xE8C8, L"F5", L""},   {C_MOVE, 0xE72A, L"F6", L""}, {C_NEWDIR, 0xE8F4, L"F7", L""},
+                   {C_FIND, 0xE721, L"", L""},     {C_SETTINGS, 0xE713, L"", L""}, {C_VIEW, 0xE890, L"F3", L""},
+                   {C_EDIT, 0xE70F, L"F4", L""},   {C_COPY, 0xE8C8, L"F5", L""},   {C_MOVE, 0xE72A, L"F6", L""}, {C_NEWDIR, 0xE8F4, L"F7", L""},
                    {C_DELETE, 0xE74D, L"F8", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
     Tips();
     InitToolbar();
@@ -260,6 +261,7 @@ void MainWindow::Tips() {
     const struct { int id; std::wstring tip; } tips[] = {
         {C_BACK, Tip(Tr(L"Back"), L"Alt+←")},        {C_FWD, Tip(Tr(L"Forward"), L"Alt+→")},
         {C_REFRESH, Tip(Tr(L"Refresh"), L"Ctrl+R")}, {C_SETTINGS, Tr(L"Settings")},
+        {C_FIND, Tip(Tr(L"Find files and folders"), L"Ctrl+Shift+P")},
         {C_VIEW, Tip(Tr(L"View"), L"F3")},           {C_EDIT, Tip(Tr(L"Edit"), L"F4")},
         {C_NEWDIR, Tip(Tr(L"New folder"), L"F7")},   {C_DELETE, Tip(Tr(L"Delete"), L"F8")},
         {C_CANCEL_JOBS, Tr(L"Cancel the operation")}, {C_QUICK_MENU, Tr(L"Quick menu")}};
@@ -488,9 +490,11 @@ void MainWindow::Layout() {
         btns_.Find(id)->rc = {x, y, x + S(34), y + h};
         x += S(36);
     }
-    btns_.Find(C_SETTINGS)->rc = {CW - S(44), y, CW - S(10), y + h};
-    int end = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, CW - S(54) - S(188)) : toolbar_.Layout(x, y, h, x);
-    search_ = {end + S(8), y, CW - S(54), y + h};
+    int right = (int)CaptionButton(HTMINBUTTON).left - S(11);
+    btns_.Find(C_SETTINGS)->rc = {right - S(34), y, right, y + h};
+    // Between the button to search and the settings, some room always stays free to move the window by.
+    int end = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, right - S(34) - S(60) - S(43)) + S(9) : toolbar_.Layout(x, y, h, x);
+    btns_.Find(C_FIND)->rc = {end, y, end + S(34), y + h};
 
     int by = CH - BottomH() + S(3), bh = S(26);
     x = S(10);
@@ -542,23 +546,19 @@ void MainWindow::Paint() {
     Painter p(hwnd_);
     const Theme& t = g.th;
     Fill(p.dc, p.rc, t.window);
-    Round(p.dc, search_, t.surface, t.border);
-    RECT r = search_;
-    r.left += S(10);
-    Text(p.dc, L"\xE721", r, t.dim, g.glyph);
-    r.left += S(26);
-    Text(p.dc, Tip(Tr(L"Find files and folders"), L"Ctrl+Shift+P"), r, t.dim, g.font);
     btns_.Paint(p.dc);
     toolbar_.Paint(p.dc);
-    if (toolbar_.visible) {
-        RECT b = btns_.Find(C_REFRESH)->rc;
-        int x = b.right + S(5);
-        Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border);
-    }
-    for (int id : {C_COPY, C_DELETE}) {
-        RECT b = btns_.Find(id)->rc;
-        int x = b.left - S(8);
-        Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border);
+    auto line = [&](int x, const RECT& b) { Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border); };
+    if (toolbar_.visible) line(btns_.Find(C_REFRESH)->rc.right + S(5), btns_.Find(C_REFRESH)->rc);
+    if (toolbar_.visible && !toolbar_.items.empty()) line(btns_.Find(C_FIND)->rc.left - S(6), btns_.Find(C_FIND)->rc);
+    line(btns_.Find(C_SETTINGS)->rc.right + S(5), btns_.Find(C_SETTINGS)->rc);
+    for (int id : {C_COPY, C_DELETE}) line(btns_.Find(id)->rc.left - S(8), btns_.Find(id)->rc);
+    for (int hit : {HTMINBUTTON, HTMAXBUTTON, HTCLOSE}) {
+        RECT b = CaptionButton(hit);
+        bool hot = hit == captionHot_, red = hot && hit == HTCLOSE;
+        if (hot) Fill(p.dc, b, red ? RGB(196, 43, 28) : t.inactiveBg);
+        wchar_t glyph = hit == HTCLOSE ? 0xE8BB : hit == HTMINBUTTON ? 0xE921 : IsZoomed(hwnd_) ? 0xE923 : 0xE922;
+        Text(p.dc, std::wstring(1, glyph), b, red ? RGB(255, 255, 255) : lit_ || hot ? t.text : t.dim, g.caption, DT_CENTER);
     }
     if (jobs_.busy()) {
         RECT bar{status_.left, status_.bottom - S(2), status_.right, status_.bottom + S(1)};
@@ -804,7 +804,7 @@ void MainWindow::InitToolbar() {
     toolbar_.folder = [this] { return cur().path(); };
     toolDrop_.link = [this](POINT p) {
         ScreenToClient(hwnd_, &p);
-        bool over = p.y >= 0 && p.y < TopH() && p.x > btns_.Find(C_REFRESH)->rc.right && p.x < search_.right && toolbar_.DragOver(p);
+        bool over = p.y >= 0 && p.y < TopH() && p.x > btns_.Find(C_REFRESH)->rc.right && p.x < btns_.Find(C_SETTINGS)->rc.left && toolbar_.DragOver(p);
         if (!over) toolbar_.DragLeave();
         return over;
     };
@@ -1406,8 +1406,12 @@ void MainWindow::FindBox() {
                              if (now[i].name == name) { if (now[i].isDir()) cur().OpenItem((int)i); else cur().Refresh(name); return; }
                      }, true});
     }
-    RECT a = search_;
-    a.left = std::min(a.left, a.right - S(420));  // the toolbar may leave little of it
+    RECT a;
+    GetClientRect(hwnd_, &a);
+    int width = std::min(S(520), (int)a.right - S(16));
+    a.left = std::min((int)btns_.Find(C_FIND)->rc.left, (int)a.right - S(8) - width);
+    a.right = a.left + width;
+    a.top = TopH();
     MapWindowPoints(hwnd_, nullptr, (POINT*)&a, 2);
     OpenPalette(a, std::move(v), [this, here](const std::wstring& q) {
         std::vector<PaletteItem> r;
@@ -1842,7 +1846,112 @@ LRESULT CALLBACK MainWindow::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return self ? self->Handle(m, w, l) : DefWindowProcW(h, m, w, l);
 }
 
+// ---- The top row as title bar ----
+
+// How far the edges of a window reach beyond the screen while it is maximized; also where its size is changed.
+static int FrameWidth(HWND h) {
+    UINT dpi = GetDpiForWindow(h);
+    return GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+}
+
+RECT MainWindow::CaptionButton(int hit) const {
+    RECT c;
+    GetClientRect(hwnd_, &c);
+    int x = c.right - S(46) * (hit == HTCLOSE ? 1 : hit == HTMAXBUTTON ? 2 : 3);
+    return {x, 0, x + S(46), TopH()};
+}
+
+LRESULT MainWindow::HitTop(POINT p) {
+    if (!IsZoomed(hwnd_) && p.y < FrameWidth(hwnd_)) return HTTOP;
+    for (int hit : {HTMINBUTTON, HTMAXBUTTON, HTCLOSE}) {
+        RECT b = CaptionButton(hit);
+        if (PtInRect(&b, p)) return hit;
+    }
+    if (p.y >= TopH() || !ready_) return HTCLIENT;
+    if (btns_.Hit(p)) return HTCLIENT;
+    RECT find = btns_.Find(C_FIND)->rc;  // the small gaps between the buttons do not move the window
+    return p.x >= S(10) && p.x < find.right && p.y >= find.top && p.y < find.bottom ? HTCLIENT : HTCAPTION;
+}
+
+bool MainWindow::Frame(UINT m, WPARAM w, LPARAM l, LRESULT& result) {
+    result = 0;
+    auto caption = [](WPARAM hit) { return hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE; };
+    auto show = [this](int hot) {
+        if (hot == captionHot_) return;
+        captionHot_ = hot;
+        RECT r = CaptionButton(HTMINBUTTON);
+        r.right = CaptionButton(HTCLOSE).right;
+        InvalidateRect(hwnd_, &r, FALSE);
+    };
+    POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+    switch (m) {
+        case WM_NCCALCSIZE: {  // the usual frame on three sides, and nothing above
+            RECT& r = *(RECT*)l;  // also the first one of NCCALCSIZE_PARAMS
+            LONG top = r.top;
+            result = DefWindowProcW(hwnd_, m, w, l);
+            r.top = top;
+            if (!IsZoomed(hwnd_)) return true;
+            r.top += FrameWidth(hwnd_);
+            // A taskbar that hides itself only comes back if the window leaves it a little room.
+            MONITORINFO mi{};
+            mi.cbSize = sizeof mi;
+            GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi);
+            for (UINT edge : {ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM}) {
+                APPBARDATA a{};
+                a.cbSize = sizeof a;
+                a.uEdge = edge;
+                a.rc = mi.rcMonitor;
+                if (!SHAppBarMessage(ABM_GETAUTOHIDEBAREX, &a)) continue;
+                if (edge == ABE_LEFT) r.left = std::max(r.left, mi.rcMonitor.left + 2);
+                if (edge == ABE_TOP) r.top = std::max(r.top, mi.rcMonitor.top + 2);
+                if (edge == ABE_RIGHT) r.right = std::min(r.right, mi.rcMonitor.right - 2);
+                if (edge == ABE_BOTTOM) r.bottom = std::min(r.bottom, mi.rcMonitor.bottom - 2);
+            }
+            return true;
+        }
+        case WM_NCHITTEST:
+            result = DefWindowProcW(hwnd_, m, w, l);
+            if (result != HTCLIENT) return true;  // the other edges
+            ScreenToClient(hwnd_, &p);
+            result = HitTop(p);
+            return true;
+        case WM_NCACTIVATE:
+            lit_ = w != 0;
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return false;
+        // Windows would draw buttons of its own while one of them is pressed.
+        case WM_NCMOUSEMOVE: {
+            show(caption(w) ? (int)w : 0);
+            TRACKMOUSEEVENT tm{sizeof tm, TME_LEAVE | TME_NONCLIENT, hwnd_, 0};
+            TrackMouseEvent(&tm);
+            return false;
+        }
+        case WM_NCMOUSELEAVE: show(0); captionDown_ = 0; return false;
+        case WM_NCLBUTTONDOWN:
+        case WM_NCLBUTTONDBLCLK:
+            captionDown_ = caption(w) ? (int)w : 0;
+            return captionDown_ != 0;
+        case WM_NCLBUTTONUP: {
+            int down = std::exchange(captionDown_, 0);
+            if (!caption(w)) return false;
+            if ((int)w != down) return true;
+            show(0);
+            WPARAM command = w == HTCLOSE ? SC_CLOSE : w == HTMINBUTTON ? SC_MINIMIZE : IsZoomed(hwnd_) ? SC_RESTORE : SC_MAXIMIZE;
+            PostMessageW(hwnd_, WM_SYSCOMMAND, command, l);
+            return true;
+        }
+        case WM_NCRBUTTONDOWN: return w == HTCAPTION;
+        case WM_NCRBUTTONUP:  // the menu of the toolbar, as on its buttons; Alt+Space has that of the window
+            if (w != HTCAPTION) return false;
+            ScreenToClient(hwnd_, &p);
+            toolbar_.Menu(p);
+            return true;
+    }
+    return false;
+}
+
 LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
+    if (LRESULT result; Frame(m, w, l, result)) return result;
     POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
     switch (m) {
         case WM_PAINT: Paint(); return 0;
@@ -1942,8 +2051,6 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
                 if (b->enabled) Command(b->id);
             } else if (toolbar_.Down(pt)) {
                 SetCapture(hwnd_);
-            } else if (PtInRect(&search_, pt)) {
-                Command(C_FIND);
             } else if (int s = OnSplitter(pt)) {
                 sizing_ = s;
                 SetCapture(hwnd_);
