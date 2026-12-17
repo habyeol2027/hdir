@@ -1012,7 +1012,7 @@ void Panel::Paint() {
     const Theme& t = g.th;
     Fill(p.dc, p.rc, active_ ? t.accent : t.border);
     int m = Edge(), W = p.rc.right, H = p.rc.bottom;
-    if (target_) {  // a broken line, so that it is not taken for the active one
+    if (target_ && !badge_.right) {  // too narrow for the badge: a broken line, not to be taken for the active one
         Fill(p.dc, p.rc, t.window);
         for (int x = 0; x < W; x += S(11)) for (int y : {0, H - m}) Fill(p.dc, {x, y, std::min(W, x + S(7)), y + m}, t.Target());
         for (int y = 0; y < H; y += S(11)) for (int x : {0, W - m}) Fill(p.dc, {x, y, x + m, std::min(H, y + S(7))}, t.Target());
