@@ -8,6 +8,7 @@
 
 #include "core/i18n.h"
 #include "core/path_util.h"
+#include "core/terminal.h"
 #include "core/zip.h"
 #include "ui/app.h"
 
@@ -205,26 +206,38 @@ bool CopyText(HWND hwnd, const std::wstring& s) {
     return ok;
 }
 
+static std::string TerminalSettings(const std::wstring& local) {
+    HANDLE h = CreateFileW((local + L"\\Packages\\Microsoft.WindowsTerminal_8wekyb3d8bbwe\\LocalState\\settings.json").c_str(), GENERIC_READ,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return "";
+    std::string s;
+    char b[4096];
+    DWORD n;
+    while (s.size() < (1 << 20) && ReadFile(h, b, sizeof b, &n, nullptr) && n) s.append(b, n);
+    CloseHandle(h);
+    return s;
+}
+
 // Full paths to the programs: a bare name could start one that lies in the folder. The folder is
-// passed as the current one, as Windows Terminal would take a ; in an argument for a new command.
+// passed as the current one, see core/terminal.h.
 bool OpenTerminal(HWND hwnd, const std::wstring& dir) {
-    auto run = [&](const std::wstring& exe, const wchar_t* args) {
+    auto run = [&](const std::wstring& exe, const std::wstring& args) {
         if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
         SHELLEXECUTEINFOW x{};
         x.cbSize = sizeof x;
         x.fMask = SEE_MASK_FLAG_NO_UI;
         x.hwnd = hwnd;
         x.lpFile = exe.c_str();
-        x.lpParameters = args;
+        x.lpParameters = args.c_str();
         x.lpDirectory = dir.c_str();
         x.nShow = SW_SHOWNORMAL;
         return ShellExecuteExW(&x) != 0;
     };
     wchar_t local[MAX_PATH], sys[MAX_PATH];
     if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local)) &&
-        run(std::wstring(local) + L"\\Microsoft\\WindowsApps\\wt.exe", L"-d ."))
+        run(std::wstring(local) + L"\\Microsoft\\WindowsApps\\wt.exe", TerminalArguments(dir, TerminalSettings(local))))
         return true;
-    return GetSystemDirectoryW(sys, MAX_PATH) && run(std::wstring(sys) + L"\\WindowsPowerShell\\v1.0\\powershell.exe", nullptr);
+    return GetSystemDirectoryW(sys, MAX_PATH) && run(std::wstring(sys) + L"\\WindowsPowerShell\\v1.0\\powershell.exe", PowerShellArguments(dir));
 }
 
 bool ClipboardHasFiles() { return IsClipboardFormatAvailable(CF_HDROP) != 0; }

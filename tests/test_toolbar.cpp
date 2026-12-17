@@ -7,6 +7,7 @@
 
 #include "core/icon_art.h"
 #include "core/path_util.h"
+#include "core/terminal.h"
 #include "core/toolbar.h"
 
 using namespace core;
@@ -149,12 +150,26 @@ static void TestIcons() {
     CHECK(DrawIcon(L"from-a-newer-version", 20).empty() && DrawIcon(L"search", 0).empty());
 }
 
+static void TestTerminal() {
+    const std::wstring plain = L"-d .", there = L"Set-Location -LiteralPath ([Environment]::CurrentDirectory)";
+    const std::string ps = "{\"defaultProfile\": \"{61c54bbd-c2c6-5271-96e7-009a87ff44bf}\"}", cmd = "{\"defaultProfile\": \"{0caa0dad-35be-5f56-a8ff-afceeeaa6101}\"}";
+    CHECK(TerminalArguments(L"C:\\with space", ps) == plain && PowerShellArguments(L"C:\\with space").empty());
+    for (auto& s : {ps, std::string(), std::string("{\"defaultProfile\""), std::string("{\"defaultProfile\": \"Windows PowerShell\"}")}) {
+        std::wstring a = TerminalArguments(L"C:\\a; b [on] c", s);
+        CHECK(a.rfind(L"-d . powershell.exe ", 0) == 0 && a.find(there) != std::wstring::npos);
+        CHECK(a.find(L';') == std::wstring::npos);  // it would start a second command
+    }
+    CHECK(TerminalArguments(L"C:\\a [on] b", cmd) == plain);  // other shells have no trouble with it
+    CHECK(PowerShellArguments(L"C:\\a[b").find(there) != std::wstring::npos);
+}
+
 int wmain() {
     TestSettings();
     TestKinds();
     TestMove();
     TestArguments();
     TestIcons();
+    TestTerminal();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
