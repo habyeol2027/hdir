@@ -241,6 +241,13 @@ const Translation kMongolian[] = {
     {L"Try again", L"Дахин оролдох"},
     {L"Do the same for all others", L"Бусдад нь мөн адил хийх"},
     {L"Skip all further errors", L"Цаашдын бүх алдааг алгасах"},
+    {L"Not enough free space", L"Сул зай хүрэлцэхгүй байна"},
+    {L"Needed: {0}", L"Шаардлагатай: {0}"},
+    {L"Free: {0}", L"Сул: {0}"},
+    {L"Missing: {0}", L"Дутуу: {0}"},
+    {L"If you continue, HDir asks again at the first file that does not fit.", L"Үргэлжлүүлбэл HDir багтахгүй эхний файл дээр дахин асууна."},
+    {L"Check again", L"Дахин шалгах"},
+    {L"Continue anyway", L"Ямартай ч үргэлжлүүлэх"},
     {L"Overwriting a file on a server cannot be undone.", L"Сервер дээрх файлыг дарж бичвэл буцаах боломжгүй."},
     // ui/main_window.cpp
     {L"Search for files", L"Файл хайх"},

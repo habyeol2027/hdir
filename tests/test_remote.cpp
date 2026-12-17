@@ -27,6 +27,7 @@
 #include "core/zip.h"
 
 using namespace core;
+extern unsigned long long testFreeSpace;
 using std::string;
 using std::wstring;
 namespace core { extern std::function<std::unique_ptr<SftpLink>()> testSftpLink; }
@@ -619,6 +620,18 @@ static void Work(Disk& d, const wstring& base, bool flaky) {
     CHECK(FileTimeToSystemTime(&i.mtime, &t) && t.wYear == 2024 && t.wMonth == 1 && t.wDay == 2);
     CHECK(p.bytes == p.totalBytes && p.items == r.done);
     CHECK(r.undo.steps.size() == 4);
+
+    // Too little room
+    testFreeSpace = 6;
+    unsigned long long need = 0;
+    h.space = [&](const wstring&, unsigned long long n, unsigned long long) { need = n; return Choice::Cancel; };
+    Progress tight, tight2;
+    r = Download({home + L"/a.txt", home + L"/sub"}, P(L"down2"), h, tight);
+    CHECK(r.cancelled && need > 6 && GetFileAttributesW(P(L"down2").c_str()) == INVALID_FILE_ATTRIBUTES);
+    testFreeSpace = 4;
+    r = Download({home + L"/a.txt"}, P(L"down2"), h, tight2);
+    CHECK(r.cancelled && need == 5);
+    testFreeSpace = ~0ull;
 
     // Over files that are there
     fresh();

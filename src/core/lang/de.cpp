@@ -241,6 +241,13 @@ const Translation kGerman[] = {
     {L"Try again", L"Erneut versuchen"},
     {L"Do the same for all others", L"Für alle weiteren übernehmen"},
     {L"Skip all further errors", L"Alle weiteren Fehler überspringen"},
+    {L"Not enough free space", L"Nicht genügend freier Speicherplatz"},
+    {L"Needed: {0}", L"Benötigt: {0}"},
+    {L"Free: {0}", L"Frei: {0}"},
+    {L"Missing: {0}", L"Es fehlen: {0}"},
+    {L"If you continue, HDir asks again at the first file that does not fit.", L"Wenn Sie fortfahren, fragt HDir bei der ersten Datei, die nicht mehr passt, erneut nach."},
+    {L"Check again", L"Erneut prüfen"},
+    {L"Continue anyway", L"Trotzdem fortfahren"},
     {L"Overwriting a file on a server cannot be undone.", L"Das Überschreiben einer Datei auf einem Server kann nicht rückgängig gemacht werden."},
     // ui/main_window.cpp
     {L"Search for files", L"Dateien suchen"},

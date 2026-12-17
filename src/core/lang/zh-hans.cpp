@@ -241,6 +241,13 @@ const Translation kChineseSimplified[] = {
     {L"Try again", L"重试"},
     {L"Do the same for all others", L"对其余项目执行相同操作"},
     {L"Skip all further errors", L"跳过之后的所有错误"},
+    {L"Not enough free space", L"可用空间不足"},
+    {L"Needed: {0}", L"需要：{0}"},
+    {L"Free: {0}", L"可用：{0}"},
+    {L"Missing: {0}", L"缺少：{0}"},
+    {L"If you continue, HDir asks again at the first file that does not fit.", L"如果继续，HDir 会在遇到第一个放不下的文件时再次询问。"},
+    {L"Check again", L"重新检查"},
+    {L"Continue anyway", L"仍然继续"},
     {L"Overwriting a file on a server cannot be undone.", L"覆盖服务器上的文件无法撤销。"},
     // ui/main_window.cpp
     {L"Search for files", L"搜索文件"},

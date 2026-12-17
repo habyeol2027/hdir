@@ -456,12 +456,20 @@ std::wstring Short(const std::vector<std::wstring>& v) {
 
 }  // namespace
 
+static void Measure(const Node& n, const std::wstring& dir, RoomNeeded& room) {
+    std::wstring dst = JoinPath(dir, LocalName(n.e.name));
+    if (!n.e.isDir()) return room.AddFile(n.e.size, dst);
+    for (auto& k : n.kids) Measure(k, dst, room);
+}
+
 OpResult Download(const std::vector<std::wstring>& src, const std::wstring& dest, Hooks& h, Progress& p) {
     if (src.empty()) return {};
     Runner x(RemoteBase(src[0]), h, p);
     x.r.undo.title = Tr(L"Download: {0}", Short(src));
     std::vector<std::pair<std::wstring, Node>> v;
-    if (x.Collect(src, v) && !v.empty() && x.EnsureDir(dest))
+    if (!x.Collect(src, v) || v.empty()) return std::move(x.r);
+    auto exact = [&](RoomNeeded& n) { for (auto& [path, node] : v) Measure(node, dest, n); };
+    if (HasRoom(dest, p.totalBytes, exact, h, p, x.r) && x.EnsureDir(dest))
         for (auto& [path, n] : v) x.Down(path, n, dest, true);
     return std::move(x.r);
 }

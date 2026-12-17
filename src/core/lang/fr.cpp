@@ -241,6 +241,13 @@ const Translation kFrench[] = {
     {L"Try again", L"Réessayer"},
     {L"Do the same for all others", L"Faire de même pour tous les autres"},
     {L"Skip all further errors", L"Ignorer toutes les erreurs suivantes"},
+    {L"Not enough free space", L"Espace libre insuffisant"},
+    {L"Needed: {0}", L"Nécessaire : {0}"},
+    {L"Free: {0}", L"Libre : {0}"},
+    {L"Missing: {0}", L"Manquant : {0}"},
+    {L"If you continue, HDir asks again at the first file that does not fit.", L"Si vous continuez, HDir posera de nouveau la question au premier fichier qui ne tient pas."},
+    {L"Check again", L"Vérifier à nouveau"},
+    {L"Continue anyway", L"Continuer quand même"},
     {L"Overwriting a file on a server cannot be undone.", L"Le remplacement d'un fichier sur un serveur est irréversible."},
     // ui/main_window.cpp
     {L"Search for files", L"Rechercher des fichiers"},

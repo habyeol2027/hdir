@@ -241,6 +241,13 @@ const Translation kChineseTraditional[] = {
     {L"Try again", L"重試"},
     {L"Do the same for all others", L"對其餘項目執行相同動作"},
     {L"Skip all further errors", L"略過之後的所有錯誤"},
+    {L"Not enough free space", L"可用空間不足"},
+    {L"Needed: {0}", L"需要：{0}"},
+    {L"Free: {0}", L"可用：{0}"},
+    {L"Missing: {0}", L"缺少：{0}"},
+    {L"If you continue, HDir asks again at the first file that does not fit.", L"如果繼續，HDir 會在遇到第一個放不下的檔案時再次詢問。"},
+    {L"Check again", L"重新檢查"},
+    {L"Continue anyway", L"仍要繼續"},
     {L"Overwriting a file on a server cannot be undone.", L"覆寫伺服器上的檔案無法復原。"},
     // ui/main_window.cpp
     {L"Search for files", L"搜尋檔案"},

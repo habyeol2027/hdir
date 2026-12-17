@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <map>
 #include <set>
 
 #include "core/i18n.h"
@@ -124,7 +125,37 @@ std::wstring CheckName(const std::wstring& n) {
 
 }  // namespace core
 bool testForceCrossVolume = false;  // set by tests/test_ops.cpp only
+unsigned long long testFreeSpace = ~0ull;  // set by tests only; ~0: the real one
 namespace core {
+
+static std::wstring ExistingFolder(std::wstring dir) {
+    while (!IsRoot(dir) && !Stat(dir).isDir()) dir = ParentPath(dir);
+    return dir;
+}
+
+bool HasRoom(const std::wstring& dest, unsigned long long total, const std::function<void(RoomNeeded&)>& exact,
+             Hooks& h, Progress& p, OpResult& r) {
+    if (!h.space) return true;
+    std::wstring dir = ToApiPath(ExistingFolder(dest));
+    if (dir.back() != L'\\') dir += L'\\';
+    for (bool known = false;;) {
+        if (p.cancel) { r.cancelled = true; return false; }
+        ULARGE_INTEGER free{};
+        if (testFreeSpace != ~0ull) free.QuadPart = testFreeSpace;
+        else if (!GetDiskFreeSpaceExW(dir.c_str(), &free, nullptr, nullptr)) return true;  // some servers do not tell
+        if (total <= free.QuadPart) return true;
+        if (!known) {
+            RoomNeeded n;
+            exact(n);
+            total = (unsigned long long)n.peak;
+            known = true;
+            continue;
+        }
+        Choice c = h.space(dest, total, free.QuadPart);
+        if (c == Choice::Skip) return true;
+        if (c != Choice::Retry) { r.cancelled = true; return false; }
+    }
+}
 
 namespace {
 
@@ -161,6 +192,16 @@ public:
             return;
         }
         ForEach(path, [&](const std::wstring& c) { Scan(c, Stat(c)); return !p_.cancel; });
+    }
+
+    // As Scan, with the files that are in the way. fresh: there are none.
+    void Measure(const std::wstring& src, const std::wstring& dst, bool fresh, RoomNeeded& n) {
+        if (p_.cancel) return;
+        FileInfo i = Stat(src);
+        if (!i.isDir()) return fresh ? n.Add(i.size) : n.AddFile(i.size, dst);
+        if (i.link) return;
+        fresh = fresh || !Stat(dst).isDir();
+        ForEach(src, [&](const std::wstring& c) { Measure(c, JoinPath(dst, LeafName(c)), fresh, n); return !p_.cancel; });
     }
 
     template <class F>
@@ -393,9 +434,18 @@ public:
                 ok.push_back(s);
             }
         }
-        if (ok.empty() || !EnsureDir(dest)) return Finish();
-        if (move && !testForceCrossVolume && VolumeSerial(ParentPath(ok[0])) == VolumeSerial(dest)) p_.totalItems = (int)ok.size();
-        else for (auto& s : ok) Scan(s, Stat(s));
+        if (ok.empty()) return Finish();
+        if (move && !testForceCrossVolume && VolumeSerial(ParentPath(ok[0])) == VolumeSerial(ExistingFolder(dest))) {
+            p_.totalItems = (int)ok.size();
+        } else {
+            for (auto& s : ok) Scan(s, Stat(s));
+            // A copy in its own folder gets another name and replaces nothing.
+            auto exact = [&](RoomNeeded& n) {
+                for (auto& s : ok) Measure(s, JoinPath(dest, LeafName(s)), SamePath(FinalPath(ParentPath(s)), destFinal), n);
+            };
+            if (!HasRoom(dest, p_.totalBytes, exact, h_, p_, r)) return Finish();
+        }
+        if (!EnsureDir(dest)) return Finish();
         for (auto& s : ok) {
             if (stopped()) break;
             Entry(s, JoinPath(dest, LeafName(s)), move, true);
@@ -521,6 +571,16 @@ OpResult SyncItems(const std::vector<SyncOp>& ops, Hooks& h, Progress& p) {
         if (o.remove) { if (unchanged(o)) gone.push_back(o.dst); }
         else { FileInfo i = Stat(o.src); ++p.totalItems; if (!i.isDir()) p.totalBytes += i.size; }
     p.totalItems += (int)gone.size();
+    std::map<std::wstring, RoomNeeded> room;  // the two folders can be on different drives
+    for (auto& o : ops) {
+        if (o.remove) continue;
+        std::wstring root = o.dst;
+        while (!IsRoot(root)) root = ParentPath(root);
+        FileInfo i = Stat(o.src);
+        if (i.exists() && !i.isDir()) room[root].Add(i.size, o.expect.exists() && !o.expect.isDir() ? o.expect.size : 0);
+    }
+    for (auto& [root, n] : room)
+        if (!HasRoom(root, (unsigned long long)n.peak, [&, &n = n](RoomNeeded& x) { x = n; }, h, p, x.r)) return x.Finish();
     for (auto& o : ops) {
         if (x.stopped()) break;
         if (o.remove) continue;
