@@ -10,11 +10,20 @@ namespace ui {
 
 using Names = std::vector<std::wstring>;
 
+struct OwnItem {
+    int id = 0;
+    std::wstring text;
+    bool checked = false;         // one of several
+    std::vector<OwnItem> sub{};  // not empty: opens a menu
+};
+void AddItems(HMENU menu, int at, const std::vector<OwnItem>& items, int firstId = 0);  // firstId is added to each id
+
 // Explorer's own context menu. The commands HDir handles itself, for the sake of undo and
 // its own progress display, are returned instead of being run.
-enum class MenuResult { None, Open, OpenTab, Delete, Rename, Paste, NewFolder, NewFile, Refresh };
-MenuResult ShowItemMenu(HWND hwnd, const std::wstring& dir, const Names& names, POINT screen);
-MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT screen);
+// Own: one of the items that were passed in, whose id is in chosen.
+enum class MenuResult { None, Own, Open, OpenTab, Delete, Rename, Paste, NewFolder, NewFile, Refresh };
+MenuResult ShowItemMenu(HWND hwnd, const std::wstring& dir, const Names& names, POINT screen, const std::vector<OwnItem>& own, int& chosen);
+MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT screen, const std::vector<OwnItem>& own, int& chosen);
 
 bool CopyToClipboard(HWND hwnd, const std::wstring& dir, const Names& names, bool cut);
 bool CopyText(HWND hwnd, const std::wstring& text);

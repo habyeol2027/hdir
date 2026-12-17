@@ -33,7 +33,7 @@ enum Cmd {
     C_RENAME, C_DELETE_FOREVER, C_UNDO, C_CANCEL_JOBS,
     C_FAVS, C_FILTER, C_CLIP_COPY, C_CLIP_CUT, C_PASTE, C_EDITOR,
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
-    C_PALETTE, C_USAGE, C_QUICK, C_GIT,
+    C_FIND, C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWITCH_BACK,
     C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_PIN, C_PIN_LAST = C_PIN + 3, C_SERVERS, C_DISCONNECT
@@ -41,70 +41,55 @@ enum Cmd {
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
 
-// What the command palette offers. find: further words people may look for.
-static const struct { int id; Msg title, keys, find; } kCommands[] = {
-    {C_SEARCH, Mark(L"Search for files"), L"Alt+F7", Mark(L"find locate")},
-    {C_QUICK, Mark(L"Quick view: preview in the other panel"), L"Ctrl+Q", L""},
-    {C_MULTI_RENAME, Mark(L"Rename multiple files"), L"Ctrl+M", Mark(L"batch bulk many")},
-    {C_COMPARE, Mark(L"Compare and synchronize the two folders"), L"Shift+F2", Mark(L"sync mirror")},
-    {C_DIFF, Mark(L"Compare the text of two files"), L"Ctrl+F2", Mark(L"diff differences")},
-    {C_USAGE, Mark(L"Disk usage"), L"Ctrl+Shift+D", Mark(L"size space folder")},
-    {C_SERVERS, Mark(L"Connect to a server"), L"Ctrl+Shift+F", Mark(L"ftp sftp ftps ssh remote network")},
-    {C_DISCONNECT, Mark(L"Disconnect from the server"), L"", L"ftp sftp ftps ssh"},
-    {C_PACK, Mark(L"Compress to ZIP"), L"Alt+F5", L"pack archive"},
-    {C_UNPACK, Mark(L"Extract archives"), L"Alt+F9", Mark(L"unzip unpack 7z rar tar")},
-    {C_VIEW, Mark(L"View"), L"F3", L""},
-    {C_EDIT, Mark(L"Edit"), L"F4", L""},
-    {C_COPY, Mark(L"Copy to the other panel"), L"F5", L""},
-    {C_MOVE, Mark(L"Move to the other panel"), L"F6", L""},
-    {C_NEWDIR, Mark(L"Create a new folder"), L"F7", Mark(L"directory mkdir")},
-    {C_NEWFILE, Mark(L"Create a new file"), L"Shift+F4", L""},
-    {C_SELECT, Mark(L"Select by pattern"), Mark(L"Num +"), Mark(L"mask wildcard")},
-    {C_DESELECT, Mark(L"Deselect by pattern"), Mark(L"Num -"), Mark(L"unselect mask")},
-    {C_INVERT, Mark(L"Invert the selection"), Mark(L"Num *"), L""},
-    {C_DIR_SIZES, Mark(L"Calculate the size of all folders"), L"Alt+Shift+Enter", Mark(L"measure space")},
-    {C_COPY_PATH, Mark(L"Copy the full path"), L"Ctrl+Shift+C", Mark(L"clipboard")},
-    {C_COPY_NAME, Mark(L"Copy the name only"), L"Alt+Shift+C", Mark(L"clipboard")},
-    {C_TERMINAL, Mark(L"Open a terminal here"), L"Ctrl+`", Mark(L"powershell cmd command prompt")},
-    {C_RECENT, Mark(L"Recent folders"), L"Alt+↓", Mark(L"history")},
-    {C_RENAME, Mark(L"Rename"), L"F2", L""},
-    {C_DELETE, Mark(L"Delete (to the Recycle Bin)"), L"F8", Mark(L"remove trash")},
-    {C_DELETE_FOREVER, Mark(L"Delete permanently"), L"Shift+F8", Mark(L"remove erase")},
-    {C_UNDO, Mark(L"Undo"), L"Ctrl+Z", Mark(L"revert")},
-    {C_CLIP_COPY, Mark(L"Copy to the clipboard"), L"Ctrl+C", L""},
-    {C_CLIP_CUT, Mark(L"Cut"), L"Ctrl+X", L""},
-    {C_PASTE, Mark(L"Paste"), L"Ctrl+V", L""},
-    {C_FAVS, Mark(L"Favorites"), L"Ctrl+D", Mark(L"favourites bookmarks")},
-    {C_FILTER, Mark(L"Quick filter"), L"Ctrl+S", L""},
-    {C_PATH, Mark(L"Enter a path"), L"Ctrl+L", Mark(L"address go to")},
-    {C_SIDEBAR, Mark(L"Sidebar on/off"), L"F9", Mark(L"folder tree")},
-    {C_TAB_NEW, Mark(L"New tab"), L"Ctrl+T", L""},
-    {C_TAB_CLOSE, Mark(L"Close the tab"), L"Ctrl+W", L""},
-    {C_TAB_OPEN, Mark(L"Open in a new tab"), L"Ctrl+Enter", L""},
-    {C_SWAP, Mark(L"Swap the two panels"), L"Ctrl+U", L""},
-    {C_QUAD, Mark(L"Four panels on/off"), L"Ctrl+Shift+Q", Mark(L"quad split grid")},
-    {C_REFRESH, Mark(L"Refresh"), L"Ctrl+R", L"reload"},
-    {C_SORT_NAME, Mark(L"Sort by name"), L"Ctrl+F3", L""},
-    {C_SORT_EXT, Mark(L"Sort by extension"), L"Ctrl+F4", L""},
-    {C_SORT_DATE, Mark(L"Sort by date"), L"Ctrl+F5", L""},
-    {C_SORT_SIZE, Mark(L"Sort by size"), L"Ctrl+F6", L""},
-    {C_THUMBS, Mark(L"Thumbnails on/off"), L"Ctrl+Shift+F1", Mark(L"preview pictures images icons grid")},
-    {C_HIDDEN, Mark(L"Show/hide hidden files"), L"Ctrl+H", L""},
-    {C_GIT, Mark(L"Show/hide the Git status"), L"", L""},
-    {C_ROWS, Mark(L"Normal row spacing"), L"", L"roomy list"},
-    {C_ROWS + 1, Mark(L"Dense row spacing"), L"", L"compact list"},
-    {C_ROWS + 2, Mark(L"Very dense row spacing"), L"", L"compact list"},
-    {C_THEME_SYS, Mark(L"Follow the Windows theme"), L"", L""},
-    {C_THEME_SYS + 1, Mark(L"Light theme"), L"", L""},
-    {C_THEME_SYS + 2, Mark(L"Dark theme"), L"", Mark(L"night")},
-    {C_THEME_SYS + 3, Mark(L"Deep Blue theme"), L"", Mark(L"dark navy color")},
-    {C_THEME_SYS + 4, Mark(L"Nord theme"), L"", Mark(L"dark blue gray color")},
-    {C_THEME_SYS + 5, Mark(L"Forest theme"), L"", Mark(L"dark green color")},
-    {C_THEME_SYS + 6, Mark(L"Purple Night theme"), L"", Mark(L"dark violet color")},
-    {C_THEME_SYS + 7, Mark(L"Sepia theme"), L"", Mark(L"light beige brown color")},
-    {C_THEME_SYS + 8, Mark(L"Sky theme"), L"", Mark(L"light blue color")},
-    {C_TOOLBAR, Mark(L"Show/hide the toolbar"), L"", Mark(L"button bar")},
-    {C_EDITOR, Mark(L"Choose the editor for F4"), L"", L""},
+// Names and shortcuts for the toolbar and for the menus.
+static const struct { int id; Msg title, keys; } kCommands[] = {
+    {C_SEARCH, Mark(L"Search for files"), L"Alt+F7"},
+    {C_QUICK, Mark(L"Quick view: preview in the other panel"), L"Ctrl+Q"},
+    {C_MULTI_RENAME, Mark(L"Rename multiple files"), L"Ctrl+M"},
+    {C_COMPARE, Mark(L"Compare and synchronize the two folders"), L"Shift+F2"},
+    {C_DIFF, Mark(L"Compare the text of two files"), L"Ctrl+F2"},
+    {C_USAGE, Mark(L"Disk usage"), L"Ctrl+Shift+D"},
+    {C_SERVERS, Mark(L"Connect to a server"), L"Ctrl+Shift+F"},
+    {C_PACK, Mark(L"Compress to ZIP"), L"Alt+F5"},
+    {C_UNPACK, Mark(L"Extract archives"), L"Alt+F9"},
+    {C_NEWFILE, Mark(L"Create a new file"), L"Shift+F4"},
+    {C_SELECT, Mark(L"Select by pattern"), Mark(L"Num +")},
+    {C_DESELECT, Mark(L"Deselect by pattern"), Mark(L"Num -")},
+    {C_INVERT, Mark(L"Invert the selection"), Mark(L"Num *")},
+    {C_DIR_SIZES, Mark(L"Calculate the size of all folders"), L"Alt+Shift+Enter"},
+    {C_COPY_PATH, Mark(L"Copy the full path"), L"Ctrl+Shift+C"},
+    {C_COPY_NAME, Mark(L"Copy the name only"), L"Alt+Shift+C"},
+    {C_TERMINAL, Mark(L"Open a terminal here"), L"Ctrl+`"},
+    {C_RECENT, Mark(L"Recent folders"), L"Alt+↓"},
+    {C_UNDO, Mark(L"Undo"), L"Ctrl+Z"},
+    {C_CLIP_COPY, Mark(L"Copy to the clipboard"), L"Ctrl+C"},
+    {C_CLIP_CUT, Mark(L"Cut"), L"Ctrl+X"},
+    {C_PASTE, Mark(L"Paste"), L"Ctrl+V"},
+    {C_FAVS, Mark(L"Favorites"), L"Ctrl+D"},
+    {C_FILTER, Mark(L"Quick filter"), L"Ctrl+S"},
+    {C_SIDEBAR, Mark(L"Sidebar on/off"), L"F9"},
+    {C_TAB_NEW, Mark(L"New tab"), L"Ctrl+T"},
+    {C_SWAP, Mark(L"Swap the two panels"), L"Ctrl+U"},
+    {C_QUAD, Mark(L"Four panels on/off"), L"Ctrl+Shift+Q"},
+    {C_SORT_NAME, Mark(L"Sort by name"), L"Ctrl+F3"},
+    {C_SORT_EXT, Mark(L"Sort by extension"), L"Ctrl+F4"},
+    {C_SORT_DATE, Mark(L"Sort by date"), L"Ctrl+F5"},
+    {C_SORT_SIZE, Mark(L"Sort by size"), L"Ctrl+F6"},
+    {C_THUMBS, Mark(L"Thumbnails on/off"), L"Ctrl+Shift+F1"},
+    {C_HIDDEN, Mark(L"Show/hide hidden files"), L"Ctrl+H"},
+    {C_GIT, Mark(L"Show/hide the Git status"), L""},
+    {C_ROWS, Mark(L"Normal row spacing"), L""},
+    {C_ROWS + 1, Mark(L"Dense row spacing"), L""},
+    {C_ROWS + 2, Mark(L"Very dense row spacing"), L""},
+    {C_THEME_SYS, Mark(L"Follow the Windows theme"), L""},
+    {C_THEME_SYS + 1, Mark(L"Light theme"), L""},
+    {C_THEME_SYS + 2, Mark(L"Dark theme"), L""},
+    {C_THEME_SYS + 3, Mark(L"Deep Blue theme"), L""},
+    {C_THEME_SYS + 4, Mark(L"Nord theme"), L""},
+    {C_THEME_SYS + 5, Mark(L"Forest theme"), L""},
+    {C_THEME_SYS + 6, Mark(L"Purple Night theme"), L""},
+    {C_THEME_SYS + 7, Mark(L"Sepia theme"), L""},
+    {C_THEME_SYS + 8, Mark(L"Sky theme"), L""},
 };
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
 // core/icon_art.cpp has an icon for each.
@@ -568,7 +553,7 @@ void MainWindow::Paint() {
     r.left += S(10);
     Text(p.dc, L"\xE721", r, t.dim, g.glyph);
     r.left += S(26);
-    Text(p.dc, Tip(Tr(L"Find commands, files, folders"), L"Ctrl+Shift+P"), r, t.dim, g.font);
+    Text(p.dc, Tip(Tr(L"Find files and folders"), L"Ctrl+Shift+P"), r, t.dim, g.font);
     btns_.Paint(p.dc);
     toolbar_.Paint(p.dc);
     if (toolbar_.visible) {
@@ -603,7 +588,6 @@ void MainWindow::Restyle(UINT oldDpi) {
 void MainWindow::SettingsMenu() {
     HMENU m = CreatePopupMenu();
     auto add = [&](int id, const std::wstring& s, bool on) { AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s.c_str()); };
-    add(C_PALETTE, Keyed(std::wstring(Tr(L"Command palette")) + L"…", L"Ctrl+Shift+P"), false);
     add(C_QUICK, Keyed(Tr(L"Quick view (other panel)"), L"Ctrl+Q"), quick_ != nullptr);
     add(C_QUAD, Keyed(Tr(L"Four panels"), L"Ctrl+Shift+Q"), IsOn(C_QUAD));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
@@ -730,7 +714,7 @@ void MainWindow::Command(int id) {
         case C_SERVERS: Servers(); break;
         case C_DISCONNECT: Disconnect(); break;
         case C_SEARCH: Search(); break;
-        case C_PALETTE: CommandPalette(); break;
+        case C_FIND: FindBox(); break;
         case C_USAGE: Usage(); break;
         case C_QUICK: QuickView(); break;
         case C_GIT:
@@ -1043,6 +1027,25 @@ void MainWindow::Paste() {
     RunTransfer(files, cur().path(), move);
 }
 
+// What HDir adds to the menu of the list, whatever is shown in it.
+std::vector<OwnItem> MainWindow::ListItems(bool background) {
+    auto item = [](int id, const wchar_t* after = L"") {
+        for (auto& c : kCommands)
+            if (c.id == id) return OwnItem{id, Keyed(std::wstring(Tr(c.title)) + after, Tr(c.keys))};
+        return OwnItem{};
+    };
+    if (!background) return {item(C_COPY_PATH), item(C_COPY_NAME)};
+    OwnItem sort{0, Tr(L"Sort")}, select{0, Tr(L"Select"), false, {item(C_SELECT, L"…"), item(C_DESELECT, L"…"), item(C_INVERT)}};
+    const std::pair<int, SortBy> by[] = {{C_SORT_NAME, SortBy::Name}, {C_SORT_EXT, SortBy::Ext}, {C_SORT_DATE, SortBy::Date}, {C_SORT_SIZE, SortBy::Size}};
+    for (auto& [id, s] : by) {
+        sort.sub.push_back(item(id));
+        sort.sub.back().checked = cur().list().sort.by == s;
+    }
+    std::vector<OwnItem> v{sort, select};
+    if (!cur().remote()) v.push_back(item(C_DIR_SIZES));  // a server does not tell them
+    return v;
+}
+
 void MainWindow::ItemMenu(POINT pt, bool background) {
     Panel& p = cur();
     HWND h = p.list().hwnd();
@@ -1055,19 +1058,27 @@ void MainWindow::ItemMenu(POINT pt, bool background) {
             AppendMenuW(m, MF_STRING, C_COPY, Keyed(std::wstring(Tr(L"Extract the selected items")) + L"…", L"F5").c_str());
             if (!p.fixedArchive()) AppendMenuW(m, MF_STRING, C_DELETE, Keyed(std::wstring(Tr(L"Delete from ZIP")) + L"…", L"F8").c_str());
             AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+            AddItems(m, GetMenuItemCount(m), ListItems(false));
+            AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         }
         bool move;
         if (!p.fixedArchive()) AppendMenuW(m, MF_STRING | (FilesFromClipboard(move).empty() ? MF_GRAYED : 0), C_PASTE, Keyed(Tr(L"Paste into the ZIP file"), L"Ctrl+V").c_str());
         AppendMenuW(m, MF_STRING, C_UNPACK, Keyed(std::wstring(Tr(L"Extract all")) + L"…", L"Alt+F9").c_str());
+        if (background) {
+            AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+            AddItems(m, GetMenuItemCount(m), ListItems(true));
+        }
         int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd_, nullptr);
         DestroyMenu(m);
         if (id == 1) p.OpenItem(p.list().cursor());
         else if (id) Command(id);
         return;
     }
-    MenuResult r = background ? ShowFolderMenu(h, p.path(), pt) : ShowItemMenu(h, p.path(), p.list().Selected(), pt);
+    int own = 0;
+    MenuResult r = background ? ShowFolderMenu(h, p.path(), pt, ListItems(true), own) : ShowItemMenu(h, p.path(), p.list().Selected(), pt, ListItems(false), own);
     switch (r) {
         case MenuResult::None: break;
+        case MenuResult::Own: Command(own); break;
         case MenuResult::Open: p.OpenItem(p.list().cursor()); break;
         case MenuResult::OpenTab: p.OpenInTab(p.list().cursor(), true); break;
         case MenuResult::Delete: StartDelete(false); break;
@@ -1346,22 +1357,11 @@ void MainWindow::Usage() {
     });
 }
 
-void MainWindow::CommandPalette() {
+void MainWindow::FindBox() {
     std::vector<PaletteItem> v;
-    // The English words find a command in any language.
-    auto words = [](Msg find, Msg title) { return std::wstring(Tr(find)) + L" " + find.key + L" " + title.key; };
     for (auto& f : g.favs) v.push_back({Tr(L"Favorite"), f.label, f.path, [this, p = f.path] { cur().Go(p); }});
     for (auto& f : g.recent)
-        if (!SamePath(f, cur().path())) v.push_back({Tr(L"Recent"), LeafName(f), f, [this, f] { cur().Go(f); }, true});
-    for (auto& c : kCommands) v.push_back({Tr(L"Command"), Tr(c.title), Tr(c.keys), [this, id = c.id] { Command(id); }, false, words(c.find, c.title)});
-    for (size_t i = 0; i <= UiLanguages().size(); ++i) {
-        const UiLanguage* l = i ? &UiLanguages()[i - 1] : nullptr;
-        if (l && !l->ready()) continue;
-        v.push_back({Tr(L"Command"), l ? Tr(L"Language: {0}", l->name) : Tr(L"Follow the Windows language"), L"",
-                     [this, i] { Command(C_LANG_SYS + (int)i); }, false, std::wstring(L"language ") + (l ? l->code : L"")});
-    }
-    for (auto& t : toolbar_.items)
-        if (t.kind == ToolItem::Program) v.push_back({Tr(L"Tool"), toolbar_.NameOf(t), t.target, [this, t] { OpenTool(t); }});
+        if (!SamePath(f, cur().path())) v.push_back({Tr(L"Recent"), LeafName(f), f, [this, f] { cur().Go(f); }});
     std::wstring here = cur().path();
     for (auto& e : cur().list().items()) {
         if (e.isParent()) continue;
@@ -1667,12 +1667,19 @@ void MainWindow::RemoteMenu(POINT pt, bool background) {
             add(C_RENAME, Keyed(Tr(L"Rename"), L"F2"));
             add(C_DELETE, Keyed(std::wstring(Tr(L"Delete on the server")) + L"…", L"F8"));
             AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+            AddItems(m, GetMenuItemCount(m), ListItems(false));
+            AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         }
         bool move;
         add(C_NEWDIR, Keyed(std::wstring(Tr(L"New folder")) + L"…", L"F7"));
         if (!FilesFromClipboard(move).empty()) add(C_PASTE, Keyed(Tr(L"Paste"), L"Ctrl+V"));
     }
     add(C_REFRESH, Keyed(Tr(L"Refresh"), L"Ctrl+R"));
+    if (background) {
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        AddItems(m, GetMenuItemCount(m), ListItems(true));
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    }
     if (!p.parked()) add(C_DISCONNECT, Tr(L"Disconnect from the server"));
     int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
@@ -1761,7 +1768,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_F1, 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP}, {VK_PRIOR, 1, C_UP},
         {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN},
-        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_PALETTE}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_SERVERS}, {VK_F7, 4, C_SEARCH},
+        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_SERVERS}, {VK_F7, 4, C_SEARCH},
         {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE}};
     auto down = [](int vk) { return GetKeyState(vk) < 0 ? 1 : 0; };
@@ -1901,7 +1908,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             } else if (toolbar_.Down(pt)) {
                 SetCapture(hwnd_);
             } else if (PtInRect(&search_, pt)) {
-                Command(C_PALETTE);
+                Command(C_FIND);
             } else if (int s = OnSplitter(pt)) {
                 sizing_ = s;
                 SetCapture(hwnd_);

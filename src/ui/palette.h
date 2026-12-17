@@ -8,10 +8,9 @@
 namespace ui {
 
 struct PaletteItem {
-    std::wstring group, title, detail;  // detail: shortcut or path, on the right
+    std::wstring group, title, detail;  // detail: a path, on the right
     std::function<void()> run;
     bool whenTyped = false;  // left out while nothing has been typed
-    std::wstring find = {};  // further words to find it by
 };
 
 // A list under `anchor` (in screen coordinates) that narrows down while typing, as the quick
