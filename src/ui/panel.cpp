@@ -133,6 +133,11 @@ void Panel::LoadSettings(const Settings& s, const std::string& p, const std::wst
     }
     tab_ = std::clamp(s.GetInt(p + "active", 0), 0, n - 1);
     sideW_ = std::clamp(s.GetInt(p + "sideWidth", 200), 100, 800);
+    core::ColumnWidths c;
+    c.size = std::clamp(s.GetInt(p + "sizeWidth", c.size), c.kMin, c.kMaxWidth);
+    c.date = std::clamp(s.GetInt(p + "dateWidth", c.date), c.kMin, c.kMaxWidth);
+    if (int w = s.GetInt(p + "nameWidth", 0); w > 0) c.name = std::clamp(w, c.kMinName, c.kMaxWidth);
+    list_.columns = c;
     if (!start.empty()) { tab().path = NormalizePath(start); tab().parked = false; }
     list_.sort = tab().sort;
     OpenTab();
@@ -152,6 +157,9 @@ void Panel::SaveSettings(Settings& s, const std::string& p) const {
     s.SetInt(p + "active", tab_);
     s.SetInt(p + "sidebar", sidebar_);
     s.SetInt(p + "sideWidth", sideW_);
+    s.SetInt(p + "nameWidth", list_.columns.name);
+    s.SetInt(p + "sizeWidth", list_.columns.size);
+    s.SetInt(p + "dateWidth", list_.columns.date);
 }
 
 // ---- Navigation ----

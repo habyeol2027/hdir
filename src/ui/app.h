@@ -8,7 +8,6 @@
 #include <utility>
 #include <vector>
 
-#include "core/columns.h"
 #include "core/dir_listing.h"
 #include "core/remote.h"
 
@@ -31,7 +30,6 @@ struct App {
     HFONT font = nullptr, bold = nullptr, glyph = nullptr;
     HIMAGELIST icons = nullptr;  // owned by the shell
     int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
-    core::ColumnWidths columns;  // of all panels
     bool showHidden = false, git = true;
     int density = 0;  // of the rows in all lists: 0 normal, 1 dense, 2 very dense
     HWND main = nullptr;
