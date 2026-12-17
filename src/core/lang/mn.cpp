@@ -620,6 +620,16 @@ const Translation kMongolian[] = {
     {L"Toolbar", L"Хэрэгслийн мөр"},
     {L"Puts the toolbar back to its first state. Buttons you added and the order you chose are lost.\nThe folders and programs themselves stay as they are.", L"Хэрэгслийн мөрийг анхны байдалд нь оруулна. Нэмсэн товч, сонгосон дараалал устана.\nХавтас, програмууд өөрсдөө хэвээр үлдэнэ."},
     {L"Reset", L"Анхны байдалд"},
+    // ui/quick_menu.cpp
+    {L"Quick menu", L"Шуурхай цэс"},
+    {L"Control Panel", L"Удирдлагын самбар"},
+    {L"Notepad", L"Тэмдэглэлийн дэвтэр"},
+    {L"Calculator", L"Тооны машин"},
+    {L"Paint", L"Paint"},
+    {L"Remove from the quick menu", L"Шуурхай цэснээс хасах"},
+    {L"Removed from the quick menu: {0}", L"Шуурхай цэснээс хаслаа: {0}"},
+    {L"Added to the quick menu: {0}", L"Шуурхай цэсэнд нэмлээ: {0}"},
+    {L"Choose a program for the quick menu", L"Шуурхай цэсэнд нэмэх програм сонгох"},
     // ui/usage_window.cpp
     {L"Drive", L"Диск"},
     {L"Calculate", L"Тооцох"},

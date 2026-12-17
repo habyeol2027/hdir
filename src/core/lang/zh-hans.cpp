@@ -620,6 +620,16 @@ const Translation kChineseSimplified[] = {
     {L"Toolbar", L"工具栏"},
     {L"Puts the toolbar back to its first state. Buttons you added and the order you chose are lost.\nThe folders and programs themselves stay as they are.", L"将工具栏恢复到初始状态。您添加的按钮和调整的顺序将丢失。\n文件夹和程序本身保持不变。"},
     {L"Reset", L"重置"},
+    // ui/quick_menu.cpp
+    {L"Quick menu", L"快捷菜单"},
+    {L"Control Panel", L"控制面板"},
+    {L"Notepad", L"记事本"},
+    {L"Calculator", L"计算器"},
+    {L"Paint", L"画图"},
+    {L"Remove from the quick menu", L"从快捷菜单中移除"},
+    {L"Removed from the quick menu: {0}", L"已从快捷菜单中移除：{0}"},
+    {L"Added to the quick menu: {0}", L"已添加到快捷菜单：{0}"},
+    {L"Choose a program for the quick menu", L"选择要添加到快捷菜单的程序"},
     // ui/usage_window.cpp
     {L"Drive", L"驱动器"},
     {L"Calculate", L"计算"},

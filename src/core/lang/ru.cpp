@@ -620,6 +620,16 @@ const Translation kRussian[] = {
     {L"Toolbar", L"Панель инструментов"},
     {L"Puts the toolbar back to its first state. Buttons you added and the order you chose are lost.\nThe folders and programs themselves stay as they are.", L"Возвращает панель инструментов в исходное состояние. Добавленные кнопки и выбранный порядок будут потеряны.\nСами папки и программы не изменятся."},
     {L"Reset", L"Сбросить"},
+    // ui/quick_menu.cpp
+    {L"Quick menu", L"Быстрое меню"},
+    {L"Control Panel", L"Панель управления"},
+    {L"Notepad", L"Блокнот"},
+    {L"Calculator", L"Калькулятор"},
+    {L"Paint", L"Paint"},
+    {L"Remove from the quick menu", L"Убрать из быстрого меню"},
+    {L"Removed from the quick menu: {0}", L"Убрано из быстрого меню: {0}"},
+    {L"Added to the quick menu: {0}", L"Добавлено в быстрое меню: {0}"},
+    {L"Choose a program for the quick menu", L"Выбор программы для быстрого меню"},
     // ui/usage_window.cpp
     {L"Drive", L"Диск"},
     {L"Calculate", L"Вычислить"},

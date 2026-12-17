@@ -620,6 +620,16 @@ const Translation kGerman[] = {
     {L"Toolbar", L"Symbolleiste"},
     {L"Puts the toolbar back to its first state. Buttons you added and the order you chose are lost.\nThe folders and programs themselves stay as they are.", L"Setzt die Symbolleiste auf den Anfangszustand zurück. Hinzugefügte Schaltflächen und die gewählte Reihenfolge gehen verloren.\nDie Ordner und Programme selbst bleiben unverändert."},
     {L"Reset", L"Zurücksetzen"},
+    // ui/quick_menu.cpp
+    {L"Quick menu", L"Schnellmenü"},
+    {L"Control Panel", L"Systemsteuerung"},
+    {L"Notepad", L"Editor"},
+    {L"Calculator", L"Rechner"},
+    {L"Paint", L"Paint"},
+    {L"Remove from the quick menu", L"Aus dem Schnellmenü entfernen"},
+    {L"Removed from the quick menu: {0}", L"Aus dem Schnellmenü entfernt: {0}"},
+    {L"Added to the quick menu: {0}", L"Zum Schnellmenü hinzugefügt: {0}"},
+    {L"Choose a program for the quick menu", L"Programm für das Schnellmenü auswählen"},
     // ui/usage_window.cpp
     {L"Drive", L"Laufwerk"},
     {L"Calculate", L"Berechnen"},

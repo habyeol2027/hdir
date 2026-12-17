@@ -292,18 +292,23 @@ void Toolbar::EditText(size_t i, bool args) {
     onEdit();
 }
 
-void Toolbar::PickProgram(size_t at) {
+std::wstring ChooseProgram(HWND owner, const wchar_t* title) {
     std::wstring file(32768, L'\0');
     OPENFILENAMEW o{};
     o.lStructSize = sizeof o;
-    o.hwndOwner = hwnd_;
+    o.hwndOwner = owner;
     std::wstring types = FileTypes({{Tr(L"Programs"), L"*.exe;*.com;*.bat;*.cmd;*.lnk"}, {Tr(L"All files"), L"*.*"}});
     o.lpstrFilter = types.c_str();
     o.lpstrFile = file.data();
     o.nMaxFile = (DWORD)file.size();
-    o.lpstrTitle = Tr(L"Choose a program for the toolbar");
+    o.lpstrTitle = title;
     o.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_NODEREFERENCELINKS;
-    if (GetOpenFileNameW(&o)) Insert(at, ToolFor(file.c_str(), false));
+    return GetOpenFileNameW(&o) ? file.c_str() : L"";
+}
+
+void Toolbar::PickProgram(size_t at) {
+    std::wstring file = ChooseProgram(hwnd_, Tr(L"Choose a program for the toolbar"));
+    if (!file.empty()) Insert(at, ToolFor(file, false));
 }
 
 void Toolbar::Menu(POINT p) {

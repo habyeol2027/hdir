@@ -14,6 +14,7 @@
 #include "core/zip.h"
 #include "ui/dialog.h"
 #include "ui/palette.h"
+#include "ui/quick_menu.h"
 #include "ui/thumbs.h"
 #include "ui/tool_window.h"
 #include "ui/tools.h"
@@ -36,7 +37,7 @@ enum Cmd {
     C_FIND, C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK,
-    C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT
+    C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
@@ -138,6 +139,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.git = set_.GetInt("git", 1) != 0;
     toolbar_.visible = set_.GetInt("toolbar", 1) != 0;
     toolbar_.items = LoadTools(set_);
+    quickItems_ = LoadQuick(set_);
     int favs = set_.GetInt("favs", -1);
     for (int i = 0; i < std::min(favs, 200); ++i) {
         std::string k = "fav" + std::to_string(i);
@@ -178,7 +180,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     btns_.items = {{C_BACK, 0xE72B, L"", L""},     {C_FWD, 0xE72A, L"", L""},   {C_REFRESH, 0xE72C, L"", L""},
                    {C_SETTINGS, 0xE713, L"", L""}, {C_VIEW, 0xE890, L"F3", L""}, {C_EDIT, 0xE70F, L"F4", L""},
                    {C_COPY, 0xE8C8, L"F5", L""},   {C_MOVE, 0xE72A, L"F6", L""}, {C_NEWDIR, 0xE8F4, L"F7", L""},
-                   {C_DELETE, 0xE74D, L"F8", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}};
+                   {C_DELETE, 0xE74D, L"F8", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
     Tips();
     InitToolbar();
 
@@ -260,7 +262,7 @@ void MainWindow::Tips() {
         {C_REFRESH, Tip(Tr(L"Refresh"), L"Ctrl+R")}, {C_SETTINGS, Tr(L"Settings")},
         {C_VIEW, Tip(Tr(L"View"), L"F3")},           {C_EDIT, Tip(Tr(L"Edit"), L"F4")},
         {C_NEWDIR, Tip(Tr(L"New folder"), L"F7")},   {C_DELETE, Tip(Tr(L"Delete"), L"F8")},
-        {C_CANCEL_JOBS, Tr(L"Cancel the operation")}};
+        {C_CANCEL_JOBS, Tr(L"Cancel the operation")}, {C_QUICK_MENU, Tr(L"Quick menu")}};
     for (auto& t : tips) btns_.Find(t.id)->tip = t.tip;
 }
 
@@ -312,6 +314,7 @@ void MainWindow::Save() {
     s.SetInt("git", g.git);
     s.SetInt("toolbar", toolbar_.visible);
     SaveTools(s, toolbar_.items);
+    SaveQuick(s, quickItems_);
     if (!editor_.empty()) s.Set("editor", editor_);
     s.SetInt("favs", (int)g.favs.size());
     for (size_t i = 0; i < g.favs.size(); ++i) {
@@ -499,11 +502,12 @@ void MainWindow::Layout() {
         btns_.Find(id)->rc = {x, by, x + S(56), by + h};
         x += S(58);
     }
-    status_ = {x + S(12), by, CW - S(14), by + h};
+    btns_.Find(C_QUICK_MENU)->rc = {CW - S(42), by, CW - S(10), by + h};
+    status_ = {x + S(12), by, CW - S(54), by + h};
     btns_.Find(C_CANCEL_JOBS)->rc = {};
     if (jobs_.busy()) {
-        btns_.Find(C_CANCEL_JOBS)->rc = {CW - S(42), by, CW - S(10), by + h};
-        status_.right = CW - S(48);
+        btns_.Find(C_CANCEL_JOBS)->rc = {CW - S(78), by, CW - S(46), by + h};
+        status_.right = CW - S(84);
     }
     btns_.UpdateTips();
 
@@ -679,6 +683,13 @@ void MainWindow::Command(int id) {
         case C_SORT_DATE: p.SortByColumn(SortBy::Date); break;
         case C_SORT_SIZE: p.SortByColumn(SortBy::Size); break;
         case C_SETTINGS: SettingsMenu(); break;
+        case C_QUICK_MENU: {
+            RECT r = btns_.Find(C_QUICK_MENU)->rc;
+            POINT q{r.right, r.top - S(2)};
+            ClientToScreen(hwnd_, &q);
+            if (QuickMenu(hwnd_, q, quickItems_, [this](const ToolItem& t) { OpenTool(t); })) Save();
+            break;
+        }
         case C_SWAP:
         case C_SWAP_ROWS: {
             int other = grid_.Across(id == C_SWAP_ROWS);

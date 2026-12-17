@@ -113,6 +113,7 @@ private:
     ULONGLONG closedAt_ = 0;
     ButtonRow btns_;
     Toolbar toolbar_;
+    core::ToolItems quickItems_;  // the user's own in the quick menu
     DropTarget toolDrop_;
     RECT search_{}, status_{};
     std::wstring message_, pattern_ = L"*.*";

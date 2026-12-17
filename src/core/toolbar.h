@@ -24,6 +24,11 @@ ToolItems DefaultTools();
 ToolItems LoadTools(const Settings& s);  // the default ones if none were ever saved
 void SaveTools(Settings& s, const ToolItems& items);
 
+// The programs that the user has added to the quick menu. They are started without the selected files.
+constexpr size_t kMaxQuick = 30;
+ToolItems LoadQuick(const Settings& s);
+void SaveQuick(Settings& s, const ToolItems& items);
+
 // A button for something dropped on the toolbar. Documents are opened, programs also get the selected files.
 ToolItem ToolFor(const std::wstring& path, bool folder);
 

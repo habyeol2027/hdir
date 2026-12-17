@@ -73,6 +73,22 @@ void SaveTools(Settings& s, const ToolItems& items) {
     }
 }
 
+ToolItems LoadQuick(const Settings& s) {
+    ToolItems v;
+    for (int i = 0, n = std::min(s.GetInt("quickItems", 0), (int)kMaxQuick); i < n; ++i) {
+        ToolItem t;
+        t.kind = ToolItem::Program;
+        t.target = s.Get("quickItem" + std::to_string(i));
+        if (!t.target.empty()) v.push_back(std::move(t));
+    }
+    return v;
+}
+
+void SaveQuick(Settings& s, const ToolItems& items) {
+    s.SetInt("quickItems", (int)items.size());
+    for (size_t i = 0; i < items.size(); ++i) s.Set("quickItem" + std::to_string(i), items[i].target);
+}
+
 ToolItem ToolFor(const std::wstring& path, bool folder) {
     ToolItem t;
     t.target = path;
