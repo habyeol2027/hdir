@@ -24,6 +24,11 @@ struct Grid {
         long long i = (long long)(top + y) * cols + x;
         return i < count ? (int)i : -1;
     }
+    // Whether a rectangle touches item i. In pixels from the corner of the first item, for items of w by h.
+    bool Touches(int i, int w, int h, int left, int top, int right, int bottom) const {
+        int x = i % cols * w, y = LineOf(i) * h;
+        return (cols == 1 || (left < x + w && right >= x)) && top < y + h && bottom >= y;
+    }
     // The line to begin with, so that the same items stay in view when the number of columns changes.
     static int Retop(int top, int oldCols, int newCols) { return (int)((long long)top * oldCols / newCols); }
 };

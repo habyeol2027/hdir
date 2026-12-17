@@ -94,6 +94,12 @@ private:
     int Visible() const;
     int HitRow(int x, int y) const;
     bool OnName(int i, POINT p) const;  // on the letters, not just in the row
+    bool OnItem(int i, POINT p) const;  // on the name or the picture: dragging from there moves the files
+    // Dragging from elsewhere draws a rectangle, which marks all that it touches.
+    POINT ToContent(POINT p) const;     // from the window to a place that scrolls along with the items
+    void DragBand(POINT p);
+    void EndBand(bool keep);            // false: the marks become what they were
+    void PaintBand(HDC dc, const RECT& rc) const;
     void CancelSlowClick();
     wchar_t GitMark(const core::Entry& e, COLORREF& c) const;  // 0: none
     // Where the size and the date begin and where the date ends, in a window of that width as it is scrolled.
@@ -113,6 +119,10 @@ private:
     // the time of a double click, which opens the item instead.
     bool activating_ = false, renameOnUp_ = false;
     POINT press_{};
+    enum { NoBand, BandReady, Banding } band_ = NoBand;
+    POINT bandFrom_{}, bandTo_{};       // as of ToContent
+    std::vector<bool> bandWas_;         // the marks before
+    bool bandAdds_ = false, bandFlips_ = false;  // with Shift and with Ctrl; else it replaces the marks
     core::ColumnWidths::Line sizing_ = core::ColumnWidths::None;  // the line that is being dragged
     core::ColumnWidths sizedFrom_;
     int left_ = 0;     // how far an ordinary list is scrolled to the right, in pixels

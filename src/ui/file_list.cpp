@@ -19,7 +19,7 @@ namespace ui {
 using core::Tr;
 using core::SortBy;
 constexpr UINT WM_END_RENAME = WM_APP + 20;
-constexpr UINT_PTR TIMER_RENAME = 1;
+constexpr UINT_PTR TIMER_RENAME = 1, TIMER_BAND = 2;
 
 void FileList::Create(HWND parent) {
     static ATOM cls = [] {
@@ -38,6 +38,7 @@ void FileList::Create(HWND parent) {
 }
 
 void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusName, bool keep) {
+    EndBand(true);
     if (keep) {
         std::unordered_set<std::wstring> marks;
         for (auto& e : items_) if (e.marked) marks.insert(e.name);
@@ -89,6 +90,7 @@ void FileList::ApplyFilter() {
 }
 
 void FileList::SetFilter(const std::wstring& q) {
+    EndBand(true);
     std::wstring name = CursorName();
     EndRename(false);
     filter_ = core::NameFilter(q).empty() ? L"" : q;
@@ -119,6 +121,7 @@ void FileList::ShowDrop(int row) {
 }
 
 void FileList::Sort(core::SortSpec s) {
+    EndBand(true);
     sort = s;
     std::wstring name = CursorName();
     core::SortEntries(items_, s);
@@ -175,12 +178,87 @@ bool FileList::OnName(int i, POINT p) const {
     int x = S(10) + S(16) + S(8) - left_;
     return p.x >= x - S(2) && p.x <= std::min<int>(x + w + S(2), Columns(c.right + S(4)).size - S(6));
 }
+bool FileList::OnItem(int i, POINT p) const {
+    if (OnName(i, p)) return true;
+    RECT c = CellRect(i);
+    if (!thumb_) return p.x >= S(8) - left_ && p.x < S(10) + S(16) + S(8) - left_;
+    int mid = (c.left + c.right) / 2, half = S(thumb_) / 2;
+    return p.x >= mid - half && p.x < mid + half && p.y < c.top + S(4) + S(thumb_);
+}
+
+POINT FileList::ToContent(POINT p) const {
+    return {p.x - (thumb_ ? S(2) : -left_), p.y - HeadH() + top_ * RowH()};
+}
+
+void FileList::DragBand(POINT p) {
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    if (band_ == BandReady) {
+        if (std::abs(p.x - press_.x) <= GetSystemMetrics(SM_CXDRAG) && std::abs(p.y - press_.y) <= GetSystemMetrics(SM_CYDRAG)) return;
+        band_ = Banding;
+        pressed_ = clearOnUp_ = renameOnUp_ = clicked_ = false;
+        hot_ = -1;
+        SetTimer(hwnd_, TIMER_BAND, 50, nullptr);  // scrolls while the mouse is above or below the list
+    }
+    p.x = std::clamp(p.x, 0L, r.right - 1);
+    p.y = std::clamp(p.y, (LONG)HeadH(), std::max((LONG)HeadH(), r.bottom - 1));
+    bandTo_ = ToContent(p);
+    int left = std::min(bandFrom_.x, bandTo_.x), right = std::max(bandFrom_.x, bandTo_.x);
+    int top = std::min(bandFrom_.y, bandTo_.y), bottom = std::max(bandFrom_.y, bandTo_.y);
+    core::Grid cells = Cells();
+    bool changed = false;
+    for (int i = 0; i < cells.count; ++i) {
+        bool in = cells.Touches(i, CellW(), RowH(), left, top, right, bottom), was = bandWas_[(size_t)i];
+        bool mark = !items_[i].isParent() && (bandFlips_ ? in != was : in || (bandAdds_ && was));
+        if (mark != items_[i].marked) { items_[i].marked = mark; changed = true; }
+    }
+    if (int i = HitRow(p.x, p.y); i >= 0 && i != cursor_) { cursor_ = i; changed = true; }
+    if (changed) Changed();
+    else InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void FileList::EndBand(bool keep) {
+    if (band_ == NoBand) return;
+    bool drawn = band_ == Banding;
+    band_ = NoBand;  // first, as giving up the mouse comes back here
+    KillTimer(hwnd_, TIMER_BAND);
+    if (GetCapture() == hwnd_) ReleaseCapture();
+    if (!drawn) return;
+    if (!keep) for (size_t i = 0; i < items_.size(); ++i) items_[i].marked = bandWas_[i];
+    anchor_ = cursor_;
+    Changed();
+}
+
+void FileList::PaintBand(HDC dc, const RECT& rc) const {
+    if (band_ != Banding) return;
+    POINT zero = ToContent({0, 0});
+    RECT r{std::min(bandFrom_.x, bandTo_.x) - zero.x, std::min(bandFrom_.y, bandTo_.y) - zero.y,
+           std::max(bandFrom_.x, bandTo_.x) - zero.x + 1, std::max(bandFrom_.y, bandTo_.y) - zero.y + 1};
+    // No need to draw far out of the window; the edges there must stay out of it, though.
+    r.top = std::max(r.top, -10L);
+    r.bottom = std::min(r.bottom, rc.bottom + 10);
+    int saved = SaveDC(dc);
+    IntersectClipRect(dc, 0, HeadH(), rc.right, rc.bottom);
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP dot = CreateCompatibleBitmap(dc, 1, 1);
+    HGDIOBJ old = SelectObject(mem, dot);
+    SetPixel(mem, 0, 0, g.th.accent);
+    AlphaBlend(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, mem, 0, 0, 1, 1, {AC_SRC_OVER, 0, 50, 0});
+    SelectObject(mem, old);
+    DeleteObject(dot);
+    DeleteDC(mem);
+    SetDCBrushColor(dc, g.th.accent);
+    FrameRect(dc, &r, (HBRUSH)GetStockObject(DC_BRUSH));
+    RestoreDC(dc, saved);
+}
+
 void FileList::CancelSlowClick() {
     renameOnUp_ = false;
     KillTimer(hwnd_, TIMER_RENAME);
 }
 void FileList::SetThumbs(int size) {
     if (size == thumb_) return;
+    EndBand(true);
     EndRename(false);
     thumb_ = size;
     cols_ = Cols();
@@ -492,7 +570,7 @@ void FileList::Paint() {
         Text(p.dc, loading ? Tr(L"Reading…") : filtered() ? Tr(L"Nothing matches the filter.") : Tr(L"This folder is empty."), {pad, hh + S(8), w - pad, hh + S(8) + rh}, t.dim, g.font);
         return;
     }
-    if (thumb_) return PaintThumbs(p.dc, p.rc);
+    if (thumb_) { PaintThumbs(p.dc, p.rc); return PaintBand(p.dc, p.rc); }
     int iw = 16, ih = 16;
     for (int i = top_, y = hh; i < (int)items_.size() && y < p.rc.bottom; ++i, y += rh) {
         const auto& e = items_[i];
@@ -522,6 +600,7 @@ void FileList::Paint() {
         else if (!e.isDir() || e.sizing == core::Entry::Known) Text(p.dc, core::FormatSize(e.size), {xSize, y, sizeEnd, y + rh}, t.dim, g.font, DT_RIGHT);
         Text(p.dc, DateText(e.mtime), {xDate, y, dateEnd, y + rh}, t.dim, g.font);
     }
+    PaintBand(p.dc, p.rc);
 }
 
 LRESULT CALLBACK FileList::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -623,15 +702,28 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             SetCursor(LoadCursorW(nullptr, IDC_SIZEWE));
             return TRUE;
         }
-        case WM_CAPTURECHANGED: sizing_ = core::ColumnWidths::None; return 0;
+        case WM_CAPTURECHANGED: sizing_ = core::ColumnWidths::None; EndBand(true); return 0;
         case WM_LBUTTONUP:
             if (sizing_) { ReleaseCapture(); return 0; }
             pressed_ = false;
+            EndBand(true);
             if (clearOnUp_) { clearOnUp_ = false; ClearMarks(); Changed(); }
             if (renameOnUp_) SetTimer(hwnd_, TIMER_RENAME, GetDoubleClickTime() + 50, nullptr);
             renameOnUp_ = false;
             return 0;
         case WM_TIMER:
+            if (w == TIMER_BAND) {
+                POINT p;
+                RECT r;
+                GetCursorPos(&p);
+                ScreenToClient(hwnd_, &p);
+                GetClientRect(hwnd_, &r);
+                int out = p.y < HeadH() ? p.y - HeadH() : p.y >= r.bottom ? p.y - (int)r.bottom + 1 : 0;
+                if (!out || band_ != Banding) return 0;
+                ScrollTo(top_ + (out < 0 ? -1 : 1) * std::min(thumb_ ? 1 : 5, 1 + std::abs(out) / S(20)));  // faster further away
+                DragBand(p);
+                return 0;
+            }
             if (w != TIMER_RENAME) break;
             KillTimer(hwnd_, TIMER_RENAME);
             if (GetFocus() == hwnd_) BeginRename();
@@ -646,6 +738,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 MetricsChanged();
                 return 0;
             }
+            if (band_) { DragBand({GET_X_LPARAM(l), GET_Y_LPARAM(l)}); return 0; }
             if (pressed_ && (w & MK_LBUTTON) &&
                 (std::abs(GET_X_LPARAM(l) - press_.x) > GetSystemMetrics(SM_CXDRAG) || std::abs(GET_Y_LPARAM(l) - press_.y) > GetSystemMetrics(SM_CYDRAG))) {
                 pressed_ = clearOnUp_ = renameOnUp_ = false;
@@ -689,8 +782,20 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             int i = HitRow(x, y);
-            if (i < 0) { if (m == WM_LBUTTONDOWN) { ClearMarks(); Changed(); } return 0; }
             bool ctrl = w & MK_CONTROL, shift = w & MK_SHIFT;
+            EndBand(true);
+            // As in Explorer: what is marked already, or pressed on its name, is dragged itself.
+            if (m == WM_LBUTTONDOWN && !items_.empty() && (i < 0 || items_[i].isParent() || (!items_[i].marked && !OnItem(i, {x, y})))) {
+                band_ = BandReady;
+                press_ = {x, y};
+                bandFrom_ = ToContent(press_);
+                bandAdds_ = shift;
+                bandFlips_ = ctrl && !shift;
+                bandWas_.resize(items_.size());
+                for (size_t k = 0; k < items_.size(); ++k) bandWas_[k] = items_[k].marked;
+                SetCapture(hwnd_);
+            }
+            if (i < 0) { if (m == WM_LBUTTONDOWN && !ctrl && !shift) { ClearMarks(); Changed(); } return 0; }
             pressed_ = m == WM_LBUTTONDOWN;
             press_ = {x, y};
             clearOnUp_ = false;
@@ -737,6 +842,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_KEYDOWN: {
             CancelSlowClick();
+            if (band_ == Banding) { if (w == VK_ESCAPE) EndBand(false); return 0; }
             if (w == VK_ESCAPE) {
                 bool any = std::any_of(items_.begin(), items_.end(), [](auto& e) { return e.marked; });
                 ClearMarks();

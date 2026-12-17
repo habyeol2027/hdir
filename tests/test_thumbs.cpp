@@ -25,6 +25,17 @@ static void TestGrid() {
     CHECK(Grid({4, 0}).Move(0, 1, 0) == 0 && Grid({4, 0}).Move(0, 0, 1) == 0);
     CHECK(g.At(0, 0, 0) == 0 && g.At(3, 1, 0) == 7 && g.At(1, 1, 1) == 9 && g.At(2, 1, 1) == -1 && g.At(4, 0, 0) == -1 && g.At(-1, 0, 0) == -1);
     CHECK(Grid::Retop(6, 4, 3) == 8 && Grid::Retop(8, 3, 4) == 6 && Grid::Retop(0, 1, 9) == 0);
+
+    auto touched = [](const Grid& k, int l, int t, int r, int b) {
+        std::string s;
+        for (int i = 0; i < k.count; ++i) if (k.Touches(i, 10, 20, l, t, r, b)) s += (char)('0' + i);
+        return s;
+    };
+    CHECK(touched(one, 500, 25, 900, 45) == "12");  // a list: anywhere beside the rows will do
+    CHECK(touched(one, 0, 20, 5, 39) == "1" && touched(one, 0, -50, 5, -1).empty() && touched(one, 0, 200, 5, 900).empty());
+    CHECK(touched(one, 0, 180, 5, 9000) == "9" && touched(one, 3, 5, 3, 5) == "0");
+    CHECK(touched(g, 10, 0, 29, 20) == "1256" && touched(g, 35, 30, 35, 59) == "7" && touched(g, 40, 0, 90, 90).empty());
+    CHECK(touched(g, -5, -5, 90, 90) == "0123456789");
 }
 
 static void TestScroll() {
