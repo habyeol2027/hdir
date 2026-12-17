@@ -83,6 +83,22 @@ static void TestSettings() {
     CHECK(Order(LoadTools(bad)) == L"search");
 }
 
+static void TestQuick() {
+    Settings s;
+    CHECK(LoadQuick(s).empty());
+    ToolItem a, b;
+    a.kind = b.kind = ToolItem::Program;
+    a.target = L"C:\\한글 폴더\\a=b.exe";
+    b.target = L"D:\\x.lnk";
+    SaveQuick(s, {a, b});
+    CHECK(LoadQuick(s) == ToolItems({a, b}) && !LoadQuick(s)[0].pass);
+    s.Set("quickItem0", L"");
+    s.SetInt("quickItems", 1000000);
+    CHECK(LoadQuick(s) == ToolItems({b}));
+    s.SetInt("quickItems", -1);
+    CHECK(LoadQuick(s).empty());
+}
+
 static void TestKinds() {
     CHECK(ToolFor(L"C:\\x.exe", true).kind == ToolItem::Folder);  // a folder of that name
     CHECK(ToolFor(L"C:\\x.zip", false).kind == ToolItem::Folder);
@@ -170,6 +186,7 @@ static void TestTerminal() {
 
 int wmain() {
     TestSettings();
+    TestQuick();
     TestKinds();
     TestMove();
     TestArguments();

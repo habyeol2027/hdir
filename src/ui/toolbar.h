@@ -11,6 +11,8 @@
 
 namespace ui {
 
+std::wstring ChooseProgram(HWND owner, const wchar_t* title);  // asks for a file; empty: cancelled
+
 // The user's buttons in the top row of the main window, which owns and draws it. Buttons are moved by
 // dragging, and changed with the right mouse button.
 class Toolbar {

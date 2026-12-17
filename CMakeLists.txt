@@ -42,7 +42,7 @@ add_executable(hdir WIN32
   src/ui/panel.cpp src/ui/main_window.cpp src/ui/dialog.cpp src/ui/jobs.cpp
   src/ui/shell.cpp src/ui/viewer.cpp src/ui/tool_window.cpp src/ui/search_window.cpp
   src/ui/rename_window.cpp src/ui/compare_window.cpp src/ui/usage_window.cpp
-  src/ui/diff_window.cpp src/ui/servers_window.cpp src/ui/palette.cpp src/ui/toolbar.cpp src/ui/scrollbars.cpp src/ui/pdf.cpp res/hdir.rc)
+  src/ui/diff_window.cpp src/ui/servers_window.cpp src/ui/palette.cpp src/ui/quick_menu.cpp src/ui/toolbar.cpp src/ui/scrollbars.cpp src/ui/pdf.cpp res/hdir.rc)
 target_link_libraries(hdir PRIVATE hdir_core
   comctl32 uxtheme dwmapi shell32 shlwapi ole32 gdi32 user32 advapi32 psapi
   msimg32 windowscodecs comdlg32)

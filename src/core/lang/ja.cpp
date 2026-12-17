@@ -620,6 +620,16 @@ const Translation kJapanese[] = {
     {L"Toolbar", L"ツールバー"},
     {L"Puts the toolbar back to its first state. Buttons you added and the order you chose are lost.\nThe folders and programs themselves stay as they are.", L"ツールバーを最初の状態に戻します。追加したボタンと変更した順序は失われます。\nフォルダーとプログラム自体はそのまま残ります。"},
     {L"Reset", L"既定に戻す"},
+    // ui/quick_menu.cpp
+    {L"Quick menu", L"クイックメニュー"},
+    {L"Control Panel", L"コントロール パネル"},
+    {L"Notepad", L"メモ帳"},
+    {L"Calculator", L"電卓"},
+    {L"Paint", L"ペイント"},
+    {L"Remove from the quick menu", L"クイックメニューから削除"},
+    {L"Removed from the quick menu: {0}", L"クイックメニューから削除しました: {0}"},
+    {L"Added to the quick menu: {0}", L"クイックメニューに追加しました: {0}"},
+    {L"Choose a program for the quick menu", L"クイックメニューに追加するプログラムの選択"},
     // ui/usage_window.cpp
     {L"Drive", L"ドライブ"},
     {L"Calculate", L"計算"},

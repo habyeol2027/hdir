@@ -620,6 +620,16 @@ const Translation kFrench[] = {
     {L"Toolbar", L"Barre d'outils"},
     {L"Puts the toolbar back to its first state. Buttons you added and the order you chose are lost.\nThe folders and programs themselves stay as they are.", L"Remet la barre d'outils dans son état initial. Les boutons ajoutés et l'ordre choisi sont perdus.\nLes dossiers et les programmes eux-mêmes ne changent pas."},
     {L"Reset", L"Réinitialiser"},
+    // ui/quick_menu.cpp
+    {L"Quick menu", L"Menu rapide"},
+    {L"Control Panel", L"Panneau de configuration"},
+    {L"Notepad", L"Bloc-notes"},
+    {L"Calculator", L"Calculatrice"},
+    {L"Paint", L"Paint"},
+    {L"Remove from the quick menu", L"Retirer du menu rapide"},
+    {L"Removed from the quick menu: {0}", L"Retiré du menu rapide : {0}"},
+    {L"Added to the quick menu: {0}", L"Ajouté au menu rapide : {0}"},
+    {L"Choose a program for the quick menu", L"Choisir un programme pour le menu rapide"},
     // ui/usage_window.cpp
     {L"Drive", L"Lecteur"},
     {L"Calculate", L"Calculer"},

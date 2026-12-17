@@ -620,6 +620,16 @@ const Translation kSpanish[] = {
     {L"Toolbar", L"Barra de herramientas"},
     {L"Puts the toolbar back to its first state. Buttons you added and the order you chose are lost.\nThe folders and programs themselves stay as they are.", L"Devuelve la barra de herramientas a su estado inicial. Se pierden los botones agregados y el orden elegido.\nLas carpetas y los programas no cambian."},
     {L"Reset", L"Restablecer"},
+    // ui/quick_menu.cpp
+    {L"Quick menu", L"Menú rápido"},
+    {L"Control Panel", L"Panel de control"},
+    {L"Notepad", L"Bloc de notas"},
+    {L"Calculator", L"Calculadora"},
+    {L"Paint", L"Paint"},
+    {L"Remove from the quick menu", L"Quitar del menú rápido"},
+    {L"Removed from the quick menu: {0}", L"Quitado del menú rápido: {0}"},
+    {L"Added to the quick menu: {0}", L"Añadido al menú rápido: {0}"},
+    {L"Choose a program for the quick menu", L"Elegir un programa para el menú rápido"},
     // ui/usage_window.cpp
     {L"Drive", L"Unidad"},
     {L"Calculate", L"Calcular"},
