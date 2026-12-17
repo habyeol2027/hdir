@@ -35,7 +35,7 @@ enum Cmd {
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
     C_FIND, C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
-    C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWITCH_BACK,
+    C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK,
     C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_PIN, C_PIN_LAST = C_PIN + 3, C_SERVERS, C_DISCONNECT
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
@@ -69,7 +69,8 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_FILTER, Mark(L"Quick filter"), L"Ctrl+S"},
     {C_SIDEBAR, Mark(L"Sidebar on/off"), L"F9"},
     {C_TAB_NEW, Mark(L"New tab"), L"Ctrl+T"},
-    {C_SWAP, Mark(L"Swap the two panels"), L"Ctrl+U"},
+    {C_SWAP, Mark(L"Swap the left and right panels"), L"Ctrl+U"},
+    {C_SWAP_ROWS, Mark(L"Swap the upper and lower panels"), L"Ctrl+Shift+U"},
     {C_QUAD, Mark(L"Four panels on/off"), L"Ctrl+Shift+Q"},
     {C_SORT_NAME, Mark(L"Sort by name"), L"Ctrl+F3"},
     {C_SORT_EXT, Mark(L"Sort by extension"), L"Ctrl+F4"},
@@ -104,7 +105,7 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_CLIP_COPY, L"clipcopy"}, {C_CLIP_CUT, L"clipcut"}, {C_PASTE, L"paste"},
     {C_UNDO, L"undo"}, {C_RECENT, L"recent"}, {C_FAVS, L"favourites"},
     {C_FILTER, L"filter"}, {C_SIDEBAR, L"sidebar"}, {C_THUMBS, L"thumbnails"},
-    {C_TAB_NEW, L"newtab"}, {C_SWAP, L"swap"}, {C_QUAD, L"quad"}, {C_HIDDEN, L"hidden"},
+    {C_TAB_NEW, L"newtab"}, {C_SWAP, L"swap"}, {C_SWAP_ROWS, L"swaprows"}, {C_QUAD, L"quad"}, {C_HIDDEN, L"hidden"},
     {C_GIT, L"git"}, {C_SERVERS, L"server"},
 };
 // The favorites of the first start. They change their names with the language, unless the user gave them others.
@@ -590,6 +591,9 @@ void MainWindow::SettingsMenu() {
     auto add = [&](int id, const std::wstring& s, bool on) { AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s.c_str()); };
     add(C_QUICK, Keyed(Tr(L"Quick view (other panel)"), L"Ctrl+Q"), quick_ != nullptr);
     add(C_QUAD, Keyed(Tr(L"Four panels"), L"Ctrl+Shift+Q"), IsOn(C_QUAD));
+    add(C_SWAP, Keyed(Tr(L"Swap the left and right panels"), L"Ctrl+U"), false);
+    add(C_SWAP_ROWS, Keyed(Tr(L"Swap the upper and lower panels"), L"Ctrl+Shift+U"), false);
+    for (int id : {C_SWAP, C_SWAP_ROWS}) if (grid_.Across(id == C_SWAP_ROWS) < 0) EnableMenuItem(m, (UINT)id, MF_GRAYED);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     add(C_RECENT, Keyed(std::wstring(Tr(L"Recent folders")) + L"…", L"Alt+↓"), false);
     add(C_TERMINAL, Keyed(Tr(L"Open a terminal here"), L"Ctrl+`"), false);
@@ -628,9 +632,8 @@ void MainWindow::SettingsMenu() {
     add(C_GIT, Tr(L"Show the Git status"), g.git);
     add(C_TOOLBAR, Tr(L"Show the toolbar"), toolbar_.visible);
     add(C_EDITOR, std::wstring(Tr(L"Choose the editor (F4)")) + L"…", false);
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    add(C_SWAP, Keyed(Tr(L"Swap the two panels"), L"Ctrl+U"), false);
     if (!undo_.empty()) {
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         std::wstring s = undo_.back().title;
         if (s.size() > 50) s = s.substr(0, 50) + L"…";
         for (size_t i = 0; (i = s.find(L'&', i)) != std::wstring::npos; i += 2) s.insert(i, 1, L'&');
@@ -690,8 +693,14 @@ void MainWindow::Command(int id) {
         case C_SORT_DATE: p.SortByColumn(SortBy::Date); break;
         case C_SORT_SIZE: p.SortByColumn(SortBy::Size); break;
         case C_SETTINGS: SettingsMenu(); break;
-        case C_SWAP: {
-            auto [a, b] = grid_.Swap();  // the active panel stays so in its new place
+        case C_SWAP:
+        case C_SWAP_ROWS: {
+            int other = grid_.Across(id == C_SWAP_ROWS);
+            if (other < 0) {
+                ShowStatus(id == C_SWAP ? Tr(L"There is no panel beside this one.") : Tr(L"There is no panel above or below this one. Ctrl+Shift+Q shows four panels."));
+                break;
+            }
+            auto [a, b] = grid_.Swap(other);  // the active panel stays so in its new place
             std::swap(p_[a], p_[b]);
             Layout();
             Activate(grid_.active);
@@ -1768,7 +1777,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_F1, 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP}, {VK_PRIOR, 1, C_UP},
         {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN},
-        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_SERVERS}, {VK_F7, 4, C_SEARCH},
+        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_SERVERS}, {VK_F7, 4, C_SEARCH},
         {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE}};
     auto down = [](int vk) { return GetKeyState(vk) < 0 ? 1 : 0; };

@@ -11,7 +11,7 @@ static const wchar_t* const kKinds[] = {L"command", L"separator", L"folder", L"p
 
 ToolItems DefaultTools() {
     ToolItems v;
-    for (auto* name : {L"search", L"quickview", L"quad", L"", L"multirename", L"compare", L"pack", L"unpack", L"", L"terminal"}) {
+    for (auto* name : {L"search", L"quickview", L"quad", L"swap", L"swaprows", L"", L"multirename", L"compare", L"pack", L"unpack", L"", L"terminal"}) {
         ToolItem t;
         if (*name) t.kind = ToolItem::Command;
         t.target = name;
@@ -41,23 +41,27 @@ ToolItems LoadTools(const Settings& s) {
             v.push_back(std::move(t));
         }
     }
-    // Saved before there was a button for four panels: it is added once, and stays away if the user removes it.
-    if (s.GetInt("toolsVersion", 0) < 1 && !v.empty() && v.size() < kMaxTools) {
-        auto is = [](const wchar_t* name) { return [=](const ToolItem& t) { return t.kind == ToolItem::Command && t.target == name; }; };
-        if (std::none_of(v.begin(), v.end(), is(L"quad"))) {
-            auto at = std::find_if(v.begin(), v.end(), is(L"quickview"));
-            ToolItem t;
-            t.kind = ToolItem::Command;
-            t.target = L"quad";
-            v.insert(at == v.end() ? at : at + 1, t);
-        }
+    // Buttons that came later are added once, and stay away if the user removes them.
+    static const struct { int version; const wchar_t *name, *after; } kLater[] = {
+        {1, L"quad", L"quickview"}, {2, L"swap", L"quad"}, {2, L"swaprows", L"swap"}};
+    for (auto& n : kLater) {
+        if (s.GetInt("toolsVersion", 0) >= n.version || v.empty() || v.size() >= kMaxTools) continue;
+        auto find = [&](const wchar_t* name) {
+            return std::find_if(v.begin(), v.end(), [=](const ToolItem& t) { return t.kind == ToolItem::Command && t.target == name; });
+        };
+        if (find(n.name) != v.end()) continue;
+        auto at = find(n.after);
+        ToolItem t;
+        t.kind = ToolItem::Command;
+        t.target = n.name;
+        v.insert(at == v.end() ? at : at + 1, t);
     }
     return v;
 }
 
 void SaveTools(Settings& s, const ToolItems& items) {
     s.SetInt("tools", (int)items.size());
-    s.SetInt("toolsVersion", 1);
+    s.SetInt("toolsVersion", 2);
     for (size_t i = 0; i < items.size(); ++i) {
         const ToolItem& t = items[i];
         std::string k = "tool" + std::to_string(i);
