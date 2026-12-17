@@ -20,6 +20,8 @@ using namespace core;
 // one, with an old icon or none, and for some there is no such file.
 static const struct { Msg name; const wchar_t *file, *app; } kBuiltIn[] = {
     {Mark(L"Control Panel"), L"control.exe", L""},
+    {Mark(L"Device Manager"), L"devmgmt.msc", L""},
+    {Mark(L"Task Manager"), L"Taskmgr.exe", L""},
     {Mark(L"Notepad"), L"notepad.exe", L"Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"},
     {Mark(L"Calculator"), L"calc.exe", L"Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"},
     {Mark(L"Paint"), L"mspaint.exe", L"Microsoft.Paint_8wekyb3d8bbwe!App"},

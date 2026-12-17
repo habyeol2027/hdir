@@ -623,6 +623,8 @@ const Translation kJapanese[] = {
     // ui/quick_menu.cpp
     {L"Quick menu", L"クイックメニュー"},
     {L"Control Panel", L"コントロール パネル"},
+    {L"Device Manager", L"デバイス マネージャー"},
+    {L"Task Manager", L"タスク マネージャー"},
     {L"Notepad", L"メモ帳"},
     {L"Calculator", L"電卓"},
     {L"Paint", L"ペイント"},
