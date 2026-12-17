@@ -25,7 +25,7 @@ class Panel {
 public:
     std::function<void()> onFocus, onChange;
     std::function<void(const std::wstring& inner)> onArchiveFile;  // Enter on a file inside an archive
-    std::function<void()> onPin;
+    std::function<void()> onPin, onClose;  // of the panel itself
     std::function<void()> onFavourites;  // g.favs changed
     std::function<void(const Names& files, const std::wstring& dest, bool move)> onDrop;
 
@@ -81,7 +81,7 @@ public:
     void ToggleThumbs();  // of the open tab
     bool thumbs() const { return tab().thumb != 0; }
     void SetActive(bool a);
-    // With four panels, the one that files are copied to is marked, and each can be pinned to be it. number: of the keys.
+    // With three or four panels, the one that files are copied to is marked, and each can be pinned to be it, or closed. number: of the keys.
     void SetRole(bool quad, int number, bool target, bool pinned);
     void SetShown(bool on);  // hidden, it does not follow the changes on the disk; shown again, it catches up
     void LanguageChanged();  // the window is drawn anew afterwards

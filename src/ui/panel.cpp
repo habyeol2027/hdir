@@ -17,7 +17,7 @@ using namespace core;
 
 constexpr UINT WM_LOADED = WM_APP + 10, WM_TREE_LOADED = WM_APP + 11, WM_END_EDIT = WM_APP + 12, WM_CHANGED = WM_APP + 13, WM_GIT = WM_APP + 14,
                WM_MEASURED = WM_APP + 15, WM_TAB_ICON = WM_APP + 16;
-enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER, ID_VIEW, ID_NEWTAB, ID_PIN };
+enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER, ID_VIEW, ID_NEWTAB, ID_PIN, ID_CLOSE };
 enum { TIMER_LOADING = 1, TIMER_CHANGED };
 
 constexpr int kThumbSizes[] = {32, 48, 64, 96, 128, 192, 256}, kThumbLast = 6;
@@ -62,7 +62,7 @@ void Panel::Create(HWND parent) {
     btns_.Attach(hwnd_);
     btns_.items = {{ID_SIDE, 0xE90C, L"", L""}, {ID_DRIVE, 0, L"C:", L""}, {ID_VIEW, 0xE8A9, L"", L""},
                    {ID_FILTER, 0xE71C, L"", L""}, {ID_STAR, 0xE734, L"", L""},
-                   {ID_NEWTAB, 0xE710, L"", L""}, {ID_PIN, 0xE718, L"", L""}};
+                   {ID_NEWTAB, 0xE710, L"", L""}, {ID_PIN, 0xE718, L"", L""}, {ID_CLOSE, 0xE711, L"", L""}};
     Tips();
     list_.onOpen = [this](int i) { OpenItem(i); };
     list_.onOpenTab = [this](int i) { OpenInTab(i, false); };
@@ -93,6 +93,7 @@ void Panel::Tips() {  // that of the star depends on the folder: see Layout
     btns_.Find(ID_NEWTAB)->tip = Tip(Tr(L"New tab"), L"Ctrl+T");
     btns_.Find(ID_PIN)->tip = Tip(pinned_ ? Tr(L"No longer pin this panel as the target") : Tr(L"Pin this panel as the target of copying and moving"),
                                   (L"Ctrl+Shift+" + std::to_wstring(number_)).c_str());
+    btns_.Find(ID_CLOSE)->tip = Tr(L"Close this panel");
 }
 
 static void SetFilterCue(HWND filter) { SendMessageW(filter, EM_SETCUEBANNER, TRUE, (LPARAM)Tr(L"Part of the name, *.txt")); }
@@ -451,14 +452,17 @@ void Panel::LayoutTabs(int width) {
     badge_ = {};
     Button* pin = btns_.Find(ID_PIN);
     pin->rc = {};
+    Button* close = btns_.Find(ID_CLOSE);
+    close->rc = {};
     if (quad_) {
         HDC dc = GetDC(hwnd_);
         int w = TextWidth(dc, Tr(L"Target"), g.font) + S(16);
         ReleaseDC(hwnd_, dc);
-        pin->rc = {width - S(33), S(5), width - S(6), S(30)};
+        close->rc = {width - S(33), S(5), width - S(6), S(30)};
+        pin->rc = {width - S(63), S(5), width - S(36), S(30)};
         pin->checked = pinned_;
-        keep = S(30);
-        if (width > w + S(150)) {
+        keep = S(60);
+        if (width > w + S(180)) {
             badge_ = {(int)pin->rc.left - S(4) - w, S(7), (int)pin->rc.left - S(4), S(28)};
             keep += w + S(8);
         }
@@ -1359,8 +1363,8 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
         }
         case WM_LBUTTONDBLCLK:
         case WM_LBUTTONDOWN: {
-            if (const Button* b = btns_.Hit(pt); b && b->id == ID_PIN) {  // the panel does not become the active one
-                if (onPin) onPin();
+            if (const Button* b = btns_.Hit(pt); b && (b->id == ID_PIN || b->id == ID_CLOSE)) {  // the panel does not become the active one
+                if (auto& f = b->id == ID_PIN ? onPin : onClose) f();
                 return 0;
             }
             SetFocus(list_.hwnd());

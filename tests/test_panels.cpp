@@ -71,8 +71,8 @@ static void TestOrder() {
     }
     CHECK(Grid(true, 0).Next(1) == 1 && Grid(true, 1).Next(1) == 2 && Grid(true, 0).Next(-1) == 3);
     // Left is left, from whichever side the comparison is started.
-    CHECK(PanelGrid::Before(0, 1) && !PanelGrid::Before(1, 0) && PanelGrid::Before(2, 1) && !PanelGrid::Before(3, 0));
-    CHECK(PanelGrid::Before(0, 2) && !PanelGrid::Before(3, 1));
+    CHECK(Grid(true, 0).Before(0, 1) && !Grid(true, 0).Before(1, 0) && Grid(true, 0).Before(2, 1) && !Grid(true, 0).Before(3, 0));
+    CHECK(Grid(true, 0).Before(0, 2) && !Grid(true, 0).Before(3, 1));
 }
 
 static void TestSwap() {
@@ -94,6 +94,64 @@ static void TestSwitch() {
         g.SetQuad(true);
         CHECK(g.active == a % 2 && g.Target() == 2);
     }
+}
+
+static PanelGrid Three(int closed, int active, int pinned = -1) {
+    auto g = Grid(true, active, pinned);
+    g.closed = closed;
+    return g;
+}
+
+static void TestThree() {
+    for (int c = 0; c < 4; ++c) {
+        int wide = c ^ 1, other = (c & 2) ^ 2;  // other: the left one of the row with two
+        CHECK(Three(c, wide).Count() == 3 && Three(c, wide).Wide(wide) && !Three(c, wide).Wide(other) && !Three(c, wide).Shows(c));
+        CHECK(Three(c, wide).Target() == other && Three(c, other).Target() == other + 1 && Three(c, other + 1).Target() == other);
+        CHECK(Three(c, wide).Side(0) == wide && Three(c, wide).Side(1) == wide && Three(c, other).Side(1) == other + 1);
+        CHECK(Three(c, wide).Heading() == (c < 2 ? 135 : 225) && Three(c, other, wide).Heading() == (c < 2 ? 270 : 90));
+        CHECK(Three(c, wide).Before(0, 2) && !Three(c, wide).Before(other, wide) == (c < 2));
+        for (int a = 0; a < 4; ++a)
+            for (int pin = -1; pin < 4; ++pin) {
+                if (a == c) continue;
+                auto g = Three(c, a, pin);
+                int t = g.Target(), v = g.Preview();
+                CHECK(t != a && t != c && v != a && v != c && v != t);
+                if (pin >= 0 && pin != c && pin != a) CHECK(t == pin);
+                for (int step : {1, -1}) {
+                    std::set<int> seen;
+                    for (int i = 0; i < 3; ++i) {
+                        seen.insert(g.active);
+                        g.active = g.Next(step);
+                    }
+                    CHECK(seen.size() == 3 && !seen.count(c) && g.active == a);
+                }
+                CHECK(g.Swap() == std::pair(a, t) && g.active == t && g.Shows(g.Target()));
+            }
+    }
+}
+
+static void TestClose() {
+    using Order = std::array<int, 4>;
+    const Order same{0, 1, 2, 3};
+    for (int first = 0; first < 4; ++first)
+        for (int second = 0; second < 4; ++second)
+            for (int a = 0; a < 4; ++a)
+                for (int pin = -1; pin < 4; ++pin) {
+                    if (first == second) continue;
+                    auto g = Grid(true, a, pin);
+                    CHECK(g.Close(first) == same && g.Count() == 3 && g.closed == first);
+                    CHECK(g.active == (a == first ? first ^ 1 : a) && g.pinned == (pin == first ? -1 : pin));
+                    CHECK(g.Close(first) == same && g.Count() == 3);  // already gone
+                    int was = g.active, held = g.pinned;
+                    Order o = g.Close(second);
+                    CHECK(g.Count() == 2 && g.closed == -1 && o[0] < o[1] && o[2] < o[3]);
+                    CHECK(std::set<int>(o.begin(), o.end()).size() == 4 && std::set<int>({o[2], o[3]}) == std::set<int>({first, second}));
+                    CHECK(g.active < 2 && (was == second || o[g.active] == was));
+                    CHECK(held < 0 || held == second ? g.pinned == -1 : o[g.pinned] == held);
+                    CHECK(g.Close(0) == same && g.Count() == 2);  // never less than two
+                    g.SetQuad(true);
+                    CHECK(g.Count() == 4);
+                }
 }
 
 // The lower panels are not even made while there are two, and yet what was saved of them must stay.
@@ -123,6 +181,8 @@ int wmain() {
     TestOrder();
     TestSwap();
     TestSwitch();
+    TestThree();
+    TestClose();
     TestKept();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;

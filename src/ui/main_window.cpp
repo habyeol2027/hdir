@@ -139,6 +139,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     splitRows_ = std::clamp(set_.GetInt("splitRows", 500), 200, 800);
     grid_.quad = set_.GetInt("quad", 0) != 0;
     grid_.pinned = std::clamp(set_.GetInt("pinnedPanel", -1), -1, 3);
+    if (grid_.quad) grid_.closed = std::clamp(set_.GetInt("closedPanel", -1), -1, 3);
+    if ((grid_.closed == 0 && !o.left.empty()) || (grid_.closed == 1 && !o.right.empty())) grid_.closed = -1;  // asked for
     const core::ColumnWidths usual;
     g.columns.size = std::clamp(set_.GetInt("sizeWidth", usual.size), usual.kMin, usual.kMaxWidth);
     if (int n = set_.GetInt("nameWidth", 0); n > 0) g.columns.name = std::clamp(n, usual.kMinName, usual.kMaxWidth);
@@ -193,6 +195,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     p_[0]->LoadSettings(set_, "left.", o.left);
     p_[1]->LoadSettings(set_, "right.", o.right);
     if (grid_.quad) SetUpLower();
+    if (grid_.closed >= 0) p_[grid_.closed]->SetShown(false);
     ready_ = true;
 
     int w = set_.GetInt("width", 0), h = set_.GetInt("height", 0);
@@ -208,7 +211,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
         ShowWindow(hwnd_, show);
     }
     FitQuad();
-    FocusPanel(std::clamp(set_.GetInt("activePanel", 0), 0, grid_.Count() - 1));
+    grid_.active = std::clamp(set_.GetInt("activePanel", 0), 0, grid_.quad ? 3 : 1);
+    FocusPanel(grid_.Shows(grid_.active) ? grid_.active : grid_.Beside(grid_.active));
     UpdateWindow(hwnd_);
     SetTimer(hwnd_, TIMER_ICONS, 300, nullptr);
     return true;
@@ -218,6 +222,7 @@ void MainWindow::SetUp(Panel* p) {
     p->Create(hwnd_);
     p->onFocus = [this, p] { Activate((int)(std::find(p_, p_ + 4, p) - p_)); };
     p->onPin = [this, p] { Command(C_PIN + (int)(std::find(p_, p_ + 4, p) - p_)); };
+    p->onClose = [this, p] { ClosePanel((int)(std::find(p_, p_ + 4, p) - p_)); };
     p->list().onRename = [this, p](const std::wstring& a, const std::wstring& b) { StartRename(*p, a, b); };
     p->list().onMenu = [this](POINT pt, bool bg) { ItemMenu(pt, bg); };
     p->onArchiveFile = [this](const std::wstring& inner) {
@@ -307,6 +312,7 @@ void MainWindow::Save() {
     s.SetInt("splitRows", splitRows_);
     s.SetInt("quad", grid_.quad);
     s.SetInt("pinnedPanel", grid_.pinned);
+    s.SetInt("closedPanel", grid_.closed);
     s.SetInt("sizeWidth", g.columns.size);
     s.SetInt("dateWidth", g.columns.date);
     s.SetInt("nameWidth", g.columns.name);
@@ -358,10 +364,10 @@ void MainWindow::CheckMeasure() {
 void MainWindow::Activate(int i) {
     bool other = i != grid_.active;
     grid_.active = i;
-    auto shown = Shown();
-    for (int k = 0; k < (int)shown.size(); ++k) {
-        shown[k]->SetActive(k == i);
-        shown[k]->SetRole(grid_.quad, k + 1, grid_.quad && k == grid_.Target(), grid_.quad && k == grid_.pinned);
+    for (int k = 0; k < 4; ++k) {
+        if (!grid_.Shows(k)) continue;
+        p_[k]->SetActive(k == i);
+        p_[k]->SetRole(grid_.quad, k + 1, grid_.quad && k == grid_.Target(), grid_.quad && k == grid_.pinned);
     }
     if (quick_) Layout();
     if (quick_ && other) SetTimer(hwnd_, TIMER_QUICK, 120, nullptr);
@@ -374,10 +380,25 @@ void MainWindow::FocusPanel(int i) {
 }
 
 void MainWindow::SetQuad(bool on) {
-    if (on == grid_.quad) return;
     grid_.SetQuad(on);
     if (on) SetUpLower();
-    for (int i : {2, 3}) p_[i]->SetShown(on);
+    ShowPanels();
+}
+
+void MainWindow::ClosePanel(int i) {
+    // The panel beside it may have grown to here, and the second one of two quick clicks would close that as well.
+    if (!grid_.quad || GetTickCount64() - closedAt_ < GetDoubleClickTime()) return;
+    closedAt_ = GetTickCount64();
+    auto from = grid_.Close(i);
+    Panel* old[4];
+    std::copy(p_, p_ + 4, old);
+    for (int k = 0; k < 4; ++k) p_[k] = old[from[k]];
+    ShowPanels();
+    ShowStatus(Tr(L"The panel is closed. Ctrl+Shift+Q brings it back with its tabs."));
+}
+
+void MainWindow::ShowPanels() {
+    for (int i = 0; i < (int)Made().size(); ++i) p_[i]->SetShown(grid_.Shows(i));
     FitQuad();
     FocusPanel(grid_.active);
     Layout();
@@ -487,7 +508,8 @@ void MainWindow::Layout() {
     btns_.UpdateTips();
 
     HDWP d = BeginDeferWindowPos(4);
-    for (int i = 0; i < grid_.Count(); ++i) {
+    for (int i = 0; i < 4; ++i) {
+        if (!grid_.Shows(i)) continue;
         RECT r = PanelRect(i);
         d = DeferWindowPos(d, p_[i]->hwnd(), nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
     }
@@ -498,7 +520,7 @@ void MainWindow::Layout() {
             RECT r = PanelRect(i);
             MoveWindow(quick_, r.left, r.top, r.right - r.left, r.bottom - r.top, TRUE);
         }
-        ShowWindow(p_[i]->hwnd(), covered || i >= grid_.Count() ? SW_HIDE : SW_SHOWNA);
+        ShowWindow(p_[i]->hwnd(), covered || !grid_.Shows(i) ? SW_HIDE : SW_SHOWNA);
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -508,6 +530,7 @@ RECT MainWindow::PanelRect(int i) const {
     GetClientRect(hwnd_, &c);
     int m = S(8), gap = S(8), W = c.right - 2 * m - gap, H = c.bottom - TopH() - BottomH();
     int lw = MulDiv(W, split_, 1000), x = i & 1 ? m + lw + gap : m, w = i & 1 ? W - lw : lw;
+    if (grid_.Wide(i)) { x = m; w = W + gap; }
     if (!grid_.quad) return {x, TopH(), x + w, TopH() + H};
     int uh = MulDiv(H - gap, splitRows_, 1000);
     if (i < 2) return {x, TopH(), x + w, TopH() + uh};
@@ -560,7 +583,7 @@ void MainWindow::SettingsMenu() {
     auto add = [&](int id, const std::wstring& s, bool on) { AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s.c_str()); };
     add(C_PALETTE, Keyed(std::wstring(Tr(L"Command palette")) + L"…", L"Ctrl+Shift+P"), false);
     add(C_QUICK, Keyed(Tr(L"Quick view (other panel)"), L"Ctrl+Q"), quick_ != nullptr);
-    add(C_QUAD, Keyed(Tr(L"Four panels"), L"Ctrl+Shift+Q"), grid_.quad);
+    add(C_QUAD, Keyed(Tr(L"Four panels"), L"Ctrl+Shift+Q"), IsOn(C_QUAD));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     add(C_RECENT, Keyed(std::wstring(Tr(L"Recent folders")) + L"…", L"Alt+↓"), false);
     add(C_TERMINAL, Keyed(Tr(L"Open a terminal here"), L"Ctrl+`"), false);
@@ -624,11 +647,11 @@ void MainWindow::Command(int id) {
     }
     if (id >= C_LANG_SYS && id <= C_LANG_LAST) return ChangeLanguage(id == C_LANG_SYS ? L"" : UiLanguages()[(size_t)(id - C_LANG_SYS - 1)].code);
     if (id >= C_PANEL && id <= C_PANEL_LAST) {
-        if (grid_.quad) FocusPanel(id - C_PANEL);
+        if (grid_.quad && grid_.Shows(id - C_PANEL)) FocusPanel(id - C_PANEL);
         return;
     }
     if (id >= C_PIN && id <= C_PIN_LAST) {
-        if (!grid_.quad) return;
+        if (!grid_.quad || !grid_.Shows(id - C_PIN)) return;
         grid_.Pin(id - C_PIN);
         Activate(grid_.active);
         return;
@@ -647,7 +670,7 @@ void MainWindow::Command(int id) {
             else FocusPanel(grid_.Next(1));
             break;
         case C_SWITCH_BACK: if (grid_.quad) FocusPanel(grid_.Next(-1)); break;
-        case C_QUAD: SetQuad(!grid_.quad); break;
+        case C_QUAD: SetQuad(!IsOn(C_QUAD)); break;
         case C_TAB_NEW: p.NewTab(); break;
         case C_TAB_CLOSE: p.CloseTab(p.activeTab()); break;
         case C_TAB_OPEN: p.OpenInTab(p.list().cursor(), true); break;
@@ -769,7 +792,7 @@ void MainWindow::InitToolbar() {
 bool MainWindow::IsOn(int id) {
     switch (id) {
         case C_QUICK: return quick_ != nullptr;
-        case C_QUAD: return grid_.quad;
+        case C_QUAD: return grid_.Count() == 4;
         case C_SIDEBAR: return cur().sidebar();
         case C_THUMBS: return cur().thumbs();
         case C_HIDDEN: return g.showHidden;
@@ -1331,7 +1354,7 @@ void MainWindow::MultiRename() {
 
 void MainWindow::Compare() {
     Panel *left = &cur(), *right = &target();
-    if (PanelGrid::Before(grid_.Target(), grid_.active)) std::swap(left, right);
+    if (grid_.Before(grid_.Target(), grid_.active)) std::swap(left, right);
     for (Panel* p : {left, right}) if (ReadOnly(*p)) return;
     OpenCompare(left->path(), right->path(), [this](const std::vector<SyncOp>& ops, std::function<void()> after) {
         Enqueue({Tr(L"Synchronize"), [=](Hooks& h, Progress& q) { return SyncItems(ops, h, q); },
@@ -1368,7 +1391,7 @@ void MainWindow::CompareText() {
     }
     if (there.empty()) there = files(o, false);
     std::wstring other = there.empty() || SamePath(there[0], here[0]) ? L"" : there[0];
-    if (PanelGrid::Before(grid_.Target(), grid_.active)) OpenTextCompare(other, here[0]);
+    if (grid_.Before(grid_.Target(), grid_.active)) OpenTextCompare(other, here[0]);
     else OpenTextCompare(here[0], other);
 }
 
@@ -1526,11 +1549,16 @@ bool MainWindow::PreTranslate(const MSG& m) {
 }
 
 int MainWindow::OnSplitter(POINT p) const {
-    RECT r = PanelRect(0), all = PanelRect(grid_.Count() - 1);
-    all.left = r.left;
-    all.top = r.top;
+    RECT all{}, r;
+    int right = 0, bottom = PanelRect(grid_.Shows(0) ? 0 : 1).bottom;  // of the left ones and of the upper ones
+    for (int i = 0; i < 4; ++i) {
+        if (!grid_.Shows(i)) continue;
+        r = PanelRect(i);
+        UnionRect(&all, &all, &r);
+        if (!(i & 1) && !grid_.Wide(i)) right = r.right;
+    }
     if (!PtInRect(&all, p)) return 0;
-    int x = p.x - r.right, y = p.y - r.bottom, near_ = S(14);  // the crossing itself would be hard to hit
+    int x = p.x - right, y = p.y - bottom, near_ = S(14);  // the crossing itself would be hard to hit
     bool col = x >= -S(1) && x <= S(9), row = grid_.quad && y >= -S(1) && y <= S(9);
     if ((col || row) && grid_.quad && x >= -near_ && x <= S(8) + near_ && y >= -near_ && y <= S(8) + near_) return 3;
     return col ? 1 : row ? 2 : 0;

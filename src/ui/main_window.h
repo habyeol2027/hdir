@@ -33,6 +33,8 @@ private:
     void SetUp(Panel* p);       // makes its window
     void SetUpLower();          // the third and the fourth one, when they are first needed
     void SetQuad(bool on);      // four panels, or two
+    void ClosePanel(int i);     // only its place on the screen: it is kept for the next time there are four
+    void ShowPanels();          // after their number has changed
     void FitQuad();             // makes a window that is too low for four panels higher
     int MinHeight() const;
     RECT PanelRect(int i) const;
@@ -85,7 +87,11 @@ private:
     std::wstring StatusText();
     Panel& cur() { return *p_[grid_.active]; }
     Panel& target() { return *p_[grid_.Target()]; }
-    std::span<Panel*> Shown() { return {p_, (size_t)grid_.Count()}; }
+    std::vector<Panel*> Shown() {
+        std::vector<Panel*> v;
+        for (int i = 0; i < 4; ++i) if (grid_.Shows(i)) v.push_back(p_[i]);
+        return v;
+    }
     std::span<Panel*> Made() { return {p_, p_[2]->hwnd() ? 4u : 2u}; }  // also those that are hidden
 
     HWND hwnd_ = nullptr;
@@ -95,6 +101,7 @@ private:
     int split_ = 500, splitRows_ = 500;  // the share of the left ones and of the upper ones, in 1/1000
     int sizing_ = 0;  // what OnSplitter said
     bool ready_ = false;
+    ULONGLONG closedAt_ = 0;
     ButtonRow btns_;
     Toolbar toolbar_;
     DropTarget toolDrop_;
