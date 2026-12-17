@@ -8,6 +8,7 @@
 #include "core/panel_grid.h"
 #include "core/path_util.h"
 #include "core/settings.h"
+#include "core/tab_widths.h"
 
 using namespace core;
 static int fails = 0, checks = 0;
@@ -126,12 +127,28 @@ static void TestKept() {
     CHECK(DeleteFileW(file.c_str()));
 }
 
+static void TestTabs() {
+    using V = std::vector<int>;
+    CHECK(TabWidths({80, 170, 120}, 400, 0, 100) == V({80, 170, 120}) && TabWidths({90}, 400, 0, 100) == V({90}));
+    CHECK(TabWidths({80, 170, 120}, 300, 0, 100) == V({80, 110, 110}));  // the short one keeps its width
+    CHECK(TabWidths({170, 170, 170}, 180, 1, 100) == V({40, 100, 40}));  // the open one stays readable
+    CHECK(TabWidths({170, 80, 170}, 180, 1, 100) == V({50, 80, 50}));
+    CHECK(TabWidths({170, 170}, 60, 0, 100) == V({60, 0}) && TabWidths({170, 170}, -5, 1, 100) == V({0, 0}));
+    for (int room = 0; room < 1000; room += 7)
+        for (int open = 0; open < 5; ++open) {
+            int sum = 0;
+            for (int w : TabWidths({80, 95, 170, 133, 170}, room, open, 100)) sum += w;
+            CHECK(sum <= room && (room < 648 || sum == 648));
+        }
+}
+
 int wmain() {
     TestTwo();
     TestFour();
     TestThree();
     TestClose();
     TestKept();
+    TestTabs();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
