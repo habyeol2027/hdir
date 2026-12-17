@@ -256,7 +256,7 @@ void FileList::Find(wchar_t c) {
 
 FileList::Edges FileList::Columns(int w) const {
     using W = core::ColumnWidths;
-    const W& c = g.columns;
+    const W& c = columns;
     int size = S(c.size), date = S(c.date), name = c.name ? S(c.name) : std::max(S(W::kReadable), w - size - date);
     return {name - left_, name + size - left_, name + size + date - left_};
 }
@@ -642,8 +642,8 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             break;
         case WM_MOUSEMOVE: {
             if (sizing_) {
-                g.columns = sizedFrom_.Drag(sizing_, MulDiv(GET_X_LPARAM(l) - press_.x, 96, (int)g.dpi), sizedIn_);
-                if (onColumns) onColumns();
+                columns = sizedFrom_.Drag(sizing_, MulDiv(GET_X_LPARAM(l) - press_.x, 96, (int)g.dpi), sizedIn_);
+                MetricsChanged();
                 return 0;
             }
             if (pressed_ && (w & MK_LBUTTON) &&
@@ -675,7 +675,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 GetClientRect(hwnd_, &r);
                 if (auto line = HeadLine(x, y)) {
                     sizing_ = line;
-                    sizedFrom_ = g.columns;
+                    sizedFrom_ = columns;
                     press_ = {x, y};
                     sizedIn_ = MulDiv(r.right, 96, (int)g.dpi);
                     SetCapture(hwnd_);
@@ -720,8 +720,8 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         case WM_LBUTTONDBLCLK: {
             if (HeadLine(GET_X_LPARAM(l), GET_Y_LPARAM(l))) {  // back to the usual widths
-                g.columns = {};
-                if (onColumns) onColumns();
+                columns = {};
+                MetricsChanged();
                 return 0;
             }
             if (GET_Y_LPARAM(l) < HeadH()) return Handle(WM_LBUTTONDOWN, w, l);

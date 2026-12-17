@@ -133,10 +133,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     grid_.quad = set_.GetInt("quad", 0) != 0;
     if (grid_.quad) grid_.closed = std::clamp(set_.GetInt("closedPanel", -1), -1, 3);
     if ((grid_.closed == 0 && !o.left.empty()) || (grid_.closed == 1 && !o.right.empty())) grid_.closed = -1;  // asked for
-    const core::ColumnWidths usual;
-    g.columns.size = std::clamp(set_.GetInt("sizeWidth", usual.size), usual.kMin, usual.kMaxWidth);
-    if (int n = set_.GetInt("nameWidth", 0); n > 0) g.columns.name = std::clamp(n, usual.kMinName, usual.kMaxWidth);
-    g.columns.date = std::clamp(set_.GetInt("dateWidth", usual.date), usual.kMin, usual.kMaxWidth);
+    for (std::string key : {"nameWidth", "sizeWidth", "dateWidth"})  // earlier versions had the same for all panels
+        for (std::string panel : kPanelKeys) if (set_.Has(key) && !set_.Has(panel + key)) set_.Set(panel + key, set_.Get(key));
     editor_ = set_.Get("editor");
     g.git = set_.GetInt("git", 1) != 0;
     toolbar_.visible = set_.GetInt("toolbar", 1) != 0;
@@ -239,7 +237,6 @@ void MainWindow::SetUp(Panel* p) {
     };
     p->onDrop = [this](const Names& f, const std::wstring& d, bool m) { Dropped(f, d, m); };
     p->onFavourites = [this] { for (Panel* q : Made()) q->FavouritesChanged(); };
-    p->list().onColumns = [this] { for (Panel* q : Made()) q->list().MetricsChanged(); };
     p->onChange = [this, p] {
         if (p == &cur()) {
             UpdateButtons();
@@ -310,9 +307,6 @@ void MainWindow::Save() {
     s.SetInt("splitRows", splitRows_);
     s.SetInt("quad", grid_.quad);
     s.SetInt("closedPanel", grid_.closed);
-    s.SetInt("sizeWidth", g.columns.size);
-    s.SetInt("dateWidth", g.columns.date);
-    s.SetInt("nameWidth", g.columns.name);
     s.SetInt("activePanel", grid_.active);
     s.SetInt("git", g.git);
     s.SetInt("toolbar", toolbar_.visible);

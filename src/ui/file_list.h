@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/columns.h"
 #include "core/filter.h"
 #include "core/grid.h"
 #include "ui/app.h"
@@ -19,7 +20,7 @@ public:
     std::function<void(int)> onOpenTab;  // the middle button
     std::function<void()> onFocus, onChange;
     std::function<void(core::SortBy)> onSort;
-    std::function<void()> onColumns;  // g.columns has changed
+    core::ColumnWidths columns;  // each list has widths of its own
     std::function<void(const std::wstring& from, const std::wstring& to)> onRename;
     std::function<void(POINT screen, bool background)> onMenu;
     std::function<void()> onDrag, onEscape;
