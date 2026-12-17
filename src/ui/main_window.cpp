@@ -114,7 +114,7 @@ static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
     {&FOLDERID_Desktop, Mark(L"Desktop")}, {&FOLDERID_Downloads, Mark(L"Downloads")}, {&FOLDERID_Documents, Mark(L"Documents")}};
 
 static int TopH() { return S(48); }
-static int BottomH() { return S(44); }
+static int BottomH() { return S(32); }
 static const char* const kPanelKeys[] = {"left.", "right.", "panel3.", "panel4."};  // in the settings file
 
 bool MainWindow::Create(const StartOptions& o, int show) {
@@ -495,18 +495,18 @@ void MainWindow::Layout() {
     int end = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, CW - S(54) - S(188)) : toolbar_.Layout(x, y, h, x);
     search_ = {end + S(8), y, CW - S(54), y + h};
 
-    int by = CH - BottomH() + S(6);
+    int by = CH - BottomH() + S(3), bh = S(26);
     x = S(10);
     for (int id : {C_VIEW, C_EDIT, C_COPY, C_MOVE, C_NEWDIR, C_DELETE}) {
         if (id == C_COPY || id == C_DELETE) x += S(13);  // room for a separator
-        btns_.Find(id)->rc = {x, by, x + S(56), by + h};
+        btns_.Find(id)->rc = {x, by, x + S(56), by + bh};
         x += S(58);
     }
-    btns_.Find(C_QUICK_MENU)->rc = {CW - S(42), by, CW - S(10), by + h};
-    status_ = {x + S(12), by, CW - S(54), by + h};
+    btns_.Find(C_QUICK_MENU)->rc = {CW - S(42), by, CW - S(10), by + bh};
+    status_ = {x + S(12), by, CW - S(54), by + bh};
     btns_.Find(C_CANCEL_JOBS)->rc = {};
     if (jobs_.busy()) {
-        btns_.Find(C_CANCEL_JOBS)->rc = {CW - S(78), by, CW - S(46), by + h};
+        btns_.Find(C_CANCEL_JOBS)->rc = {CW - S(78), by, CW - S(46), by + bh};
         status_.right = CW - S(84);
     }
     btns_.UpdateTips();
