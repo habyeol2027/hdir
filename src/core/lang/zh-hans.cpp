@@ -623,6 +623,8 @@ const Translation kChineseSimplified[] = {
     // ui/quick_menu.cpp
     {L"Quick menu", L"快捷菜单"},
     {L"Control Panel", L"控制面板"},
+    {L"Device Manager", L"设备管理器"},
+    {L"Task Manager", L"任务管理器"},
     {L"Notepad", L"记事本"},
     {L"Calculator", L"计算器"},
     {L"Paint", L"画图"},

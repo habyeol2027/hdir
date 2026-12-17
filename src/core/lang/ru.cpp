@@ -623,6 +623,8 @@ const Translation kRussian[] = {
     // ui/quick_menu.cpp
     {L"Quick menu", L"Быстрое меню"},
     {L"Control Panel", L"Панель управления"},
+    {L"Device Manager", L"Диспетчер устройств"},
+    {L"Task Manager", L"Диспетчер задач"},
     {L"Notepad", L"Блокнот"},
     {L"Calculator", L"Калькулятор"},
     {L"Paint", L"Paint"},

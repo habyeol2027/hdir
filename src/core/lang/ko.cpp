@@ -623,6 +623,8 @@ const Translation kKorean[] = {
     // ui/quick_menu.cpp
     {L"Quick menu", L"퀵 메뉴"},
     {L"Control Panel", L"제어판"},
+    {L"Device Manager", L"장치 관리자"},
+    {L"Task Manager", L"작업 관리자"},
     {L"Notepad", L"메모장"},
     {L"Calculator", L"계산기"},
     {L"Paint", L"그림판"},

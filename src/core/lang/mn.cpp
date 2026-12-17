@@ -623,6 +623,8 @@ const Translation kMongolian[] = {
     // ui/quick_menu.cpp
     {L"Quick menu", L"Шуурхай цэс"},
     {L"Control Panel", L"Удирдлагын самбар"},
+    {L"Device Manager", L"Төхөөрөмжийн менежер"},
+    {L"Task Manager", L"Даалгаврын менежер"},
     {L"Notepad", L"Тэмдэглэлийн дэвтэр"},
     {L"Calculator", L"Тооны машин"},
     {L"Paint", L"Paint"},

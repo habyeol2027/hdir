@@ -623,6 +623,8 @@ const Translation kSpanish[] = {
     // ui/quick_menu.cpp
     {L"Quick menu", L"Menú rápido"},
     {L"Control Panel", L"Panel de control"},
+    {L"Device Manager", L"Administrador de dispositivos"},
+    {L"Task Manager", L"Administrador de tareas"},
     {L"Notepad", L"Bloc de notas"},
     {L"Calculator", L"Calculadora"},
     {L"Paint", L"Paint"},

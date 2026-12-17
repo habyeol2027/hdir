@@ -623,6 +623,8 @@ const Translation kGerman[] = {
     // ui/quick_menu.cpp
     {L"Quick menu", L"Schnellmenü"},
     {L"Control Panel", L"Systemsteuerung"},
+    {L"Device Manager", L"Geräte-Manager"},
+    {L"Task Manager", L"Task-Manager"},
     {L"Notepad", L"Editor"},
     {L"Calculator", L"Rechner"},
     {L"Paint", L"Paint"},

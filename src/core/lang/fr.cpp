@@ -623,6 +623,8 @@ const Translation kFrench[] = {
     // ui/quick_menu.cpp
     {L"Quick menu", L"Menu rapide"},
     {L"Control Panel", L"Panneau de configuration"},
+    {L"Device Manager", L"Gestionnaire de périphériques"},
+    {L"Task Manager", L"Gestionnaire des tâches"},
     {L"Notepad", L"Bloc-notes"},
     {L"Calculator", L"Calculatrice"},
     {L"Paint", L"Paint"},
