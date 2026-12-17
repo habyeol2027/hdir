@@ -49,10 +49,18 @@ struct PanelGrid {
         if (!on) active &= 1;  // the one above it; the lower row goes away
     }
     void Pin(int i) { pinned = pinned == i ? -1 : i; }
-    // The active panel and the target have changed places. Both roles go with the panels.
+    // The panel that the active one changes places with: the other one of its row or, if rows, the one above or
+    // below it. A wide one is above or below both, and goes with the left one. -1: there is none.
+    int Across(bool rows) const {
+        if (!rows) return Shows(active ^ 1) ? active ^ 1 : -1;
+        if (!quad) return -1;
+        if (Wide(active)) return Beside(active);
+        return Shows(active ^ 2) ? active ^ 2 : active ^ 3;
+    }
+    // The active panel and panel t have changed places. Being active and being pinned go with the panels.
     // Returns the two places.
-    std::pair<int, int> Swap() {
-        int a = active, t = Target();
+    std::pair<int, int> Swap(int t) {
+        int a = active;
         if (quad && pinned == t) pinned = a;
         else if (quad && pinned == a) pinned = t;
         active = t;

@@ -27,7 +27,8 @@ static void TestTwo() {
             auto g = Grid(false, a, pin);
             CHECK(g.Count() == 2 && g.Target() == !a && g.Preview() == !a && g.Next(1) == !a && g.Next(-1) == !a);
             CHECK(g.Side(0) == 0 && g.Side(1) == 1 && g.Heading() == (a ? 180 : 0));
-            g.Swap();
+            CHECK(g.Across(false) == !a && g.Across(true) == -1);
+            g.Swap(!a);
             CHECK(g.active == !a && g.pinned == pin);
         }
 }
@@ -79,10 +80,14 @@ static void TestSwap() {
     for (int a = 0; a < 4; ++a)
         for (int pin = -1; pin < 4; ++pin) {
             auto g = Grid(true, a, pin);
-            int t = g.Target();
-            CHECK(g.Swap() == std::pair(a, t) && g.active == t && g.Target() == a);
-            g.Swap();  // and back
-            CHECK(g.active == a && g.pinned == pin && g.Target() == t);
+            for (bool rows : {false, true}) {
+                int t = g.Across(rows);
+                CHECK(t == (rows ? a ^ 2 : a ^ 1));
+                CHECK(g.Swap(t) == std::pair(a, t) && g.active == t && g.Across(rows) == a);
+                CHECK(g.pinned == (pin == a ? t : pin == t ? a : pin));  // it goes with its panel
+                g.Swap(a);  // and back
+                CHECK(g.active == a && g.pinned == pin);
+            }
         }
 }
 
@@ -125,7 +130,10 @@ static void TestThree() {
                     }
                     CHECK(seen.size() == 3 && !seen.count(c) && g.active == a);
                 }
-                CHECK(g.Swap() == std::pair(a, t) && g.active == t && g.Shows(g.Target()));
+                CHECK(g.Across(false) == (a == wide ? -1 : a ^ 1));
+                int o = g.Across(true);
+                CHECK(o == (a == wide ? other : wide));
+                CHECK(g.Swap(o) == std::pair(a, o) && g.active == o && g.Shows(g.Target()));
             }
     }
 }

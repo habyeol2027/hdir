@@ -28,7 +28,7 @@ static std::wstring Order(const ToolItems& v) {
 
 static void TestSettings() {
     Settings none;
-    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 10);
+    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 12);
 
     ToolItems v = DefaultTools();
     v.push_back(ToolFor(L"C:\\한글=폴더", true));
@@ -49,17 +49,22 @@ static void TestSettings() {
     SaveTools(empty, {});
     CHECK(LoadTools(empty).empty());
 
-    // Saved by a version without the button for four panels.
+    // Saved by a version without the buttons for four panels and for swapping them.
     Settings old;
     old.SetInt("tools", 3);
     old.Set("tool0", L"command:quickview");
     old.Set("tool1", L"separator");
     old.Set("tool2", L"command:pack");
-    CHECK(Order(LoadTools(old)) == L"quickviewquad|pack");
+    CHECK(Order(LoadTools(old)) == L"quickviewquadswapswaprows|pack");
     old.Set("tool0", L"command:search");
-    CHECK(Order(LoadTools(old)) == L"search|packquad");
+    CHECK(Order(LoadTools(old)) == L"search|packquadswapswaprows");
     old.Set("tool0", L"command:quad");
-    CHECK(Order(LoadTools(old)) == L"quad|pack");
+    CHECK(Order(LoadTools(old)) == L"quadswapswaprows|pack");
+    old.SetInt("toolsVersion", 1);
+    old.Set("tool0", L"command:quickview");  // the one for four panels was removed
+    CHECK(Order(LoadTools(old)) == L"quickview|packswapswaprows");
+    old.Set("tool0", L"command:swap");
+    CHECK(Order(LoadTools(old)) == L"swapswaprows|pack");
     old.SetInt("tools", 0);
     CHECK(LoadTools(old).empty());
     Settings removed;  // taken away by the user: not added again
@@ -67,7 +72,7 @@ static void TestSettings() {
     CHECK(Order(LoadTools(removed)) == L"quickview");
 
     Settings bad;
-    bad.SetInt("toolsVersion", 1);
+    bad.SetInt("toolsVersion", 2);
     bad.SetInt("tools", 1000000);
     bad.Set("tool0", L"nonsense:x");
     bad.Set("tool1", L"folder:");
@@ -132,7 +137,7 @@ static void TestIcons() {
     const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"quickview", L"multirename", L"compare", L"difftext",
         L"diskusage", L"pack", L"unpack", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
         L"copyname", L"clipcopy", L"clipcut", L"paste", L"undo", L"recent", L"favourites", L"filter", L"sidebar", L"thumbnails", L"newtab", L"swap",
-        L"hidden", L"git", L"quad", L"server"};
+        L"hidden", L"git", L"quad", L"server", L"swaprows"};
     for (auto* n : names)
         for (int px : {20, 25, 30, 40, 60}) {
             auto v = DrawIcon(n, px);
