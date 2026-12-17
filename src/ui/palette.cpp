@@ -45,7 +45,7 @@ public:
     }
 
 private:
-    static constexpr int kRows = 13;
+    static constexpr int kRows = 15;
     static int RowH() { return S(28); }
     static int EditH() { return S(42); }
 
@@ -97,26 +97,38 @@ private:
         }
         shown_.insert(shown_.end(), rest.begin(), rest.end());
         for (size_t i = own; i < exact.size(); ++i) shown_.push_back(exact[i]);
-        cursor_ = top_ = wheel_ = 0;
+        // Each group once, in the order of the best match of each.
+        std::vector<std::wstring> groups;
+        for (auto& i : shown_) if (std::find(groups.begin(), groups.end(), i.group) == groups.end()) groups.push_back(i.group);
+        rows_.clear();
+        for (auto& name : groups) {
+            rows_.push_back({-1, name});
+            for (size_t i = 0; i < shown_.size(); ++i) if (shown_[i].group == name) rows_.push_back({(int)i, L""});
+        }
+        top_ = wheel_ = 0;
+        cursor_ = rows_.empty() ? 0 : 1;
         if (GetCapture() == hwnd_) ReleaseCapture();
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 
     void Move(int d) {
-        int n = (int)shown_.size();
+        int n = (int)rows_.size();
         if (!n) return;
-        cursor_ = std::clamp(cursor_ + d, 0, n - 1);
-        top_ = std::clamp(top_, cursor_ - kRows + 1, cursor_);
+        cursor_ = std::clamp(cursor_ + d, 1, n - 1);  // the first row is a heading, the last one never is
+        if (Heading(cursor_)) cursor_ += d < 0 ? -1 : 1;
+        top_ = std::clamp(top_, cursor_ - kRows + 1, Heading(cursor_ - 1) ? cursor_ - 1 : cursor_);
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 
+    bool Heading(int row) const { return rows_[(size_t)row].item < 0; }
+
     // ---- Scrolling ----
 
-    int MaxTop() const { return std::max(0, (int)shown_.size() - kRows); }
+    int MaxTop() const { return std::max(0, (int)rows_.size() - kRows); }
     int BarW() const { return MaxTop() ? S(14) : 0; }  // what the mouse can take hold of; drawn narrower
     void Thumb(int& y, int& h) const {
         int all = kRows * RowH();
-        h = std::max(S(28), MulDiv(all, kRows, (int)shown_.size()));
+        h = std::max(S(28), MulDiv(all, kRows, (int)rows_.size()));
         y = EditH() + S(3) + MulDiv(all - h, top_, std::max(1, MaxTop()));
     }
     bool OnBar(POINT p) const {
@@ -125,8 +137,11 @@ private:
         return p.x >= r.right - BarW() && p.y >= EditH();
     }
     void ScrollTo(int top) {
+        if (rows_.empty()) return;
         top_ = std::clamp(top, 0, MaxTop());
-        cursor_ = std::clamp(cursor_, top_, top_ + kRows - 1);  // Enter must not run what is out of sight
+        int last = std::min(top_ + kRows, (int)rows_.size()) - 1;
+        cursor_ = std::clamp(cursor_, top_, last);  // Enter must not run what is out of sight
+        if (Heading(cursor_)) cursor_ += cursor_ < last ? 1 : -1;
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
     void DragTo(int mouseY) {
@@ -137,8 +152,8 @@ private:
     }
 
     void Run(int i) {
-        if (i < 0 || i >= (int)shown_.size()) return;
-        auto run = shown_[i].run;
+        if (i < 0 || i >= (int)rows_.size() || Heading(i)) return;
+        auto run = shown_[(size_t)rows_[(size_t)i].item].run;
         closing_ = true;
         SetForegroundWindow(g.main);
         DestroyWindow(hwnd_);  // deletes this
@@ -152,16 +167,17 @@ private:
         Text(p.dc, L"\xE721", {S(14), 0, S(36), EditH()}, t.dim, g.glyph);
         Fill(p.dc, {1, EditH() - 1, p.rc.right - 1, EditH()}, t.border);
         if (shown_.empty()) Text(p.dc, Tr(L"Nothing matches."), {S(16), EditH() + S(8), p.rc.right, EditH() + S(36)}, t.dim, g.font);
-        int groups = S(86);  // the column of the groups
-        for (int i = top_; i < (int)shown_.size() && i < top_ + kRows; ++i) groups = std::max(groups, TextWidth(p.dc, shown_[i].group, g.font));
-        for (int i = top_; i < (int)shown_.size() && i < top_ + kRows; ++i) {
-            auto& x = shown_[i];
+        for (int i = top_; i < (int)rows_.size() && i < top_ + kRows; ++i) {
             RECT r{S(5), EditH() + S(3) + (i - top_) * RowH(), p.rc.right - std::max(S(5), BarW()), 0};
             r.bottom = r.top + RowH();
+            int right = r.right - S(10), left = r.left + S(24);
+            if (Heading(i)) {
+                if (i) Fill(p.dc, {r.left + S(10), r.top, right, r.top + std::max(1, S(1))}, t.border);
+                Text(p.dc, rows_[(size_t)i].heading, {r.left + S(10), r.top, right, r.bottom}, t.dim, g.bold);
+                continue;
+            }
             if (i == cursor_) Round(p.dc, r, t.accentBg, t.accentBg, 3);
-            bool head = i == top_ || shown_[i - 1].group != x.group;
-            if (head) Text(p.dc, x.group, {r.left + S(10), r.top, r.left + S(10) + groups, r.bottom}, t.dim, g.font);
-            int right = r.right - S(10), left = r.left + groups + S(14);
+            auto& x = shown_[(size_t)rows_[(size_t)i].item];
             int dw = x.detail.empty() ? 0 : std::min(TextWidth(p.dc, x.detail, g.font), (right - left) / 2);
             Text(p.dc, x.title, {left, r.top, right - dw - S(12), r.bottom}, t.text, g.font);
             if (dw) Text(p.dc, x.detail, {right - dw, r.top, right, r.bottom}, t.dim, g.font, DT_RIGHT);
@@ -220,7 +236,7 @@ private:
                 }
                 if (overBar_) return 0;
                 int y = pt.y - EditH() - S(3), i = top_ + y / RowH();
-                if (moved && y >= 0 && i < (int)shown_.size() && i != cursor_) { cursor_ = i; InvalidateRect(hwnd_, nullptr, FALSE); }
+                if (moved && y >= 0 && i < (int)rows_.size() && i != cursor_ && !Heading(i)) { cursor_ = i; InvalidateRect(hwnd_, nullptr, FALSE); }
                 return 0;
             }
             case WM_APP: Run((int)w); return 0;
@@ -237,7 +253,9 @@ private:
     HWND hwnd_ = nullptr, edit_ = nullptr;
     std::vector<PaletteItem> items_, shown_;
     std::function<std::vector<PaletteItem>(const std::wstring&)> dynamic_;
-    int cursor_ = 0, top_ = 0, wheel_ = 0;
+    struct Row { int item; std::wstring heading; };  // item: an index into shown_, or -1 for a heading
+    std::vector<Row> rows_;
+    int cursor_ = 0, top_ = 0, wheel_ = 0;  // cursor_, top_: rows
     int grab_ = -1;  // while the scroll bar is held: how far down on it
     bool overBar_ = false;
     POINT last_{-1, -1};
