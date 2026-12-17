@@ -35,7 +35,7 @@ public:
         edit_ = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, S(38), S(11), w - S(50), S(20), hwnd_, nullptr,
                                 GetModuleHandleW(nullptr), nullptr);
         SendMessageW(edit_, WM_SETFONT, (WPARAM)g.font, 0);
-        SendMessageW(edit_, EM_SETCUEBANNER, TRUE, (LPARAM)Tr(L"Commands, files, favorites, folder paths"));
+        SendMessageW(edit_, EM_SETCUEBANNER, TRUE, (LPARAM)Tr(L"Files, favorites, recent folders, folder paths"));
         ApplyThemeTo(edit_);
         SetWindowSubclass(edit_, EditProc, 1, (DWORD_PTR)this);
         Filter();
@@ -91,7 +91,7 @@ private:
         while (own < exact.size() && exact[own].whenTyped) ++own;  // those that go on top
         for (size_t i = 0; i < own; ++i) shown_.push_back(exact[i]);
         for (auto& i : items_) {
-            if (f.empty() ? i.whenTyped : !f.Match(i.title + L" " + i.group + L" " + i.find)) continue;
+            if (f.empty() ? i.whenTyped : !f.Match(i.title + L" " + i.group)) continue;
             bool starts = !f.empty() && i.title.size() >= q.size() && !_wcsnicmp(i.title.c_str(), q.c_str(), q.size());
             if (starts) shown_.push_back(i); else rest.push_back(i);
         }

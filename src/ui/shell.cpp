@@ -50,9 +50,16 @@ HRESULT GetItems(HWND hwnd, const std::wstring& dir, const Names& names, REFIID 
     return hr;
 }
 
+constexpr ULONG_PTR OUR_MENU = 0x48446972;
+
 // Shell extensions draw and fill their submenus through these messages.
 LRESULT CALLBACK MenuProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR data) {
     auto* cm = (IContextMenu*)data;
+    MENUINFO i{};
+    i.cbSize = sizeof i;
+    i.fMask = MIM_MENUDATA;
+    if (m == WM_INITMENUPOPUP && GetMenuInfo((HMENU)w, &i) && i.dwMenuData == OUR_MENU)
+        return 0;  // an extension might take it for its own and fill it
     if (m == WM_INITMENUPOPUP || m == WM_DRAWITEM || m == WM_MEASUREITEM || m == WM_MENUCHAR) {
         Com<IContextMenu3> c3;
         Com<IContextMenu2> c2;
@@ -72,7 +79,7 @@ std::wstring VerbOf(IContextMenu* cm, UINT id) {
     return v;
 }
 
-constexpr UINT FIRST = 1, LAST = 0x6FFF, OWN_PASTE = 0x7001, OWN_NEW = 0x7002, OWN_REFRESH = 0x7003, OWN_FILE = 0x7004, OWN_TAB = 0x7005;
+constexpr UINT FIRST = 1, LAST = 0x6FFF, OWN_PASTE = 0x7001, OWN_NEW = 0x7002, OWN_REFRESH = 0x7003, OWN_FILE = 0x7004, OWN_TAB = 0x7005, OWN_ITEMS = 0x7100;
 
 UINT Track(HWND hwnd, IContextMenu* cm, HMENU menu, POINT p) {
     SetWindowSubclass(hwnd, MenuProc, 77, (DWORD_PTR)cm);
@@ -119,7 +126,26 @@ Names FilesOf(IDataObject* d) {
 
 }  // namespace
 
-MenuResult ShowItemMenu(HWND hwnd, const std::wstring& dir, const Names& names, POINT p) {
+void AddItems(HMENU menu, int at, const std::vector<OwnItem>& items, int firstId) {
+    for (auto& i : items) {
+        if (i.sub.empty()) {
+            InsertMenuW(menu, at, MF_BYPOSITION | MF_STRING, (UINT_PTR)(firstId + i.id), i.text.c_str());
+            if (i.checked) CheckMenuRadioItem(menu, at, at, at, MF_BYPOSITION);
+        } else {
+            HMENU sub = CreatePopupMenu();
+            MENUINFO mi{};
+            mi.cbSize = sizeof mi;
+            mi.fMask = MIM_MENUDATA;
+            mi.dwMenuData = OUR_MENU;
+            SetMenuInfo(sub, &mi);
+            AddItems(sub, 0, i.sub, firstId);
+            InsertMenuW(menu, at, MF_BYPOSITION | MF_POPUP, (UINT_PTR)sub, i.text.c_str());
+        }
+        ++at;
+    }
+}
+
+MenuResult ShowItemMenu(HWND hwnd, const std::wstring& dir, const Names& names, POINT p, const std::vector<OwnItem>& own, int& chosen) {
     Com<IContextMenu> cm;
     if (FAILED(GetItems(hwnd, dir, names, IID_IContextMenu, cm.out()))) {
         ShowStatus(Tr(L"The menu cannot be opened."));
@@ -133,8 +159,16 @@ MenuResult ShowItemMenu(HWND hwnd, const std::wstring& dir, const Names& names, 
         bool folder = attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY);
         // Windows has such a command only for its own windows.
         if (folder) InsertMenuW(menu, 1, MF_BYPOSITION | MF_STRING, OWN_TAB, Keyed(Tr(L"Open in a new tab"), L"Ctrl+Enter").c_str());
+        // Ours go below the shell's "Copy", which is near the end.
+        int at = GetMenuItemCount(menu);
+        for (int i = at - 1; i >= 0; --i) {
+            UINT m = GetMenuItemID(menu, i);
+            if (m >= FIRST && m <= LAST && !_wcsicmp(VerbOf(cm.p, m - FIRST).c_str(), L"copy")) { at = i + 1; break; }
+        }
+        AddItems(menu, at, own, OWN_ITEMS);
         UINT id = Track(hwnd, cm.p, menu, p);
-        if (id == OWN_TAB) r = MenuResult::OpenTab;
+        if (id >= OWN_ITEMS) { r = MenuResult::Own; chosen = (int)(id - OWN_ITEMS); }
+        else if (id == OWN_TAB) r = MenuResult::OpenTab;
         else if (id) {
             std::wstring v = VerbOf(cm.p, id - FIRST);
             if (!_wcsicmp(v.c_str(), L"delete")) r = MenuResult::Delete;
@@ -147,7 +181,7 @@ MenuResult ShowItemMenu(HWND hwnd, const std::wstring& dir, const Names& names, 
     return r;
 }
 
-MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT p) {
+MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT p, const std::vector<OwnItem>& own, int& chosen) {
     Com<IShellFolder> f;
     Com<IContextMenu> cm;
     HMENU menu = CreatePopupMenu();
@@ -156,11 +190,14 @@ MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT p) {
     AppendMenuW(menu, MF_STRING, OWN_FILE, Keyed(Tr(L"New file"), L"Shift+F4").c_str());
     AppendMenuW(menu, MF_STRING, OWN_REFRESH, Keyed(Tr(L"Refresh"), L"Ctrl+R").c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AddItems(menu, GetMenuItemCount(menu), own, OWN_ITEMS);
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    const int ours = GetMenuItemCount(menu);
     UINT id = 0;
     if (SUCCEEDED(BindFolder(dir, &f.p)) && SUCCEEDED(f->CreateViewObject(hwnd, IID_IContextMenu, cm.out())) &&
-        SUCCEEDED(cm->QueryContextMenu(menu, 5, FIRST, LAST, CMF_NORMAL))) {
+        SUCCEEDED(cm->QueryContextMenu(menu, ours, FIRST, LAST, CMF_NORMAL))) {
         // Ours replaces the shell's paste, which would bypass undo.
-        for (int i = GetMenuItemCount(menu) - 1; i >= 5; --i) {
+        for (int i = GetMenuItemCount(menu) - 1; i >= ours; --i) {
             UINT m = GetMenuItemID(menu, i);
             if (m < FIRST || m > LAST) continue;
             std::wstring v = VerbOf(cm.p, m - FIRST);
@@ -174,6 +211,7 @@ MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT p) {
         id = (UINT)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd, nullptr);
     }
     DestroyMenu(menu);
+    if (id >= OWN_ITEMS) { chosen = (int)(id - OWN_ITEMS); return MenuResult::Own; }
     return id == OWN_PASTE ? MenuResult::Paste : id == OWN_NEW ? MenuResult::NewFolder : id == OWN_FILE ? MenuResult::NewFile
            : id == OWN_REFRESH ? MenuResult::Refresh : MenuResult::None;
 }

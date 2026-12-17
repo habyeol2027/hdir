@@ -54,6 +54,7 @@ private:
                      std::shared_ptr<bool> finished = nullptr);
     void Dropped(const Names& files, const std::wstring& dest, bool move);
     void ItemMenu(POINT screen, bool background);
+    std::vector<OwnItem> ListItems(bool background);
     void Paste();
     void View();
     void EditFile();
@@ -68,7 +69,7 @@ private:
     void Search(const std::wstring& name = L"");
     bool RunFound(HWND owner, FoundAction a, const std::vector<std::wstring>& found, SearchHost::Done done);
     bool AskFolder(HWND owner, const std::wstring& verb, const std::wstring& question, const std::vector<std::wstring>& names, std::wstring& dest);
-    void CommandPalette();
+    void FindBox();
     void Usage();
     void QuickView();        // on or off
     void UpdateQuickView();
