@@ -1904,6 +1904,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_CLOSE:
+            if (CloseMenuFirst(hwnd_)) return 0;
             if (jobs_.busy()) {
                 if (closing_) return 0;
                 Dialog d;

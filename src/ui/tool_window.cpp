@@ -535,7 +535,7 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_TIMER: Message(m, w, l); return 0;
-        case WM_CLOSE: DestroyWindow(hwnd_); return 0;
+        case WM_CLOSE: if (!CloseMenuFirst(hwnd_)) DestroyWindow(hwnd_); return 0;
     }
     if (m >= WM_APP && m < 0xC000) { Message(m, w, l); return 0; }
     return DefWindowProcW(hwnd_, m, w, l);
