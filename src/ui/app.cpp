@@ -189,6 +189,17 @@ std::wstring FileTypes(std::initializer_list<std::pair<std::wstring, const wchar
     return s + L'\0';
 }
 
+// A menu runs a message loop of its own, which does not end when its window is destroyed. The code that
+// opened the menu goes on after it as well, and must still find its window.
+bool CloseMenuFirst(HWND h) {
+    GUITHREADINFO i{};
+    i.cbSize = sizeof i;
+    if (!GetGUIThreadInfo(GetCurrentThreadId(), &i) || !(i.flags & GUI_INMENUMODE)) return false;
+    EndMenu();
+    PostMessageW(h, WM_CLOSE, 0, 0);
+    return true;
+}
+
 void ShowStatus(const std::wstring& t) {
     auto* p = new std::wstring(t);
     if (!PostMessageW(g.main, WM_APP_MESSAGE, 0, (LPARAM)p)) delete p;

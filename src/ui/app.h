@@ -48,6 +48,7 @@ void InitDarkMode();               // before the first window is created
 void UpdateTheme();                // recomputes g.th from g.mode and Windows
 void UpdateFonts();                // after g.dpi changes
 void ChangeLanguageFont();         // after the language changes, for all windows
+bool CloseMenuFirst(HWND h);       // for WM_CLOSE. true: a menu was open, and WM_CLOSE comes again once it is gone
 void ScaleWindow(HWND h, UINT oldDpi);  // resizes a window of its own after g.dpi changes
 void ApplyThemeTo(HWND control);   // scroll bars and common controls
 void ApplyTitleBar(HWND top);

@@ -1221,6 +1221,7 @@ LRESULT Viewer::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_CAPTURECHANGED: selecting_ = false; return 0;
         case WM_MOUSELEAVE: btns_.MouseLeave(); return 0;
         case WM_CLOSE:
+            if (CloseMenuFirst(hwnd_)) return 0;
             SetForegroundWindow(g.main);
             DestroyWindow(hwnd_);
             return 0;
