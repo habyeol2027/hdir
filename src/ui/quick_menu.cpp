@@ -19,13 +19,14 @@ using namespace core;
 // app: what the Start menu knows it by where it is an app of the store. The file in System32 then only starts that
 // one, with an old icon or none, and for some there is no such file.
 static const struct { Msg name; const wchar_t *file, *app; } kBuiltIn[] = {
-    {Mark(L"Control Panel"), L"control.exe", L""},
-    {Mark(L"Device Manager"), L"devmgmt.msc", L""},
-    {Mark(L"Task Manager"), L"Taskmgr.exe", L""},
     {Mark(L"Notepad"), L"notepad.exe", L"Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"},
     {Mark(L"Calculator"), L"calc.exe", L"Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"},
     {Mark(L"Paint"), L"mspaint.exe", L"Microsoft.Paint_8wekyb3d8bbwe!App"},
+    {Mark(L"Control Panel"), L"control.exe", L""},
+    {Mark(L"Device Manager"), L"devmgmt.msc", L""},
+    {Mark(L"Task Manager"), L"Taskmgr.exe", L""},
 };
+constexpr size_t kTools = 3;  // from here on the tools of Windows, below a line
 
 // With its full path, so that a file of that name in the open folder is never run instead.
 static std::wstring FileOf(const wchar_t* file) {
@@ -111,7 +112,10 @@ bool QuickMenu(HWND owner, POINT corner, ToolItems& own, const std::function<voi
         if (i.hbmpItem) pictures.push_back(i.hbmpItem);
         InsertMenuItemW(to, GetMenuItemCount(to), TRUE, &i);
     };
-    for (size_t i = 0; i < std::size(kBuiltIn); ++i) add(m, BUILTIN + i, Tr(kBuiltIn[i].name), IconOfApp(kBuiltIn[i].app, FileOf(kBuiltIn[i].file)));
+    for (size_t i = 0; i < std::size(kBuiltIn); ++i) {
+        if (i == kTools) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        add(m, BUILTIN + i, Tr(kBuiltIn[i].name), IconOfApp(kBuiltIn[i].app, FileOf(kBuiltIn[i].file)));
+    }
     if (!own.empty()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     for (size_t i = 0; i < own.size(); ++i) {
         add(m, OWN + i, Escaped(NameOf(own[i])), IconOfFile(own[i].target));
