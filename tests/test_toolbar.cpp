@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <set>
 
+#include "core/command_line.h"
 #include "core/icon_art.h"
 #include "core/path_util.h"
 #include "core/terminal.h"
@@ -184,7 +185,42 @@ static void TestTerminal() {
     CHECK(PowerShellArguments(L"C:\\a[b").find(there) != std::wstring::npos);
 }
 
+static void TestCommands() {
+    wchar_t tmp[MAX_PATH], sys[MAX_PATH], path[4096];
+    GetTempPathW(MAX_PATH, tmp);
+    GetSystemDirectoryW(sys, MAX_PATH);
+    GetEnvironmentVariableW(L"PATH", path, 4096);
+    const std::wstring root = NormalizePath(tmp) + L"\\hdir_command_" + std::to_wstring(GetCurrentProcessId()), here = root + L"\\열린 폴더 [1]", bin = root + L"\\my bin";
+    for (auto& d : {root, here, bin, here + L"\\dir.exe"}) CreateDirectoryW(d.c_str(), nullptr);
+    const std::vector<std::wstring> files{here + L"\\notepad.exe", here + L"\\own tool.exe", here + L"\\글.txt", here + L"\\dot.cmd", bin + L"\\zz.cmd", bin + L"\\zz.txt", bin + L"\\v3.11.exe", root + L"\\my.exe"};
+    for (auto& f : files) CloseHandle(CreateFileW(f.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr));
+    SetEnvironmentVariableW(L"PATH", (L".;;" + std::wstring(sys) + L";\"" + bin + L"\"").c_str());
+    auto run = [&](const std::wstring& typed, const std::wstring& folder) {
+        CommandLine c;
+        return FindCommand(typed, folder, c) ? c.program + L"|" + c.args : std::wstring(L"-");
+    };
+    auto same = [](const std::wstring& a, const std::wstring& b) { return !_wcsicmp(a.c_str(), b.c_str()); };
+    const std::wstring s = std::wstring(sys) + L"\\";
+    // The one of Windows, though there is a file of that name in the folder.
+    CHECK(same(run(L"notepad", here), s + L"notepad.exe|") && same(run(L" NOTEPAD.exe ", here), s + L"notepad.exe|"));
+    CHECK(same(run(L"cmd", here), s + L"cmd.exe|") && same(run(L"cmd", L""), s + L"cmd.exe|"));
+    CHECK(same(run(L"cmd  /k \"echo a\" b", here), s + L"cmd.exe|/k \"echo a\" b"));
+    CHECK(same(run(L"%SystemRoot%\\System32\\cmd.exe /k", here), s + L"cmd.exe|/k"));
+    CHECK(same(run(L"zz 1 2", here), bin + L"\\zz.cmd|1 2") && same(run(L"v3.11", here), bin + L"\\v3.11.exe|") && run(L"zz.txt", here) == L"-");
+    // In the folder itself, also with a space in the name and without quotes.
+    CHECK(same(run(L"own tool -x", here), here + L"\\own tool.exe|-x") && same(run(L"글.txt", here), here + L"\\글.txt|"));
+    CHECK(same(run(L".\\notepad", here), here + L"\\notepad.exe|") && same(run(L"..\\my bin\\zz.cmd a", here), bin + L"\\zz.cmd|a"));
+    CHECK(run(L"dot", L"") == L"-" && run(L".\\dot.cmd", L"") == L"-");
+    CHECK(same(run(L"\"" + bin + L"\\zz\" -a", L""), bin + L"\\zz.cmd|-a") && same(run(bin + L"\\zz.cmd -a", L""), bin + L"\\zz.cmd|-a"));
+    for (auto* none : {L"", L"  ", L"\"", L"\"notepad", L"..", L".", L"no-such-program", L"no-such-program x", L"*", L"dir", L"C:\\no such\\cmd"}) CHECK(run(none, here) == L"-");
+    CHECK(run(root + L"\\my folder", here) == L"-");  // a typing error, not my.exe
+    SetEnvironmentVariableW(L"PATH", path);
+    for (auto& f : files) CHECK(DeleteFileW(f.c_str()));
+    for (auto& d : {here + L"\\dir.exe", bin, here, root}) CHECK(RemoveDirectoryW(d.c_str()));
+}
+
 int wmain() {
+    TestCommands();
     TestSettings();
     TestQuick();
     TestKinds();

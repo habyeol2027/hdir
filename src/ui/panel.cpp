@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <thread>
 
+#include "core/command_line.h"
 #include "core/i18n.h"
 #include "core/tab_widths.h"
 #include "core/zip.h"
@@ -676,8 +677,26 @@ void Panel::EndEdit(bool go) {
     bool focused = GetFocus() == e;
     DestroyWindow(e);
     if (focused) SetFocus(list_.hwnd());
-    if (go) Go(s == path() ? s : NormalizePath(s, path()));
+    if (go) GoOrRun(s);
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// As in the Explorer, a name that is no folder can be that of a program.
+void Panel::GoOrRun(const std::wstring& typed) {
+    if (typed == path()) return Go(typed);
+    const std::wstring to = NormalizePath(typed, path());
+    const bool local = !remote() && !inArchive();
+    core::CommandLine c;
+    if (IsRemote(to) || !local) {  // only what the list shows is known to be a folder there
+        auto& v = list_.items();
+        bool plain = typed.find_first_of(L"\\/:") == std::wstring::npos;
+        if (!plain || std::any_of(v.begin(), v.end(), [&](auto& e) { return e.isDir() && SamePath(e.name, LeafName(to)); })) return Go(to);
+    } else {
+        DWORD a = GetFileAttributesW(ToApiPath(to).c_str());
+        if (a != INVALID_FILE_ATTRIBUTES && ((a & FILE_ATTRIBUTE_DIRECTORY) || IsArchiveName(to))) return Go(to);
+    }
+    if (onRun && FindCommand(typed, local ? path() : L"", c)) return onRun(c);
+    Go(to);
 }
 
 LRESULT CALLBACK Panel::EditProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR d) {

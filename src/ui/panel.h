@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/command_line.h"
 #include "core/disk_usage.h"
 #include "core/git_status.h"
 #include "core/path_util.h"
@@ -26,6 +27,7 @@ public:
     std::function<void()> onFocus, onChange;
     std::function<void(const std::wstring& inner)> onArchiveFile;  // Enter on a file inside an archive
     std::function<void(const std::wstring& path)> onRemoteFile;    // Enter on a file on a server
+    std::function<void(const core::CommandLine&)> onRun;            // a command typed into the path bar
     std::function<void()> onServers, onDisconnect;  // chosen in the menu of the drives
     std::function<void()> onClose;  // of the panel itself
     std::function<void()> onFavourites;  // g.favs changed
@@ -143,6 +145,7 @@ private:
     void Tips();
     void Leave();  // another tab is being opened: its path must never meet the old list
     void EndEdit(bool go);
+    void GoOrRun(const std::wstring& typed);
     void MeasureNext();
     void StopMeasuring();
     Tab& tab() { return tabs_[tab_]; }
