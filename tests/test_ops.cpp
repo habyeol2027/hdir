@@ -15,6 +15,7 @@ static int fails = 0, checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++fails; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
 
 extern bool testForceCrossVolume;
+extern unsigned long long testFreeSpace;
 static wstring root;
 static wstring P(const wchar_t* s) { return root + L"\\" + s; }
 static bool Has(const wstring& p) { return Stat(p).exists(); }
@@ -234,6 +235,67 @@ static void TestMove(bool cross) {
     Wipe(P(L"s"));
 }
 
+static void TestRoom() {
+    Dir(P(L"room"));
+    Dir(P(L"room\\sub"));
+    Put(P(L"room\\a"), std::string(600, 'a'));
+    Put(P(L"room\\sub\\b"), std::string(400, 'b'));
+    int asked = 0;
+    unsigned long long need = 0;
+    Choice say = Choice::Cancel;
+    Hooks h = Answering(Choice::Overwrite, true);
+    h.space = [&](const wstring&, unsigned long long n, unsigned long long f) {
+        CHECK(f < n);
+        need = n;
+        if (++asked > 1) testFreeSpace = 5000;  // the user made room
+        return say;
+    };
+    auto copy = [&](const wchar_t* to, bool move = false) {
+        Progress p;
+        asked = 0;
+        return move ? MoveItems({P(L"room")}, P(to), h, p) : CopyItems({P(L"room")}, P(to), h, p);
+    };
+    testFreeSpace = 999;
+    auto r = copy(L"tight\\deep");
+    CHECK(r.cancelled && asked == 1 && need == 1000 && r.undo.steps.empty() && !Has(P(L"tight")));
+    say = Choice::Retry;
+    r = copy(L"tight");
+    CHECK(!r.cancelled && asked == 2 && r.done == 2 && Has(P(L"tight\\room\\sub\\b")));
+
+    // What is there already makes room, but only after the new file is complete
+    say = Choice::Cancel;
+    testFreeSpace = 600;
+    r = copy(L"tight");
+    CHECK(!asked && r.overwritten == 2);
+    testFreeSpace = 599;
+    r = copy(L"tight");
+    CHECK(r.cancelled && asked == 1 && need == 600);
+    // a copy beside the original replaces nothing
+    { Progress p; asked = 0; r = CopyItems({P(L"room")}, root, h, p); }
+    CHECK(r.cancelled && need == 1000);
+
+    say = Choice::Skip;
+    testFreeSpace = 0;
+    r = copy(L"tight");
+    CHECK(asked == 1 && !r.cancelled && r.overwritten == 2);
+    // A move on the same drive needs no room, one to another drive does
+    r = copy(L"tight2", true);
+    CHECK(!asked && Has(P(L"tight2\\room\\a")) && !Has(P(L"room")));
+    { Progress p; MoveItems({P(L"tight2\\room")}, root, h, p); }
+    say = Choice::Cancel;
+    testForceCrossVolume = true;
+    r = copy(L"tight3", true);
+    testForceCrossVolume = false;
+    CHECK(r.cancelled && asked == 1 && Has(P(L"room\\a")) && !Has(P(L"tight3")));
+    // Without anyone to ask, it goes on
+    h.space = nullptr;
+    CHECK(copy(L"tight").overwritten == 2);
+    testFreeSpace = ~0ull;
+    bool any = false;
+    h.space = [&](auto&, auto, auto) { return any = true, Choice::Cancel; };
+    CHECK(copy(L"tight").overwritten == 2 && !any);
+}
+
 static void TestLinks() {
     // Junctions are never followed
     Dir(P(L"outside"));
@@ -334,6 +396,7 @@ int wmain() {
     TestCopy();
     TestMove(false);
     TestMove(true);
+    TestRoom();
     TestLinks();
     TestDelete();
     TestNames();

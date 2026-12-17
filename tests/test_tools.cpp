@@ -19,6 +19,7 @@
 #include "core/zip.h"
 
 using namespace core;
+extern unsigned long long testFreeSpace;
 using std::wstring;
 static int fails = 0, checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++fails; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
@@ -242,6 +243,17 @@ static void TestCompare() {
     CHECK(removals() == 1);
     for (auto& r : c.rows) if (r.rel == L"trash\\1") r.action = SyncAction::None;
     CHECK(removals() == 1 && PlanSync(c.rows, P(L"l"), P(L"g")).back().dst == P(L"g\\trash\\2"));
+    // Too little room: nothing happens
+    Put(P(L"fits"), "12345");
+    testFreeSpace = 4;
+    Hooks tight = Quiet();
+    unsigned long long need = 0;
+    tight.space = [&](const wstring&, unsigned long long n, unsigned long long) { need = n; return Choice::Cancel; };
+    Progress g5;
+    res = SyncItems({{P(L"fits"), P(L"fits2"), {}, false}}, tight, g5);
+    CHECK(res.cancelled && need == 5 && !Stat(P(L"fits2")).exists());
+    testFreeSpace = ~0ull;
+
     // Cancel stops the deletions too
     Dir(P(L"many"));
     std::vector<SyncOp> many;
@@ -296,6 +308,16 @@ static void TestZip() {
     FolderTotal all = MeasureFolder(zip, up), sub = MeasureFolder(zip + L"\\폴더", up);
     CHECK(!all.error && all.files == 3 && all.size == 200004 && !sub.error && sub.files == 2 && sub.size == 200000);
     CHECK(MeasureFolder(zip + L"\\폴더\\빈 폴더", up).files == 0);
+
+    // Too little room: not even the folder is made
+    testFreeSpace = 199999;
+    Hooks tight = Quiet();
+    unsigned long long need = 0;
+    tight.space = [&](const wstring&, unsigned long long n, unsigned long long) { need = n; return Choice::Cancel; };
+    Progress p1;
+    r = ExtractItems(zip, {L"폴더"}, P(L"outTight"), tight, p1);
+    testFreeSpace = ~0ull;
+    CHECK(r.cancelled && need == 200000 && !Has(P(L"outTight")));
 
     Progress p2;
     r = ExtractItems(zip, {L"폴더", L"evilname.txt"}, P(L"out"), h, p2);

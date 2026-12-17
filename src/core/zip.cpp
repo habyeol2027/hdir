@@ -597,6 +597,9 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
     // All in one pass.
     if (z->foreign) std::stable_sort(work.begin(), work.end(), [](auto& a, auto& b) { return a.e->offset < b.e->offset; });
 
+    auto exact = [&](RoomNeeded& n) { for (auto& w : work) if (!w.e->dir) n.AddFile(w.e->size, JoinPath(dest, w.rel)); };
+    if (!HasRoom(dest, p.totalBytes, exact, h, p, r)) return r;
+
     // Folders made here are recorded once, at the top; undo removes them with all they hold.
     std::set<std::wstring> made, refused;
     auto inMade = [&](std::wstring d) {

@@ -20,6 +20,7 @@ struct Question {
     const std::wstring* path = nullptr;
     std::wstring* password = nullptr;  // asked for, with path
     bool wrong = false;
+    unsigned long long need = 0, free = 0;  // too little room in path, when need is set
     DWORD err = 0;
     std::wstring why;                  // instead of the text of Windows for err
     Answer answer;
@@ -57,6 +58,15 @@ void JobQueue::Launch(std::shared_ptr<Running> r) {
             q.path = &path;
             q.password = &password;
             q.wrong = wrong;
+            SendMessageW(main, WM_APP_ASK, 0, (LPARAM)&q);
+            return q.answer.choice;
+        };
+        h.space = [main, owner](const std::wstring& dest, unsigned long long need, unsigned long long free) {
+            Question q;
+            q.owner = owner;
+            q.path = &dest;
+            q.need = need;
+            q.free = free;
             SendMessageW(main, WM_APP_ASK, 0, (LPARAM)&q);
             return q.answer.choice;
         };
@@ -157,6 +167,17 @@ void JobQueue::OnAsk(LPARAM l) {
         int id = RunDialog(owner, d);
         *q.password = d.input;
         q.answer.choice = id == IDOK ? Choice::Retry : id == B_SKIP ? Choice::Skip : Choice::Cancel;
+        return;
+    }
+    if (q.need) {
+        d.title = Tr(L"Not enough free space");
+        d.text = *q.path + L"\n\n" + Tr(L"Needed: {0}", FormatSize(q.need)) + L"\n" + Tr(L"Free: {0}", FormatSize(q.free)) + L"\n" +
+                 Tr(L"Missing: {0}", FormatSize(q.need - q.free)) + L"\n\n" +
+                 Tr(L"If you continue, HDir asks again at the first file that does not fit.");
+        d.buttons = {{B_RETRY, Tr(L"Check again")}, {B_SKIP, Tr(L"Continue anyway")}, {IDCANCEL, Tr(L"Cancel")}};
+        d.defaultId = B_RETRY;
+        int id = RunDialog(owner, d);
+        q.answer.choice = id == B_RETRY ? Choice::Retry : id == B_SKIP ? Choice::Skip : Choice::Cancel;
         return;
     }
     if (q.conflict) {

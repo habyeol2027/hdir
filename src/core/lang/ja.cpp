@@ -241,6 +241,13 @@ const Translation kJapanese[] = {
     {L"Try again", L"再試行"},
     {L"Do the same for all others", L"残りすべてに適用"},
     {L"Skip all further errors", L"以降のエラーをすべてスキップ"},
+    {L"Not enough free space", L"空き容量が足りません"},
+    {L"Needed: {0}", L"必要: {0}"},
+    {L"Free: {0}", L"空き: {0}"},
+    {L"Missing: {0}", L"不足: {0}"},
+    {L"If you continue, HDir asks again at the first file that does not fit.", L"続行すると、入りきらない最初のファイルでもう一度確認します。"},
+    {L"Check again", L"再確認"},
+    {L"Continue anyway", L"このまま続行"},
     {L"Overwriting a file on a server cannot be undone.", L"サーバー上のファイルを上書きすると元に戻せません。"},
     // ui/main_window.cpp
     {L"Search for files", L"ファイルの検索"},

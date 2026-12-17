@@ -241,6 +241,13 @@ const Translation kRussian[] = {
     {L"Try again", L"Повторить"},
     {L"Do the same for all others", L"Так же поступить с остальными"},
     {L"Skip all further errors", L"Пропускать все следующие ошибки"},
+    {L"Not enough free space", L"Недостаточно свободного места"},
+    {L"Needed: {0}", L"Требуется: {0}"},
+    {L"Free: {0}", L"Свободно: {0}"},
+    {L"Missing: {0}", L"Не хватает: {0}"},
+    {L"If you continue, HDir asks again at the first file that does not fit.", L"Если продолжить, HDir спросит снова на первом файле, который не поместится."},
+    {L"Check again", L"Проверить снова"},
+    {L"Continue anyway", L"Всё равно продолжить"},
     {L"Overwriting a file on a server cannot be undone.", L"Замену файла на сервере нельзя отменить."},
     // ui/main_window.cpp
     {L"Search for files", L"Поиск файлов"},

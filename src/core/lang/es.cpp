@@ -241,6 +241,13 @@ const Translation kSpanish[] = {
     {L"Try again", L"Reintentar"},
     {L"Do the same for all others", L"Hacer lo mismo con los demás"},
     {L"Skip all further errors", L"Omitir todos los errores siguientes"},
+    {L"Not enough free space", L"No hay suficiente espacio libre"},
+    {L"Needed: {0}", L"Necesario: {0}"},
+    {L"Free: {0}", L"Libre: {0}"},
+    {L"Missing: {0}", L"Faltan: {0}"},
+    {L"If you continue, HDir asks again at the first file that does not fit.", L"Si continúa, HDir volverá a preguntar en el primer archivo que no quepa."},
+    {L"Check again", L"Comprobar de nuevo"},
+    {L"Continue anyway", L"Continuar de todos modos"},
     {L"Overwriting a file on a server cannot be undone.", L"Sobrescribir un archivo en un servidor no se puede deshacer."},
     // ui/main_window.cpp
     {L"Search for files", L"Buscar archivos"},

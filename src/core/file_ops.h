@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <mutex>
@@ -64,6 +65,8 @@ struct Hooks {
     // For an encrypted file in an archive. wrong: the last answer did not fit. Retry: use password;
     // Skip: leave out every file whose password is unknown.
     std::function<Choice(const std::wstring& path, bool wrong, std::wstring& password)> password;
+    // There is too little room in dest. Retry: look again; Skip: go on all the same. Not asked when empty.
+    std::function<Choice(const std::wstring& dest, unsigned long long need, unsigned long long free)> space;
     std::wstring why;      // what error is about, when the text of Windows would not tell; set for the time of the call
     HWND owner = nullptr;  // for the shell's own "delete permanently?" question
 };
@@ -74,6 +77,25 @@ struct OpResult {
     std::wstring note;  // first problem worth telling the user
     UndoRecord undo;
 };
+
+// The room that writing files one after another takes. A file that is replaced goes only after the new one is
+// complete, so the most that is needed on the way counts.
+struct RoomNeeded {
+    long long now = 0, peak = 0;
+    void Add(unsigned long long size, unsigned long long replaced = 0) {
+        peak = std::max(peak, now + (long long)size);
+        now += (long long)size - (long long)replaced;
+    }
+    // A file that is to become dst. One that has the name already counts as replaced.
+    void AddFile(unsigned long long size, const std::wstring& dst) {
+        FileInfo d = Stat(dst);
+        Add(size, d.exists() && !d.isDir() ? d.size : 0);
+    }
+};
+// Before writing to the folder dest, which need not exist yet. total: the size of all files. exact, which may take
+// longer, is called only when that does not fit. false: the user cancelled.
+bool HasRoom(const std::wstring& dest, unsigned long long total, const std::function<void(RoomNeeded&)>& exact,
+             Hooks& h, Progress& p, OpResult& r);
 
 // Blocking: call these from a worker thread with COM initialised (STA).
 OpResult CopyItems(const std::vector<std::wstring>& src, const std::wstring& destDir, Hooks& h, Progress& p);
