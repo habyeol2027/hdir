@@ -111,7 +111,7 @@ Names FilesOf(IDataObject* d) {
     for (UINT i = 0; i < n; ++i) {
         std::wstring p(DragQueryFileW(h, i, nullptr, 0), L'\0');
         DragQueryFileW(h, i, p.data(), (UINT)p.size() + 1);
-        if (!p.empty()) v.push_back(NormalizePath(p));
+        if (!p.empty()) v.push_back(KnownPath(p));
     }
     ReleaseStgMedium(&s);
     return v;

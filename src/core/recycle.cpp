@@ -79,6 +79,13 @@ private:
 
 }  // namespace
 
+// The shell drops dots and spaces at the end of a name, and would delete "a" instead of "a.".
+static bool ShellKnows(const std::wstring& path) {
+    for (size_t i = 1; i <= path.size(); ++i)
+        if ((i == path.size() || path[i] == L'\\') && (path[i - 1] == L'.' || path[i - 1] == L' ')) return false;
+    return true;
+}
+
 HRESULT ShellDelete(const std::vector<std::wstring>& src, bool permanent, HWND owner, Progress& p,
                     std::vector<UndoStep>& recycled) {
     Com<IFileOperation> op;
@@ -93,7 +100,7 @@ HRESULT ShellDelete(const std::vector<std::wstring>& src, bool permanent, HWND o
     int queued = 0;
     for (auto& s : src) {
         Com<IShellItem> i;
-        hr = SHCreateItemFromParsingName(s.c_str(), nullptr, __uuidof(IShellItem), i.out());
+        hr = ShellKnows(s) ? SHCreateItemFromParsingName(s.c_str(), nullptr, __uuidof(IShellItem), i.out()) : HRESULT_FROM_WIN32(ERROR_INVALID_NAME);
         if (SUCCEEDED(hr)) hr = op->DeleteItem(i.p, nullptr);
         if (SUCCEEDED(hr)) ++queued;
         else if (SUCCEEDED(first)) first = hr;

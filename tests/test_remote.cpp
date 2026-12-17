@@ -693,6 +693,10 @@ static void Work(Disk& d, const wstring& base, bool flaky) {
     CHECK(RemoteMakeFolder(home, L"made", h, q).done == 1 && d.has("/home/made"));
     CHECK(RemoteMakeFolder(home, L"made", h, q).skipped == 1 && errors.size() == 1);
     CHECK(RemoteRename(home + L"/made", L"Made", h, q).done == 1 && d.has("/home/Made") && !d.has("/home/made"));
+    d.put("/home/twin", "small");
+    d.put("/home/TWIN", "large");
+    r = RemoteRename(home + L"/twin", L"TWIN", h, q);
+    CHECK(r.skipped == 1 && !r.note.empty() && d.get("/home/twin") == "small" && d.get("/home/TWIN") == "large");
     r = RemoteRename(home + L"/a.txt", L"new.bin", h, q);
     CHECK(r.skipped == 1 && !r.note.empty() && d.get("/home/new.bin") == big && d.get("/home/a.txt") == "newer");
     CHECK(RemoteRename(home + L"/zero", L"null", h, q).done == 1 && d.has("/home/null"));

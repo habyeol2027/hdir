@@ -79,6 +79,20 @@ static void TestGit() {
     wstring r = P(L"저장소");
     Dir(r);
     CHECK(ReadGit(r, stop).root.empty());
+    // Nothing on the network is looked at because a file says so. This server does not exist; a try would take seconds.
+    ULONGLONG start = GetTickCount64();
+    for (auto at : {"//hdir.invalid/a", "\\\\hdir.invalid\\a", "/\\hdir.invalid/a"}) {
+        Put(r + L"\\.git", std::string("gitdir: ") + at + "\n");
+        CHECK(ReadGit(r, stop).root.empty());
+    }
+    Dir(r + L"\\%TEMP%");
+    Put(r + L"\\%TEMP%\\HEAD", "ref: refs/heads/odd\n");
+    Put(r + L"\\.git", "gitdir: %TEMP%\n");
+    CHECK(ReadGit(r, stop).branch == L"odd");
+    Put(r + L"\\%TEMP%\\commondir", "//hdir.invalid/a\n");
+    CHECK(ReadGit(r, stop).branch.empty() && GetTickCount64() - start < 2000);
+    for (auto x : {L"\\%TEMP%\\HEAD", L"\\%TEMP%\\commondir", L"\\.git"}) DeleteFileW((r + x).c_str());
+    RemoveDirectoryW((r + L"\\%TEMP%").c_str());
     wstring git = L"git -C \"" + r + L"\" -c user.name=t -c user.email=t@example.invalid ";
     if (_wsystem((git + L"init -q -b main").c_str())) { printf("git is missing: those checks were skipped\n"); return; }
     Dir(r + L"\\sub");
@@ -88,6 +102,14 @@ static void TestGit() {
     CHECK(!_wsystem((git + L"add .").c_str()) && !_wsystem((git + L"commit -q -m one").c_str()));
     g = ReadGit(r, stop);
     CHECK(g.branch == L"main" && g.note.empty() && !g.changed && g.marks.empty());
+    _wsystem((git + L"config remote.x.url //hdir.invalid/a").c_str());
+    CHECK(ReadGit(r, stop).note.empty());  // the address of a remote does no harm
+    _wsystem((git + L"config core.excludesFile //hdir.invalid/a").c_str());
+    CHECK(!ReadGit(r, stop).note.empty());
+    _wsystem((git + L"config --unset core.excludesFile").c_str());
+    Put(r + L"\\.git\\objects\\info\\alternates", "//hdir.invalid/a\n");
+    CHECK(!ReadGit(r, stop).note.empty());
+    DeleteFileW((r + L"\\.git\\objects\\info\\alternates").c_str());
     Put(r + L"\\하나.txt", "changed");
     Put(r + L"\\sub\\two.txt", "changed");
     Put(r + L"\\fresh.txt", "");

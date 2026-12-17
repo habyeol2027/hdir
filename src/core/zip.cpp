@@ -133,7 +133,8 @@ DWORD ReadDirectory(const std::wstring& path, ull size, ZipFile& z, Toc* toc = n
     std::map<std::wstring, size_t> seen;
     const unsigned disk = U2(&tail[i + 4]), disk0 = U2(&tail[i + 6]);
     bool parts = (disk && disk != 0xFFFF) || (disk0 && disk0 != 0xFFFF);
-    for (size_t p = 0; p + 46 <= d.size() && U4(&d[p]) == 0x02014b50;) {
+    ull read = 0;
+    for (size_t p = 0; p + 46 <= d.size() && U4(&d[p]) == 0x02014b50; ++read) {
         const unsigned char* h = &d[p];
         size_t n = U2(h + 28), x = U2(h + 30), c = U2(h + 32);
         if (p + 46 + n + x + c > d.size()) return bad;
@@ -194,6 +195,7 @@ DWORD ReadDirectory(const std::wstring& path, ull size, ZipFile& z, Toc* toc = n
         toc->raw = std::move(d);
     }
     if (z.entries.empty() && count) return bad;
+    z.partial = (read & 0xFFFF) != (count & 0xFFFF);  // old programs write only the lower half of a large number
     return 0;
 }
 
@@ -672,6 +674,7 @@ OpResult ExtractItems(const std::wstring& zip, const std::vector<std::wstring>& 
         for (auto d = made.rbegin(); d != made.rend(); ++d) RemoveDirectoryW(ToApiPath(*d).c_str());  // the inner ones first
         std::erase_if(r.undo.steps, [](const UndoStep& u) { return !Stat(u.a).exists(); });
     }
+    if (z->partial && r.note.empty()) r.note = Tr(L"The archive is damaged: some of its files are missing from the list.");
     return r;
 }
 

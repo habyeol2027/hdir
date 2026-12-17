@@ -30,6 +30,13 @@ FileInfo Stat(const std::wstring& path, DWORD* err) {
     return i;
 }
 
+// Not every failure to look at a file means that it is gone: the network may be, or the right to see it.
+static bool Gone(const std::wstring& path) {
+    DWORD err = 0;
+    if (Stat(path, &err).exists() || (err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND)) return false;
+    return path.size() < 3 || path[1] != L':' || Stat(path.substr(0, 3)).exists();  // a drive that was pulled out
+}
+
 static HANDLE OpenMeta(const std::wstring& p) {
     return CreateFileW(ToApiPath(p).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
@@ -429,7 +436,7 @@ OpResult DeleteItems(const std::vector<std::wstring>& src, bool permanent, Hooks
     r.undo.title = Tr(L"Delete: {0}", Short(src));
     p.totalItems = (int)src.size();
     HRESULT hr = ShellDelete(src, permanent, h.owner, p, r.undo.steps);
-    for (auto& s : src) ++(Stat(s).exists() ? r.skipped : r.done);  // trust the disk, not the return code
+    for (auto& s : src) ++(Gone(s) ? r.done : r.skipped);  // trust the disk, not the return code
     r.cancelled = p.cancel;
     if (r.skipped && !r.cancelled)
         r.note = Tr(L"Some items could not be deleted. They may be in use, or you may lack permission.") +
@@ -528,13 +535,14 @@ OpResult SyncItems(const std::vector<SyncOp>& ops, Hooks& h, Progress& p) {
         x.File(o.src, o.dst, s, false, true, o.expect.exists());
     }
     if (!gone.empty() && !x.stopped()) {
-        Progress q;  // the shell counts on its own
+        int items = p.items;
         std::vector<UndoStep> bin;
-        ShellDelete(gone, false, h.owner, q, bin);
+        ShellDelete(gone, false, h.owner, p, bin);
+        p.items = items;  // the shell counted on its own
         for (auto& s : bin) x.r.undo.steps.push_back(s);
         for (auto& g : gone) {
-            if (!Stat(g).exists()) x.Done();
-            else { ++x.r.skipped; x.Note(Tr(L"Could not delete: {0}", LeafName(g))); }
+            if (Gone(g)) x.Done();
+            else if (!x.stopped()) { ++x.r.skipped; x.Note(Tr(L"Could not delete: {0}", LeafName(g))); }
         }
     }
     return x.Finish();
@@ -599,7 +607,7 @@ OpResult Undo(const UndoRecord& rec, Hooks& h, Progress& p) {
                 std::vector<UndoStep> gone;
                 ShellDelete(run, false, h.owner, p, gone);
                 for (auto& f : run) {
-                    if (Stat(f).exists()) { ++x.r.skipped; x.Note(Tr(L"Could not undo: {0}", LeafName(f))); }
+                    if (!Gone(f)) { ++x.r.skipped; x.Note(Tr(L"Could not undo: {0}", LeafName(f))); }
                     else ++x.r.done;
                 }
                 break;

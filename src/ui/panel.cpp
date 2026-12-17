@@ -125,7 +125,7 @@ void Panel::LoadSettings(const Settings& s, const std::string& p, const std::wst
     tabs_.assign(n, {});
     for (int i = 0; i < n; ++i) {
         std::string k = p + "tab" + std::to_string(i);
-        tabs_[i].path = NormalizePath(s.Get(k), L"C:\\");
+        tabs_[i].path = KnownPath(s.Get(k), L"C:\\");
         tabs_[i].parked = IsRemote(tabs_[i].path);
         tabs_[i].sort.by = (SortBy)std::clamp(s.GetInt(k + ".sort", 0), 0, 3);
         tabs_[i].sort.desc = s.GetInt(k + ".desc", 0) != 0;
@@ -174,7 +174,10 @@ void Panel::StartLoad(const std::wstring& path, const std::wstring& focus, Hist 
         if (IsRemote(path)) {
             o.r = ListRemote(path, {hidden, false}, cancel.get(), o.path);
         } else if (SplitArchive(path, o.zip, o.inner)) {
-            if (auto z = OpenZip(o.zip, &o.r.error, cancel.get())) o.r = ListZip(*z, o.inner, {hidden, false});
+            if (auto z = OpenZip(o.zip, &o.r.error, cancel.get())) {
+                o.r = ListZip(*z, o.inner, {hidden, false});
+                if (z->partial) o.r.note = Tr(L"The archive is damaged: some of its files are missing from the list.");
+            }
         } else {
             o.r = ListDirectory(path, {hidden, false}, cancel.get());
         }
@@ -270,6 +273,7 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     if (!r->refresh) SyncTree();
     if (!same) { git_ = {}; list_.SetMarks({}, false); }
     StartGit();
+    if (!r->refresh && inArchive() && !r->r.note.empty()) ShowStatus(LeafName(archive_) + L" — " + r->r.note);
 }
 
 void Panel::OpenTab() {
@@ -399,7 +403,7 @@ void Panel::Watch() {
 }
 
 void Panel::Go(const std::wstring& p, const std::wstring& focus, Hist h) {
-    if (!p.empty()) StartLoad(NormalizePath(p, path()), focus, h, false);
+    if (!p.empty()) StartLoad(KnownPath(p, path()), focus, h, false);
 }
 void Panel::GoUp() {
     if (!IsRoot(path())) Go(ParentPath(path()), LeafName(path()));
@@ -688,7 +692,7 @@ void Panel::EndEdit(bool go) {
     bool focused = GetFocus() == e;
     DestroyWindow(e);
     if (focused) SetFocus(list_.hwnd());
-    if (go) Go(s);
+    if (go) Go(s == path() ? s : NormalizePath(s, path()));
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

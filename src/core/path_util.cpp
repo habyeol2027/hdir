@@ -92,6 +92,18 @@ std::wstring NormalizePath(std::wstring s, const std::wstring& base) {
     return s;
 }
 
+std::wstring KnownPath(const std::wstring& p, const std::wstring& base) {
+    bool drive = HasDrive(p) && p.size() > 2 && p[2] == L'\\' && iswupper(p[0]);
+    bool full = !IsRemote(p) && (drive || (IsUnc(p) && p[2] != L'?' && p[2] != L'.')) && p.find_first_of(L"/\"") == std::wstring::npos &&
+                (p.back() != L'\\' || (drive && p.size() == 3));
+    for (size_t a = 2; full && a < p.size();) {  // no "." and no ".." in it
+        size_t e = std::min(p.find(L'\\', a), p.size());
+        full = p.compare(a, e - a, L".") && p.compare(a, e - a, L"..");
+        a = e + 1;
+    }
+    return full ? p : NormalizePath(p, base);
+}
+
 bool IsRoot(const std::wstring& p) {
     if (IsRemote(p)) return RemotePart(p).size() <= 1;
     if (HasDrive(p)) return p.size() <= 3;

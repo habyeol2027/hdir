@@ -7,6 +7,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <thread>
 
 #include "core/compare.h"
 #include "core/i18n.h"
@@ -209,6 +210,12 @@ static void TestCompare() {
     CHECK(Diffs(CompareFolders(P(L"l"), P(L"g"), o, no)).find(L"both") == wstring::npos);
     CHECK(CompareFolders(P(L"l"), P(L"missing"), {}, no).error != 0);
 
+    // what is only online is not read
+    o = {true, true};
+    SetFileAttributesW(P(L"l\\sneaky").c_str(), FILE_ATTRIBUTE_OFFLINE);
+    CHECK(Diffs(CompareFolders(P(L"l"), P(L"g"), o, no)).find(L"sneaky=6 ") != wstring::npos);
+    SetFileAttributesW(P(L"l\\sneaky").c_str(), FILE_ATTRIBUTE_NORMAL);
+
     // both ways
     for (auto& r : c.rows) r.action = DefaultAction(r.diff, SyncMode::Both);
     auto ops = PlanSync(c.rows, P(L"l"), P(L"g"));
@@ -235,6 +242,25 @@ static void TestCompare() {
     CHECK(removals() == 1);
     for (auto& r : c.rows) if (r.rel == L"trash\\1") r.action = SyncAction::None;
     CHECK(removals() == 1 && PlanSync(c.rows, P(L"l"), P(L"g")).back().dst == P(L"g\\trash\\2"));
+    // Cancel stops the deletions too
+    Dir(P(L"many"));
+    std::vector<SyncOp> many;
+    for (int i = 0; i < 400; ++i) {
+        wstring f = P(L"many") + L"\\" + std::to_wstring(i);
+        Put(f, "x");
+        many.push_back({L"", f, Stat(f), true});
+    }
+    Progress stopped;
+    std::thread stopper([&] { for (int n = 0; stopped.items < 5 && n < 30000; ++n) Sleep(1); stopped.cancel = true; });
+    res = SyncItems(many, h, stopped);
+    stopper.join();
+    int left = 0;
+    for (auto& x : many) left += Stat(x.dst).exists();
+    CHECK(res.cancelled && left > 0 && res.done == 400 - left && res.skipped == 0);
+    Progress rest;
+    many.erase(std::remove_if(many.begin(), many.end(), [](auto& x) { return !Stat(x.dst).exists(); }), many.end());
+    CHECK(SyncItems(many, h, rest).done == left);
+
     // an unreadable folder must never look like an empty one
     CompareRow blocked;
     blocked.diff = Diff::Blocked;
@@ -304,6 +330,15 @@ static void TestZip() {
     Dir(P(L"out3"));
     r = ExtractItems(P(L"bad3.zip"), {L"evilname.txt", L"폴더\\empty"}, P(L"out3"), h, p3);
     CHECK(r.done == 1 && r.skipped == 1 && !r.note.empty() && Count(P(L"out3")) == 1);
+    CHECK(!OpenZip(P(L"bad3.zip"), &e)->partial);
+    bad = raw;
+    bad[bad.rfind("PK\x01\x02")] = 'x';  // the last record of the list
+    Put(P(L"bad6.zip"), bad);
+    f = OpenZip(P(L"bad6.zip"), &e);
+    CHECK(f && f->partial);
+    Dir(P(L"outPartial"));
+    Progress p6;
+    CHECK(!ExtractItems(P(L"bad6.zip"), {L""}, P(L"outPartial"), h, p6).note.empty());
     Put(P(L"bad4.zip"), raw.substr(0, raw.size() / 2));
     CHECK(!OpenZip(P(L"bad4.zip"), &e) && e == ERROR_FILE_CORRUPT);
     Put(P(L"bad5.zip"), "");

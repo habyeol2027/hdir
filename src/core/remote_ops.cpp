@@ -494,9 +494,15 @@ OpResult RemoteRename(const std::wstring& path, const std::wstring& name, Hooks&
     bool there = false;
     if (x.Try(path, [&](RemoteFs& f, const std::string& from) {
             std::string t = f.Encode(RemotePart(to));
-            // Only upper and lower case differ: a server that runs Windows would find the file itself.
-            if (CompareStringOrdinal(to.c_str(), -1, path.c_str(), -1, TRUE) != CSTR_EQUAL)
+            if (CompareStringOrdinal(to.c_str(), -1, path.c_str(), -1, TRUE) != CSTR_EQUAL) {
                 if (Status st = f.Exists(t, there)) return st;
+            } else {
+                // Only upper and lower case differ. A server that runs Windows would find the file itself, so
+                // the list tells whether there is another one of exactly that name.
+                std::vector<RemoteEntry> v;
+                if (Status st = f.List(f.Encode(RemotePart(ParentPath(path))), v)) return st;
+                there = Runner::Find(v, LeafName(to)) != nullptr;
+            }
             return there ? Status{} : f.Rename(from, t, false);
         })) {
         if (there) { ++x.r.skipped; x.Note(Tr(L"This name already exists: {0}", name)); }

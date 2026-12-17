@@ -907,12 +907,13 @@ bool MainWindow::AskFolder(HWND owner, const std::wstring& verb, const std::wstr
     d.text = question + Listing(names);
     d.hasInput = true;
     d.input = other->inArchive() ? ParentPath(other->archive()) : other->path();
+    const std::wstring proposed = d.input;
     d.buttons = {{IDOK, verb}, {IDCANCEL, Tr(L"Cancel")}};
     d.validate = [](const std::wstring& s) {
         return s.find_first_not_of(L" \"") == std::wstring::npos ? Tr(L"Enter the path of a folder.") : L"";
     };
     if (RunDialog(owner, d) != IDOK) return false;
-    dest = NormalizePath(d.input, dest);
+    dest = d.input == proposed ? proposed : NormalizePath(d.input, dest);
     return true;
 }
 
@@ -1136,9 +1137,10 @@ void MainWindow::StartDelete(bool permanent) {
         d.text = Tr(L"Delete {0} {0:item|items} from {1}? This cannot be undone.", names.size(), LeafName(zip)) + Listing(names);
         d.buttons = {{IDOK, Tr(L"Delete")}, {IDCANCEL, Tr(L"Cancel")}};
         d.defaultId = IDCANCEL;
+        Names inner;  // before asking: the panel may go to another folder meanwhile
+        for (auto& n : names) inner.push_back(cur().Inner(n));
         if (RunDialog(hwnd_, d) != IDOK) return;
-        for (auto& n : names) n = cur().Inner(n);
-        return Enqueue({Tr(L"Delete from ZIP"), [=](Hooks& h, Progress& p) { return RemoveFromZip(zip, names, h, p); },
+        return Enqueue({Tr(L"Delete from ZIP"), [=](Hooks& h, Progress& p) { return RemoveFromZip(zip, inner, h, p); },
                         [this](const OpResult& r) { Finished(Tr(L"Delete from ZIP"), r); }});
     }
     if (cur().remote()) {
@@ -1153,8 +1155,8 @@ void MainWindow::StartDelete(bool permanent) {
         return Enqueue({Tr(L"Delete"), [=](Hooks& h, Progress& p) { return RemoteDelete(src, h, p); },
                         [=, this](const OpResult& r) { Finished(Tr(L"Delete"), r, nullptr, L"", server); }});
     }
+    auto src = FullPaths(cur().path(), names);  // before asking, as above
     if (!AskDelete(hwnd_, permanent, names)) return;
-    auto src = FullPaths(cur().path(), names);
     Enqueue({Tr(L"Delete"), [=](Hooks& h, Progress& p) { return DeleteItems(src, permanent, h, p); },
              [this](const OpResult& r) { Finished(Tr(L"Delete"), r); }});
 }
@@ -1510,6 +1512,7 @@ void MainWindow::Pack() {
     d.text = Tr(L"Compress {0} {0:item|items} to this ZIP file:", names.size()) + Listing(names);
     d.hasInput = true;
     d.input = JoinPath(base, stem + L".zip");  // next to what goes into it
+    const std::wstring proposed = d.input;
     d.buttons = {{IDOK, Tr(L"Compress")}, {IDCANCEL, Tr(L"Cancel")}};
     d.validate = [=](const std::wstring& s) {
         std::wstring f = NormalizePath(s, base);
@@ -1518,7 +1521,7 @@ void MainWindow::Pack() {
     };
     if (RunDialog(hwnd_, d) != IDOK) return;
     if (IsRemote(d.input)) return ShowStatus(Tr(L"Choose a folder of this computer. Files are copied to a server with F5."));
-    std::wstring zip = NormalizePath(d.input, base);
+    std::wstring zip = d.input == proposed ? proposed : NormalizePath(d.input, base);
     if (!IsZipName(zip)) zip += L".zip";
     auto src = FullPaths(base, names);
     Enqueue({Tr(L"Compress"), [=](Hooks& h, Progress& q) { return PackItems(src, zip, h, q); },
@@ -1545,6 +1548,7 @@ void MainWindow::Unpack() {
     d.text = Tr(L"Extract to this folder:") + Listing(names);
     d.hasInput = true;
     d.input = o->inArchive() || o->remote() ? here : o->path();
+    const std::wstring proposed = d.input;
     d.check = Tr(L"Into a folder of its own for each archive");
     d.checked = true;
     d.buttons = {{IDOK, Tr(L"Extract")}, {IDCANCEL, Tr(L"Cancel")}};
@@ -1552,7 +1556,7 @@ void MainWindow::Unpack() {
         return s.find_first_not_of(L" \"") == std::wstring::npos ? Tr(L"Enter the path of a folder.") : L"";
     };
     if (RunDialog(hwnd_, d) != IDOK) return;
-    std::wstring dest = NormalizePath(d.input, here);
+    std::wstring dest = d.input == proposed ? proposed : NormalizePath(d.input, here);
     for (auto& z : zips) {
         std::wstring stem = ArchiveStem(LeafName(z));
         while (!stem.empty() && (stem.back() == L' ' || stem.back() == L'.')) stem.pop_back();
