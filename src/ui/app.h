@@ -27,7 +27,7 @@ struct App {
     Theme th{};
     ThemeMode mode = ThemeMode::System;
     UINT dpi = 96;
-    HFONT font = nullptr, bold = nullptr, glyph = nullptr;
+    HFONT font = nullptr, bold = nullptr, glyph = nullptr, caption = nullptr;  // caption: small glyphs, to close the window and such
     HIMAGELIST icons = nullptr;  // owned by the shell
     int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
     bool showHidden = false, git = true;
