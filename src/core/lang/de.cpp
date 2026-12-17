@@ -327,8 +327,6 @@ const Translation kGerman[] = {
     {L"Move to the right", L"Nach rechts verschieben"},
     {L"Copy to the left", L"Nach links kopieren"},
     {L"Copy to the right", L"Nach rechts kopieren"},
-    {L"Move to {0}", L"Nach {0} verschieben"},
-    {L"Copy to {0}", L"Nach {0} kopieren"},
     {L"The panel is closed. Ctrl+Shift+Q brings it back with its tabs.", L"Der Bereich ist geschlossen. Ctrl+Shift+Q holt ihn mit seinen Registerkarten zurück."},
     {L"{0}, {1} changed", L"{0}, {1} geändert"},
     {L"{0} {0:folder|folders}, {1} {1:file|files}", L"{0} Ordner, {1} {1:Datei|Dateien}"},
@@ -476,9 +474,6 @@ const Translation kGerman[] = {
     {L"Files, favorites, recent folders, folder paths", L"Dateien, Favoriten, zuletzt geöffnete Ordner, Ordnerpfade"},
     {L"Nothing matches.", L"Keine Treffer."},
     // ui/panel.cpp
-    {L"No longer pin this panel as the target", L"Diesen Bereich nicht mehr als Ziel festhalten"},
-    {L"Pin this panel as the target of copying and moving", L"Diesen Bereich als Ziel zum Kopieren und Verschieben festhalten"},
-    {L"Target", L"Ziel"},
     {L"Close this panel", L"Diesen Bereich schließen"},
     {L"Sidebar", L"Seitenleiste"},
     {L"Choose a drive", L"Laufwerk auswählen"},

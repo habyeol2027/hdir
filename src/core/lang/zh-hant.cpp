@@ -327,8 +327,6 @@ const Translation kChineseTraditional[] = {
     {L"Move to the right", L"移動到右側"},
     {L"Copy to the left", L"複製到左側"},
     {L"Copy to the right", L"複製到右側"},
-    {L"Move to {0}", L"移動到 {0}"},
-    {L"Copy to {0}", L"複製到 {0}"},
     {L"The panel is closed. Ctrl+Shift+Q brings it back with its tabs.", L"面板已關閉。按 Ctrl+Shift+Q 可連同分頁一起恢復。"},
     {L"{0}, {1} changed", L"{0}，{1} 個變更"},
     {L"{0} {0:folder|folders}, {1} {1:file|files}", L"{0} 個資料夾，{1} 個檔案"},
@@ -476,9 +474,6 @@ const Translation kChineseTraditional[] = {
     {L"Files, favorites, recent folders, folder paths", L"檔案、我的最愛、最近的資料夾、資料夾路徑"},
     {L"Nothing matches.", L"沒有相符的項目。"},
     // ui/panel.cpp
-    {L"No longer pin this panel as the target", L"不再將此面板固定為目標"},
-    {L"Pin this panel as the target of copying and moving", L"將此面板固定為複製和移動的目標"},
-    {L"Target", L"目標"},
     {L"Close this panel", L"關閉此面板"},
     {L"Sidebar", L"側邊欄"},
     {L"Choose a drive", L"選擇磁碟機"},

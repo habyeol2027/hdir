@@ -327,8 +327,6 @@ const Translation kKorean[] = {
     {L"Move to the right", L"오른쪽으로 이동"},
     {L"Copy to the left", L"왼쪽으로 복사"},
     {L"Copy to the right", L"오른쪽으로 복사"},
-    {L"Move to {0}", L"{0}(으)로 이동"},
-    {L"Copy to {0}", L"{0}(으)로 복사"},
     {L"The panel is closed. Ctrl+Shift+Q brings it back with its tabs.", L"패널을 닫았습니다. Ctrl+Shift+Q를 누르면 탭과 함께 다시 나타납니다."},
     {L"{0}, {1} changed", L"{0}, 변경 {1}개"},
     {L"{0} {0:folder|folders}, {1} {1:file|files}", L"폴더 {0}개, 파일 {1}개"},
@@ -476,9 +474,6 @@ const Translation kKorean[] = {
     {L"Files, favorites, recent folders, folder paths", L"파일, 즐겨찾기, 최근 폴더, 폴더 경로 — 초성도 됩니다 (ㄷㅇㄹㄷ → 다운로드)"},
     {L"Nothing matches.", L"맞는 항목이 없습니다."},
     // ui/panel.cpp
-    {L"No longer pin this panel as the target", L"이 패널을 대상으로 고정한 것 풀기"},
-    {L"Pin this panel as the target of copying and moving", L"이 패널을 복사·이동의 대상으로 고정"},
-    {L"Target", L"대상"},
     {L"Close this panel", L"이 패널 닫기"},
     {L"Sidebar", L"사이드바"},
     {L"Choose a drive", L"드라이브 선택"},

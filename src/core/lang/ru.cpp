@@ -327,8 +327,6 @@ const Translation kRussian[] = {
     {L"Move to the right", L"Переместить направо"},
     {L"Copy to the left", L"Копировать налево"},
     {L"Copy to the right", L"Копировать направо"},
-    {L"Move to {0}", L"Переместить в {0}"},
-    {L"Copy to {0}", L"Копировать в {0}"},
     {L"The panel is closed. Ctrl+Shift+Q brings it back with its tabs.", L"Панель закрыта. Ctrl+Shift+Q вернёт её вместе с вкладками."},
     {L"{0}, {1} changed", L"{0}, изменено: {1}"},
     {L"{0} {0:folder|folders}, {1} {1:file|files}", L"{0} {0:папка|папки|папок}, {1} {1:файл|файла|файлов}"},
@@ -476,9 +474,6 @@ const Translation kRussian[] = {
     {L"Files, favorites, recent folders, folder paths", L"Файлы, избранное, недавние папки, пути к папкам"},
     {L"Nothing matches.", L"Ничего не найдено."},
     // ui/panel.cpp
-    {L"No longer pin this panel as the target", L"Больше не закреплять эту панель как целевую"},
-    {L"Pin this panel as the target of copying and moving", L"Закрепить эту панель как целевую для копирования и перемещения"},
-    {L"Target", L"Цель"},
     {L"Close this panel", L"Закрыть эту панель"},
     {L"Sidebar", L"Боковая панель"},
     {L"Choose a drive", L"Выбрать диск"},
