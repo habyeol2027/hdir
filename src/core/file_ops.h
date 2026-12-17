@@ -64,6 +64,7 @@ struct Hooks {
     // For an encrypted file in an archive. wrong: the last answer did not fit. Retry: use password;
     // Skip: leave out every file whose password is unknown.
     std::function<Choice(const std::wstring& path, bool wrong, std::wstring& password)> password;
+    std::wstring why;      // what error is about, when the text of Windows would not tell; set for the time of the call
     HWND owner = nullptr;  // for the shell's own "delete permanently?" question
 };
 

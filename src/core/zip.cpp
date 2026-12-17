@@ -452,6 +452,7 @@ bool IsArchiveName(const std::wstring& n) { return IsZipName(n) || ForeignExt(n)
 std::wstring ArchiveStem(const std::wstring& n) { return n.substr(0, n.size() - (IsZipName(n) ? 4 : ForeignExt(n))); }
 
 bool SplitArchive(const std::wstring& path, std::wstring& zip, std::wstring& inner) {
+    if (IsRemote(path)) return false;
     for (std::wstring p = path; !IsRoot(p); p = ParentPath(p)) {
         if (!IsArchiveName(p)) continue;
         DWORD a = GetFileAttributesW(ToApiPath(p).c_str());

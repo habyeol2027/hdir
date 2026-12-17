@@ -79,10 +79,18 @@ private:
     void Unpack();
     void Extract(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Panel* from);
     void WithTempCopy(const std::wstring& inner, std::function<void(const std::wstring&)> use);
-    bool ReadOnly(const Panel& p);  // true, with a message, inside an archive
+    std::wstring NewTemp();  // a folder of its own for one temporary copy; not made yet
+    bool ReadOnly(const Panel& p, bool worksOnServer = false);  // true, with a message, inside an archive, or on a server
+    void OnRemoteAsk(core::RemoteAsk& a);
+    void Servers();
+    void LoadServers();
+    void Disconnect();
+    void RemoteMenu(POINT screen, bool background);
+    void OpenRemote(const std::wstring& path, bool view);  // a temporary copy of a file on a server
     bool Fixed(const std::wstring& place);  // true, with a message, inside an archive that can only be read
     void Enqueue(Job j);
-    void Finished(const std::wstring& verb, const core::OpResult& r, Panel* focusPanel = nullptr, const std::wstring& focus = L"");
+    void Finished(const std::wstring& verb, const core::OpResult& r, Panel* focusPanel = nullptr, const std::wstring& focus = L"",
+                  const std::wstring& server = L"");  // where something has changed as well
     int OnSplitter(POINT p) const;  // 1: between left and right, 2: between above and below, 3: where they cross
     std::wstring StatusText();
     Panel& cur() { return *p_[grid_.active]; }

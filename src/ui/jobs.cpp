@@ -21,6 +21,7 @@ struct Question {
     std::wstring* password = nullptr;  // asked for, with path
     bool wrong = false;
     DWORD err = 0;
+    std::wstring why;                  // instead of the text of Windows for err
     Answer answer;
 };
 enum { B_OVERWRITE = 100, B_KEEP, B_SKIP, B_RETRY };
@@ -41,11 +42,12 @@ void JobQueue::Launch(std::shared_ptr<Running> r) {
             SendMessageW(main, WM_APP_ASK, 0, (LPARAM)&q);
             return q.answer;
         };
-        h.error = [main, owner](const std::wstring& path, DWORD err) {
+        h.error = [main, owner, &h](const std::wstring& path, DWORD err) {
             Question q;
             q.owner = owner;
             q.path = &path;
             q.err = err;
+            q.why = h.why;
             SendMessageW(main, WM_APP_ASK, 0, (LPARAM)&q);
             return q.answer;
         };
@@ -165,6 +167,7 @@ void JobQueue::OnAsk(LPARAM l) {
             return L"\n" + (later ? Tr(L"{0}: {1}  (newer)", what, Describe(i)) : Tr(L"{0}: {1}", what, Describe(i)));
         };
         d.text = LeafName(c.dst) + L"\n" + ParentPath(c.dst) + L"\n" + line(Tr(L"New item"), c.from, newer > 0) + line(Tr(L"Existing item"), c.to, newer < 0);
+        if (c.canOverwrite && IsRemote(c.dst)) d.text += std::wstring(L"\n\n") + Tr(L"Overwriting a file on a server cannot be undone.");
         if (c.canOverwrite) d.buttons.push_back({B_OVERWRITE, Tr(L"Overwrite")});
         d.buttons.push_back({B_KEEP, Tr(L"Keep both")});
         d.buttons.push_back({B_SKIP, Tr(L"Skip")});
@@ -172,7 +175,7 @@ void JobQueue::OnAsk(LPARAM l) {
         d.defaultId = B_SKIP;  // Enter must not overwrite anything
     } else {
         d.title = Tr(L"Something went wrong");
-        d.text = *q.path + L"\n\n" + ErrorText(q.err);
+        d.text = *q.path + L"\n\n" + (q.why.empty() ? ErrorText(q.err) : q.why);
         d.buttons = {{B_RETRY, Tr(L"Try again")}, {B_SKIP, Tr(L"Skip")}, {IDCANCEL, Tr(L"Cancel")}};
         d.defaultId = B_RETRY;
     }

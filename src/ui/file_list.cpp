@@ -479,7 +479,16 @@ void FileList::Paint() {
     for (int x : {xSize, xDate, xEnd}) line(x);
 
     if (items_.empty()) {
-        if (blank && !loading) return;
+        if (blank && !loading && note.empty()) return;
+        if (!note.empty()) {
+            RECT r{pad, hh + S(8), w - pad, p.rc.bottom};
+            SetTextColor(p.dc, t.dim);
+            SetBkMode(p.dc, TRANSPARENT);
+            HGDIOBJ old = SelectObject(p.dc, g.font);
+            DrawTextW(p.dc, note.c_str(), -1, &r, DT_WORDBREAK | DT_NOPREFIX);
+            SelectObject(p.dc, old);
+            return;
+        }
         Text(p.dc, loading ? Tr(L"Reading…") : filtered() ? Tr(L"Nothing matches the filter.") : Tr(L"This folder is empty."), {pad, hh + S(8), w - pad, hh + S(8) + rh}, t.dim, g.font);
         return;
     }

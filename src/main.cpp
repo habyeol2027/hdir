@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/path_util.h"
+#include "core/remote.h"
 #include "ui/main_window.h"
 #include "ui/tool_window.h"
 
@@ -42,6 +43,7 @@ static std::vector<std::wstring> SplitArgs(const wchar_t* p) {
 }
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int show) {
+    if (int code; core::AnswerSsh(code)) return code;  // started by ssh.exe, to ask for a password
     SetErrorMode(SEM_FAILCRITICALERRORS);  // no "insert a disk" boxes
     if (FAILED(OleInitialize(nullptr))) return 1;
     INITCOMMONCONTROLSEX ic{sizeof ic, ICC_TREEVIEW_CLASSES | ICC_BAR_CLASSES};

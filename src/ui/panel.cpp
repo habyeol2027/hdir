@@ -29,6 +29,7 @@ struct Panel::Loaded {
     bool refresh;
     ListResult r;
     std::wstring zip, inner;
+    std::wstring Why() const { return r.note.empty() ? ErrorText(r.error) : r.note; }
 };
 struct Panel::GitDone { unsigned gen; GitInfo info; };
 struct Panel::Measured { unsigned gen; FolderTotal t; };
@@ -69,7 +70,10 @@ void Panel::Create(HWND parent) {
     list_.onFocus = [this] { if (onFocus) onFocus(); };
     list_.onChange = [this] { if (onChange) onChange(); };
     list_.onSort = [this](SortBy b) { SortByColumn(b); };
-    list_.onEscape = [this] { CloseFilter(); };
+    list_.onEscape = [this] {
+        if (navigating_ && remoteLoad_) CancelLoad();
+        else CloseFilter();
+    };
     list_.onZoom = [this](int step) { ZoomThumbs(step); };
     list_.onMeasure = [this](const Names& n) { MeasureFolders(n); };
     list_.Create(hwnd_);
@@ -122,15 +126,16 @@ void Panel::LoadSettings(const Settings& s, const std::string& p, const std::wst
     for (int i = 0; i < n; ++i) {
         std::string k = p + "tab" + std::to_string(i);
         tabs_[i].path = NormalizePath(s.Get(k), L"C:\\");
+        tabs_[i].parked = IsRemote(tabs_[i].path);
         tabs_[i].sort.by = (SortBy)std::clamp(s.GetInt(k + ".sort", 0), 0, 3);
         tabs_[i].sort.desc = s.GetInt(k + ".desc", 0) != 0;
         if (int v = s.GetInt(k + ".thumb", 0); v > 0) tabs_[i].thumb = std::clamp(v, kThumbSizes[0], kThumbSizes[kThumbLast]);
     }
     tab_ = std::clamp(s.GetInt(p + "active", 0), 0, n - 1);
     sideW_ = std::clamp(s.GetInt(p + "sideWidth", 200), 100, 800);
-    if (!start.empty()) tab().path = NormalizePath(start);
+    if (!start.empty()) { tab().path = NormalizePath(start); tab().parked = false; }
     list_.sort = tab().sort;
-    StartLoad(tab().path, L"", Hist::None, false);
+    OpenTab();
     if ((s.GetInt(p + "sidebar", 0) != 0) != sidebar_) ToggleSidebar();
     Layout();
 }
@@ -159,15 +164,21 @@ void Panel::StartLoad(const std::wstring& path, const std::wstring& focus, Hist 
     unsigned gen = ++gen_;
     bool hidden = g.showHidden;
     navigating_ = !refresh;
-    if (!refresh) SetTimer(hwnd_, TIMER_LOADING, 250, nullptr);
+    remoteLoad_ = IsRemote(path);
+    if (!refresh) {
+        list_.note.clear();
+        SetTimer(hwnd_, TIMER_LOADING, 250, nullptr);
+    }
     RunAsync<Loaded>(hwnd_, WM_LOADED, [=] {
         Loaded o{gen, path, focus, h, refresh, {}, L"", L""};
-        if (SplitArchive(path, o.zip, o.inner)) {
+        if (IsRemote(path)) {
+            o.r = ListRemote(path, {hidden, false}, cancel.get(), o.path);
+        } else if (SplitArchive(path, o.zip, o.inner)) {
             if (auto z = OpenZip(o.zip, &o.r.error, cancel.get())) o.r = ListZip(*z, o.inner, {hidden, false});
         } else {
             o.r = ListDirectory(path, {hidden, false}, cancel.get());
         }
-        if (o.zip.empty() && o.r.error && o.r.error != ERROR_CANCELLED && !refresh && !IsRoot(path)) {
+        if (o.zip.empty() && !IsRemote(path) && o.r.error && o.r.error != ERROR_CANCELLED && !refresh && !IsRoot(path)) {
             // A typed file path opens its folder with the file under the cursor.
             DWORD a = GetFileAttributesW(ToApiPath(path).c_str());
             if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY)) {
@@ -192,12 +203,14 @@ void Panel::StartLoad(const std::wstring& path, const std::wstring& focus, Hist 
 void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     if (r->gen != gen_) return;  // the user has already moved on
     KillTimer(hwnd_, TIMER_LOADING);
+    if (list_.loading && remoteLoad_ && !r->r.error) ShowStatus(L"");
     list_.loading = list_.blank = false;
     navigating_ = false;
     Tab& t = tab();
     if (r->refresh && !IsRoot(r->path) && (r->r.error == ERROR_PATH_NOT_FOUND || r->r.error == ERROR_FILE_NOT_FOUND)) {
         // The open folder was deleted or renamed: show the nearest one that is left.
         std::wstring p = r->path;
+        if (IsRemote(p)) return StartLoad(ParentPath(p), L"", Hist::None, false);
         while (!IsRoot(p) && GetFileAttributesW(ToApiPath(p).c_str()) == INVALID_FILE_ATTRIBUTES) p = ParentPath(p);
         StartLoad(p, L"", Hist::None, false);
         return;
@@ -205,8 +218,26 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     if (r->r.error) {
         InvalidateRect(list_.hwnd(), nullptr, FALSE);
         if (std::wstring why = r->zip.empty() ? L"" : ArchiveProblem(r->r.error); !why.empty()) ShowStatus(LeafName(r->zip) + L" — " + why);
-        else ShowStatus(r->path + L" — " + ErrorText(r->r.error));
+        else ShowStatus(r->path + L" — " + r->Why());
+        if (IsRemote(r->path)) {  // the reason stays on the screen: a server has many of them
+            bool same = SamePath(r->path, t.path);
+            if (!list_.total()) Restore(same && r->r.error != ERROR_CANCELLED ? r->Why() : L"");
+            if (!same && !r->refresh && r->r.error != ERROR_CANCELLED) {
+                if (onChange) onChange();
+                Dialog d;
+                d.title = Tr(L"This folder could not be opened");
+                d.text = r->path + L"\n\n" + r->Why();
+                d.buttons = {{IDOK, Tr(L"Try again")}, {IDCANCEL, Tr(L"Close")}};
+                d.defaultId = IDCANCEL;
+                unsigned gen = gen_;
+                if (RunDialog(g.main, d) == IDOK && gen == gen_) StartLoad(r->path, r->focus, r->hist, false);
+                return;
+            }
+            if (onChange) onChange();
+            return;
+        }
         if (onChange) onChange();
+        if (!list_.total() && remote()) return Restore(L"");
         // A saved folder that no longer exists must not leave the panel empty.
         wchar_t win[MAX_PATH] = L"C:";
         GetWindowsDirectoryW(win, MAX_PATH);
@@ -226,12 +257,14 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
         t.fwd.clear();
     }
     t.path = r->path;
+    t.parked = false;
+    list_.note.clear();
     archive_ = r->zip;
     inner_ = r->inner;
     if (!r->refresh) { CloseFilter(); Watch(); StopMeasuring(); PushRecent(g.recent, r->path, 30); }
     if (!r->refresh) Layout();  // first, so the list knows its height when it places the cursor
     list_.sort = t.sort;
-    list_.folder = inArchive() ? L"" : t.path;
+    list_.folder = inArchive() || remote() ? L"" : t.path;
     list_.SetThumbs(t.thumb);
     list_.SetItems(std::move(r->r.entries), r->refresh && r->focus.empty() ? list_.CursorName() : r->focus, r->refresh);
     if (!r->refresh) SyncTree();
@@ -239,10 +272,62 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     StartGit();
 }
 
+void Panel::OpenTab() {
+    if (tab().parked) Park(Tr(L"Not connected. Ctrl+R connects to the server."));
+    else StartLoad(tab().path, tab().focus, Hist::None, false);
+}
+
+void Panel::Park(const std::wstring& why) {
+    if (cancel_) *cancel_ = true;
+    ++gen_;
+    KillTimer(hwnd_, TIMER_LOADING);
+    navigating_ = list_.loading = false;
+    tab().parked = true;
+    archive_.clear();
+    inner_.clear();
+    list_.note = why;
+    list_.SetItems({}, L"", false);
+    Watch();
+    StartGit();
+    InvalidateRect(list_.hwnd(), nullptr, FALSE);
+    if (onChange) onChange();
+}
+
+// After another folder could not be opened, for a tab that has nothing to show.
+void Panel::Restore(const std::wstring& why) {
+    if (remote()) Park((why.empty() ? L"" : why + L"\n\n") + Tr(L"Not connected. Ctrl+R connects to the server."));
+    else OpenTab();
+}
+
+void Panel::CancelLoad() {
+    ShowStatus(Tr(L"Cancelled."));
+    if (!list_.total()) return Restore(L"");
+    *cancel_ = true;
+    ++gen_;
+    KillTimer(hwnd_, TIMER_LOADING);
+    navigating_ = list_.loading = false;
+}
+
+void Panel::Reload() {
+    if (!parked()) return Refresh();
+    tab().parked = false;
+    list_.note.clear();
+    OpenTab();
+}
+
+void Panel::Disconnected(const std::wstring& base) {
+    for (auto& t : tabs_) if (RemoteBase(t.path) == base) t.parked = true;
+    if (parked()) OpenTab();
+}
+
+bool Panel::Watched(const std::wstring& p) {
+    return !IsRemote(p) && p.rfind(L"\\\\", 0) != 0 && GetDriveTypeW((p.substr(0, 2) + L"\\").c_str()) != DRIVE_REMOTE;
+}
+
 void Panel::StartGit() {
     if (gitCancel_) *gitCancel_ = true;
     unsigned gen = ++gitGen_;
-    if (!g.git || inArchive() || path().rfind(L"\\\\", 0) == 0) {
+    if (!g.git || inArchive() || remote() || path().rfind(L"\\\\", 0) == 0) {
         git_ = {};
         list_.SetMarks({}, false);
         return;
@@ -254,6 +339,7 @@ void Panel::StartGit() {
 // ---- Folder sizes ----
 
 void Panel::MeasureFolders(const std::vector<std::wstring>& names) {
+    if (remote()) return ShowStatus(Tr(L"The sizes of folders on a server cannot be calculated."));
     bool idle = toMeasure_.empty();
     for (auto& n : names) {
         if (std::find(toMeasure_.begin(), toMeasure_.end(), n) != toMeasure_.end()) continue;
@@ -291,6 +377,7 @@ void Panel::Leave() {
     StopMeasuring();
     CloseFilter();
     list_.blank = true;
+    list_.note.clear();
     git_ = {};
     list_.SetMarks({}, false);
     list_.SetItems({}, L"", false);
@@ -302,7 +389,7 @@ void Panel::Leave() {
 void Panel::Watch() {
     if (watch_) SHChangeNotifyDeregister(watch_);
     watch_ = 0;
-    if (!shown_ || inArchive() || path().rfind(L"\\\\", 0) == 0 || GetDriveTypeW((path().substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) return;
+    if (!shown_ || inArchive() || !Watched(path())) return;
     PIDLIST_ABSOLUTE id = nullptr;
     if (FAILED(SHParseDisplayName(path().c_str(), nullptr, &id, 0, nullptr))) return;
     SHChangeNotifyEntry e{id, FALSE};
@@ -329,7 +416,7 @@ void Panel::Forward() {
     if (CanForward()) Go(tab().fwd.back(), L"", Hist::Forward);
 }
 void Panel::Refresh(const std::wstring& f) {
-    if (!navigating_) StartLoad(path(), f, Hist::None, true);  // a folder being opened is fresh anyway
+    if (!navigating_ && !parked()) StartLoad(path(), f, Hist::None, true);  // a folder being opened is fresh anyway
 }
 
 void OpenWithShell(const std::wstring& full) {
@@ -357,6 +444,7 @@ void Panel::OpenItem(int i) {
     std::wstring full = JoinPath(path(), e.name);
     if (e.isDir()) return Go(full);
     if (inArchive()) { if (onArchiveFile) onArchiveFile(Inner(e.name)); return; }
+    if (remote()) { if (onRemoteFile) onRemoteFile(full); return; }
     if (IsArchiveName(e.name)) return Go(full);
     OpenWithShell(full);
 }
@@ -396,6 +484,7 @@ void Panel::AddTab(const std::wstring& p, bool show) {
     Tab t = tab();
     if (!SamePath(p, t.path)) t.focus.clear();
     t.path = p;
+    t.parked = false;
     t.back.clear();
     t.fwd.clear();
     tabs_.insert(tabs_.begin() + tab_ + 1, t);
@@ -407,7 +496,7 @@ void Panel::OpenInTab(int i, bool show) {
     if (i < 0 || i >= (int)list_.items().size()) return;
     const Entry& e = list_.items()[i];
     if (e.isParent()) AddTab(ParentPath(path()), show);
-    else if (e.isDir() || (!inArchive() && IsArchiveName(e.name))) AddTab(JoinPath(path(), e.name), show);
+    else if (e.isDir() || (!inArchive() && !remote() && IsArchiveName(e.name))) AddTab(JoinPath(path(), e.name), show);
 }
 
 void Panel::CloseOtherTabs(int i) {
@@ -416,7 +505,7 @@ void Panel::CloseOtherTabs(int i) {
     tab_ = 0;
     if (other) Leave();
     Layout();
-    if (other) StartLoad(tab().path, tab().focus, Hist::None, false);
+    if (other) OpenTab();
 }
 
 void Panel::CloseTab(int i) {
@@ -430,7 +519,7 @@ void Panel::CloseTab(int i) {
     tab_ = std::min(tab_, (int)tabs_.size() - 1);
     Leave();
     Layout();
-    StartLoad(tab().path, tab().focus, Hist::None, false);
+    OpenTab();
 }
 
 void Panel::NextTab(int step) {
@@ -444,7 +533,7 @@ void Panel::SwitchTab(int i) {
     tab_ = i;
     Leave();
     Layout();
-    StartLoad(tab().path, tab().focus, Hist::None, false);
+    OpenTab();
 }
 
 void Panel::LayoutTabs(int width) {
@@ -557,8 +646,8 @@ void Panel::AskTabIcons() {
         if (t.iconOf == t.path || t.path.empty()) continue;
         t.iconOf = t.path;
         t.icon = folder;
-        if (t.path.rfind(L"\\\\", 0) == 0 || GetDriveTypeW((t.path.substr(0, 2) + L"\\").c_str()) != DRIVE_FIXED) {
-            if (IsRoot(t.path)) t.icon = StockIcon(SIID_DRIVENET);
+        if (IsRemote(t.path) || t.path.rfind(L"\\\\", 0) == 0 || GetDriveTypeW((t.path.substr(0, 2) + L"\\").c_str()) != DRIVE_FIXED) {
+            if (IsRemote(t.path) || IsRoot(t.path)) t.icon = StockIcon(SIID_DRIVENET);
             continue;
         }
         RunAsync<TabIcon>(hwnd_, WM_TAB_ICON, [path = t.path] {
@@ -703,7 +792,7 @@ static std::wstring MenuText(std::wstring s) {
 // C:\Users\...\parent\folder: the ends of a path tell more than its middle.
 static std::wstring ShortPath(const std::wstring& p) {
     if (p.size() <= 48) return p;
-    size_t cut = p.find(L'\\', p.size() - 36);
+    size_t cut = p.find_first_of(L"\\/", p.size() - 36);
     return p.substr(0, 10) + L"…" + p.substr(cut == std::wstring::npos ? p.size() - 36 : cut);
 }
 
@@ -803,6 +892,7 @@ static std::wstring DriveRoot(int i) { return std::wstring(1, (wchar_t)(L'A' + i
 void Panel::DriveMenu() {
     HMENU menu = CreatePopupMenu();
     DWORD mask = GetLogicalDrives();
+    enum { CONNECT = 100, DISCONNECT, SERVER };
     for (int i = 0; i < 26; ++i) {
         if (!(mask & (1u << i))) continue;
         std::wstring root = DriveRoot(i), label = L"&" + root.substr(0, 2);
@@ -820,16 +910,27 @@ void Panel::DriveMenu() {
             case DRIVE_REMOVABLE: label += std::wstring(L"  ") + Tr(L"Removable"); break;
             case DRIVE_CDROM: label += L"  CD/DVD"; break;
         }
-        bool cur = !path().empty() && path()[0] == root[0];
+        bool cur = !path().empty() && !remote() && path()[0] == root[0];
         AppendMenuW(menu, MF_STRING | (cur ? MF_CHECKED : 0), i + 1, label.c_str());
     }
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    for (size_t i = 0; i < g.servers.size(); ++i) {
+        auto& s = g.servers[i];
+        AppendMenuW(menu, MF_STRING | (remote() && RemoteBase(s.url) == RemoteBase(path()) ? MF_CHECKED : 0), SERVER + i,
+                    (MenuText(s.name.empty() ? LeafName(RemoteBase(s.url) + L"/") : s.name) + L"\t" + MenuText(ShortPath(s.url))).c_str());
+    }
+    AppendMenuW(menu, MF_STRING, CONNECT, Keyed(std::wstring(Tr(L"Connect to a server")) + L"…", L"Ctrl+Shift+F").c_str());
+    if (remote() && !parked()) AppendMenuW(menu, MF_STRING, DISCONNECT, Tr(L"Disconnect from the server"));
     RECT r = btns_.Find(ID_DRIVE)->rc;
     POINT p{r.left, r.bottom + S(2)};
     ClientToScreen(hwnd_, &p);
     int id = TrackPopupMenu(menu, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(menu);
     SetFocus(list_.hwnd());
-    if (id) Go(DriveRoot(id - 1));
+    if (id >= SERVER) Go(std::wstring(g.servers[(size_t)(id - SERVER)].url));
+    else if (id == CONNECT) { if (onServers) onServers(); }
+    else if (id == DISCONNECT) { if (onDisconnect) onDisconnect(); }
+    else if (id) Go(DriveRoot(id - 1));
 }
 
 void Panel::LayoutCrumbs() {
@@ -867,7 +968,9 @@ void Panel::Layout() {
     side->rc = {S(5), top + S(5), S(35), top + S(33)};
     side->checked = sidebar_;
     bool unc = path().rfind(L"\\\\", 0) == 0;
-    drive->text = (unc ? std::wstring(L"UNC") : path().substr(0, 2)) + L"  ▾";
+    std::wstring scheme = path().substr(0, path().find(L':'));
+    CharUpperW(scheme.data());
+    drive->text = (remote() ? scheme : unc ? std::wstring(L"UNC") : path().substr(0, 2)) + L"  ▾";
     drive->rc = {S(39), top + S(5), S(91), top + S(33)};
     Button *star = btns_.Find(ID_STAR), *filter = btns_.Find(ID_FILTER);
     star->rc = {W - S(35), top + S(5), W - S(5), top + S(33)};
@@ -1302,9 +1405,10 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
                 RefreshTree({path()});
                 return 0;
             }
-            KillTimer(hwnd_, w);
+            if (remoteLoad_) SetTimer(hwnd_, w, 3000, nullptr);  // said again for as long as it takes
+            else KillTimer(hwnd_, w);
             list_.loading = true;
-            ShowStatus(Tr(L"Reading…"));
+            ShowStatus(remoteLoad_ ? Tr(L"Waiting for the server… Esc cancels.") : Tr(L"Reading…"));
             InvalidateRect(list_.hwnd(), nullptr, FALSE);
             return 0;
         case WM_CTLCOLOREDIT:

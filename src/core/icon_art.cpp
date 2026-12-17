@@ -112,6 +112,9 @@ Shapes ShapesOf(const std::wstring& n) {
     if (n == L"git")
         return {{Line, kGit, {5.5f, 4, 5.5f, 16, 1.8f}}, {Line, kGit, {14.5f, 7, 14.5f, 9, 1.8f}}, {Line, kGit, {14.5f, 9, 5.5f, 13, 1.8f}},
                 {Disc, kGit, {5.5f, 4, 2.8f}}, {Disc, kGit, {5.5f, 16, 2.8f}}, {Disc, kGit, {14.5f, 5.5f, 2.8f}}};
+    if (n == L"server")
+        return {{Box, kBlue, {2, 2, 18, 8, 1.5f}}, {Disc, kWhite, {5.5f, 5, 1.2f}}, {Line, kWhite, {10, 5, 15, 5, 1.2f}}, {Box, kBlue, {2, 9, 18, 15, 1.5f}},
+                {Disc, kGreen, {5.5f, 12, 1.2f}}, {Line, kWhite, {10, 12, 15, 12, 1.2f}}, {Line, kGray, {10, 15, 10, 18, 1.6f}}, {Line, kGray, {4, 18, 16, 18, 1.6f}}};
     return {};
 }
 

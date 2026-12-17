@@ -9,6 +9,13 @@ namespace core {
 // Expands %VARS%, strips quotes, and resolves relative input against `base`.
 std::wstring NormalizePath(std::wstring input, const std::wstring& base = L"");
 
+// Places on a server are written "sftp://user@host:port/folder/file", without any escaping; upper and lower case
+// differ there. Without the slash after the host it is the folder that the server opens after the login.
+// NormalizePath brings them into one form and drops a password. The functions below know both kinds.
+bool IsRemote(const std::wstring& path);
+std::wstring RemoteBase(const std::wstring& path);     // "sftp://user@host:port"
+std::wstring RemotePart(const std::wstring& path);     // "/folder/file"; "" for the folder after the login
+
 bool IsRoot(const std::wstring& path);                 // "C:\" or "\\server\share"
 std::wstring ParentPath(const std::wstring& path);     // a root is its own parent
 std::wstring LeafName(const std::wstring& path);       // "C:" for "C:\"

@@ -10,11 +10,52 @@ namespace core {
 static bool IsUnc(const std::wstring& p) { return p.size() > 2 && p[0] == L'\\' && p[1] == L'\\'; }
 static bool HasDrive(const std::wstring& p) { return p.size() >= 2 && iswalpha(p[0]) && p[1] == L':'; }
 
+static const struct { const wchar_t* scheme; const wchar_t* port; } kRemote[] = {{L"sftp://", L":22"}, {L"ftps://", L":21"}, {L"ftp://", L":21"}};
+
+static size_t SchemeLen(const std::wstring& p) {
+    for (auto& r : kRemote) if (!_wcsnicmp(p.c_str(), r.scheme, wcslen(r.scheme))) return wcslen(r.scheme);
+    return 0;
+}
+bool IsRemote(const std::wstring& p) { return SchemeLen(p) != 0; }
+static size_t RemoteSplit(const std::wstring& p) { return std::min(p.find(L'/', SchemeLen(p)), p.size()); }
+std::wstring RemoteBase(const std::wstring& p) { return p.substr(0, RemoteSplit(p)); }
+std::wstring RemotePart(const std::wstring& p) { return p.substr(RemoteSplit(p)); }
+
+static std::wstring NormalizeRemote(const std::wstring& s) {
+    size_t n = SchemeLen(s);
+    std::wstring scheme = s.substr(0, n), host = RemoteBase(s).substr(n), part = RemotePart(s), user;
+    for (auto& c : scheme) c = (wchar_t)towlower(c);
+    if (size_t at = host.rfind(L'@'); at != std::wstring::npos) {  // a user name may be a mail address
+        user = host.substr(0, at);
+        host = host.substr(at + 1);
+        user = user.substr(0, user.find(L':'));  // a password must not get into a list of folders
+        if (!user.empty()) user += L'@';
+    }
+    for (auto& c : host) c = (wchar_t)towlower(c);
+    for (auto& r : kRemote) {
+        size_t k = wcslen(r.port);
+        if (scheme == r.scheme && host.size() > k && !host.compare(host.size() - k, k, r.port) && host[host.size() - k - 1] != L':') host.resize(host.size() - k);
+    }
+    std::vector<std::wstring> parts;
+    for (size_t i = 0; i < part.size();) {
+        size_t e = std::min(part.find(L'/', i), part.size());
+        std::wstring name = part.substr(i, e - i);
+        if (name == L"..") { if (!parts.empty()) parts.pop_back(); }
+        else if (!name.empty() && name != L".") parts.push_back(name);
+        i = e + 1;
+    }
+    std::wstring r = scheme + user + host;
+    for (auto& x : parts) r += L'/' + x;
+    return parts.empty() && !part.empty() ? r + L'/' : r;
+}
+
 std::wstring NormalizePath(std::wstring s, const std::wstring& base) {
     s.erase(std::remove(s.begin(), s.end(), L'"'), s.end());
     size_t b = s.find_first_not_of(L" \t\r\n"), e = s.find_last_not_of(L" \t\r\n");
     if (b == std::wstring::npos) return base;
     s = s.substr(b, e - b + 1);
+    if (IsRemote(s)) return NormalizeRemote(s);
+    if (IsRemote(base) && !HasDrive(s) && !IsUnc(s) && s[0] != L'%') return NormalizeRemote(s[0] == L'/' ? RemoteBase(base) + s : JoinPath(base, s));
 
     DWORD n = ExpandEnvironmentStringsW(s.c_str(), nullptr, 0);
     if (n) {
@@ -52,6 +93,7 @@ std::wstring NormalizePath(std::wstring s, const std::wstring& base) {
 }
 
 bool IsRoot(const std::wstring& p) {
+    if (IsRemote(p)) return RemotePart(p).size() <= 1;
     if (HasDrive(p)) return p.size() <= 3;
     if (IsUnc(p)) {
         size_t a = p.find(L'\\', 2);
@@ -62,17 +104,20 @@ bool IsRoot(const std::wstring& p) {
 
 std::wstring ParentPath(const std::wstring& p) {
     if (IsRoot(p)) return p;
+    if (IsRemote(p)) return p.substr(0, std::max(p.rfind(L'/'), RemoteSplit(p) + 1));
     size_t i = p.find_last_of(L'\\');
     return (HasDrive(p) && i == 2) ? p.substr(0, 3) : p.substr(0, i);
 }
 
 std::wstring LeafName(const std::wstring& p) {
+    if (IsRemote(p)) return IsRoot(p) ? RemoteBase(p).substr(SchemeLen(p)) : p.substr(p.rfind(L'/') + 1);
     if (IsRoot(p)) return HasDrive(p) ? p.substr(0, 2) : p;
     return p.substr(p.find_last_of(L'\\') + 1);
 }
 
 std::wstring JoinPath(const std::wstring& d, const std::wstring& n) {
     if (d.empty()) return n;
+    if (IsRemote(d)) return d.back() == L'/' ? d + n : d + L"/" + n;
     return d.back() == L'\\' ? d + n : d + L"\\" + n;
 }
 
@@ -84,6 +129,7 @@ std::wstring ToApiPath(const std::wstring& p) {
 }
 
 bool SamePath(const std::wstring& a, const std::wstring& b) {
+    if (IsRemote(a) || IsRemote(b)) return a == b;
     return CompareStringOrdinal(a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), TRUE) == CSTR_EQUAL;
 }
 

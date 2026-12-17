@@ -63,6 +63,8 @@ int wmain() {
     CHECK(hover(file, zip, 0, all) == DROPEFFECT_COPY && hover(file, zip + L"\\in", MK_SHIFT, all) == DROPEFFECT_COPY);
     CHECK(hover(file, zip, 0, DROPEFFECT_MOVE) == DROPEFFECT_NONE && hover(zip, zip, 0, all) == DROPEFFECT_NONE);
     DeleteFileW(zip.c_str());
+    // Nothing is moved to a server.
+    CHECK(hover(file, L"ftp://me@host/in", MK_SHIFT, all) == DROPEFFECT_COPY && hover(file, L"sftp://me@host/in", 0, all) == DROPEFFECT_COPY);
     CHECK(drops == 0);
 
     IDataObject* d = data(file);

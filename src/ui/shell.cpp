@@ -274,6 +274,7 @@ DWORD DropTarget::Effect(DWORD keys, POINTL p, DWORD allowed, std::wstring& dest
                                    : towupper(a[0]) == towupper(dest[0]) && dest[0] != L'\\';
     bool move = shift || (!ctrl && sameDrive);
     if (move && !(allowed & DROPEFFECT_MOVE)) move = false;
+    if (IsRemote(dest)) move = false;  // the originals are never deleted after an upload
     std::wstring zip, inner;
     if (SplitArchive(dest, zip, inner)) {
         if (!IsZipName(zip)) return DROPEFFECT_NONE;

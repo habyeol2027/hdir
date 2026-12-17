@@ -29,6 +29,7 @@ struct SortSpec { SortBy by = SortBy::Name; bool desc = false; };
 struct ListOptions { bool showHidden = false, dirsOnly = false; };
 struct ListResult {
     DWORD error = 0;  // ERROR_CANCELLED when cancelled
+    std::wstring note;  // of a server: what went wrong, instead of the text of Windows
     std::vector<Entry> entries;
 };
 

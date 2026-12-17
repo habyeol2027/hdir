@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "core/i18n.h"
+#include "core/remote_ops.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
 #include "ui/palette.h"
@@ -35,8 +36,9 @@ enum Cmd {
     C_PALETTE, C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWITCH_BACK,
-    C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_PIN, C_PIN_LAST = C_PIN + 3
+    C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_PIN, C_PIN_LAST = C_PIN + 3, C_SERVERS, C_DISCONNECT
 };
+constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
 
 // What the command palette offers. find: further words people may look for.
@@ -47,6 +49,8 @@ static const struct { int id; Msg title, keys, find; } kCommands[] = {
     {C_COMPARE, Mark(L"Compare and synchronize the two folders"), L"Shift+F2", Mark(L"sync mirror")},
     {C_DIFF, Mark(L"Compare the text of two files"), L"Ctrl+F2", Mark(L"diff differences")},
     {C_USAGE, Mark(L"Disk usage"), L"Ctrl+Shift+D", Mark(L"size space folder")},
+    {C_SERVERS, Mark(L"Connect to a server"), L"Ctrl+Shift+F", Mark(L"ftp sftp ftps ssh remote network")},
+    {C_DISCONNECT, Mark(L"Disconnect from the server"), L"", L"ftp sftp ftps ssh"},
     {C_PACK, Mark(L"Compress to ZIP"), L"Alt+F5", L"pack archive"},
     {C_UNPACK, Mark(L"Extract archives"), L"Alt+F9", Mark(L"unzip unpack 7z rar tar")},
     {C_VIEW, Mark(L"View"), L"F3", L""},
@@ -116,7 +120,7 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_UNDO, L"undo"}, {C_RECENT, L"recent"}, {C_FAVS, L"favourites"},
     {C_FILTER, L"filter"}, {C_SIDEBAR, L"sidebar"}, {C_THUMBS, L"thumbnails"},
     {C_TAB_NEW, L"newtab"}, {C_SWAP, L"swap"}, {C_QUAD, L"quad"}, {C_HIDDEN, L"hidden"},
-    {C_GIT, L"git"},
+    {C_GIT, L"git"}, {C_SERVERS, L"server"},
 };
 // The favorites of the first start. They change their names with the language, unless the user gave them others.
 static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
@@ -163,6 +167,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
             CoTaskMemFree(p);
         }
     }
+    LoadServers();
     InitDarkMode();
     UpdateTheme();
 
@@ -182,6 +187,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     ApplyTitleBar(hwnd_);
 
     jobs_.Init(hwnd_);
+    // If the window is gone, SendMessage fails and the answer stays no.
+    SetRemoteAsker([main = hwnd_](RemoteAsk& a) { SendMessageW(main, WM_APP_REMOTE, 0, (LPARAM)&a); });
     btns_.Attach(hwnd_);
     btns_.items = {{C_BACK, 0xE72B, L"", L""},     {C_FWD, 0xE72A, L"", L""},   {C_REFRESH, 0xE72C, L"", L""},
                    {C_SETTINGS, 0xE713, L"", L""}, {C_VIEW, 0xE890, L"F3", L""}, {C_EDIT, 0xE70F, L"F4", L""},
@@ -215,6 +222,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     FocusPanel(grid_.Shows(grid_.active) ? grid_.active : grid_.Beside(grid_.active));
     UpdateWindow(hwnd_);
     SetTimer(hwnd_, TIMER_ICONS, 300, nullptr);
+    CheckMeasure();  // folders on servers are not read now, so nothing else may follow
     return true;
 }
 
@@ -231,6 +239,9 @@ void MainWindow::SetUp(Panel* p) {
             ShowStatus(Tr(L"This is a temporary copy. Changes to it are not saved in the archive."));
         });
     };
+    p->onRemoteFile = [this](const std::wstring& path) { OpenRemote(path, false); };
+    p->onServers = [this] { Servers(); };
+    p->onDisconnect = [this] { Disconnect(); };
     p->list().onDrag = [this, p] {
         if (ReadOnly(*p)) return;
         dragging_ = true;
@@ -256,7 +267,7 @@ void MainWindow::SetUpLower() {
     for (int i : {2, 3}) {
         SetUp(p_[i]);
         bool known = set_.Has(std::string(kPanelKeys[i]) + "tabs");  // else as the one above it
-        p_[i]->LoadSettings(set_, kPanelKeys[i], known ? L"" : p_[i - 2]->path());
+        p_[i]->LoadSettings(set_, kPanelKeys[i], known || p_[i - 2]->remote() ? L"" : p_[i - 2]->path());
     }
 }
 
@@ -327,6 +338,17 @@ void MainWindow::Save() {
         s.Set(k, g.favs[i].path);
         s.Set(k + ".label", g.favs[i].label);
     }
+    s.SetInt("servers", (int)g.servers.size());  // never a password
+    for (size_t i = 0; i < g.servers.size(); ++i) {
+        std::string k = "server" + std::to_string(i);
+        const RemoteServer &v = g.servers[i], now = GetRemoteServer(RemoteBase(v.url));
+        s.Set(k + ".url", v.url);
+        s.Set(k + ".name", v.name);
+        if (!v.keyFile.empty()) s.Set(k + ".key", v.keyFile);
+        if (!now.certificate.empty()) s.Set(k + ".certificate", now.certificate);
+        if (now.plainOk) s.SetInt(k + ".plainOk", 1);
+        if (now.oldNames) s.SetInt(k + ".oldNames", 1);
+    }
     s.SetInt("recents", (int)g.recent.size());
     for (size_t i = 0; i < g.recent.size(); ++i) s.Set("recent" + std::to_string(i), g.recent[i]);
     p_[0]->SaveSettings(s, "left.");
@@ -341,7 +363,7 @@ void MainWindow::Save() {
 // Time from process creation until both folders are on screen.
 void MainWindow::CheckMeasure() {
     if (opt_.measure.empty() || !ready_) return;
-    for (Panel* p : Shown()) if (p->list().items().empty()) return;
+    for (Panel* p : Shown()) if (p->list().items().empty() && !p->parked()) return;
     ready_ = false;
     RedrawWindow(hwnd_, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
     GdiFlush();
@@ -591,6 +613,7 @@ void MainWindow::SettingsMenu() {
     add(C_SEARCH, Keyed(std::wstring(Tr(L"Search for files")) + L"…", L"Alt+F7"), false);
     add(C_MULTI_RENAME, Keyed(std::wstring(Tr(L"Rename multiple files")) + L"…", L"Ctrl+M"), false);
     add(C_COMPARE, Keyed(std::wstring(Tr(L"Compare and synchronize the two folders")) + L"…", L"Shift+F2"), false);
+    add(C_SERVERS, Keyed(std::wstring(Tr(L"Connect to a server")) + L"…", L"Ctrl+Shift+F"), false);
     add(C_DIFF, Keyed(std::wstring(Tr(L"Compare the text of two files")) + L"…", L"Ctrl+F2"), false);
     add(C_USAGE, Keyed(std::wstring(Tr(L"Disk usage")) + L"…", L"Ctrl+Shift+D"), false);
     add(C_PACK, Keyed(std::wstring(Tr(L"Compress to ZIP")) + L"…", L"Alt+F5"), false);
@@ -659,7 +682,7 @@ void MainWindow::Command(int id) {
     switch (id) {
         case C_BACK: p.Back(); break;
         case C_FWD: p.Forward(); break;
-        case C_REFRESH: RetryThumbs(); p.Refresh(); break;
+        case C_REFRESH: RetryThumbs(); p.Reload(); break;
         case C_THUMBS: p.ToggleThumbs(); break;
         case C_UP: p.GoUp(); break;
         case C_ROOT: p.GoRoot(); break;
@@ -704,6 +727,8 @@ void MainWindow::Command(int id) {
             toolbar_.visible = !toolbar_.visible;
             toolbar_.onEdit();
             break;
+        case C_SERVERS: Servers(); break;
+        case C_DISCONNECT: Disconnect(); break;
         case C_SEARCH: Search(); break;
         case C_PALETTE: CommandPalette(); break;
         case C_USAGE: Usage(); break;
@@ -732,6 +757,7 @@ void MainWindow::Command(int id) {
         case C_COPY_PATH: CopyNames(true); break;
         case C_COPY_NAME: CopyNames(false); break;
         case C_TERMINAL:
+            if (p.remote()) { ShowStatus(Tr(L"A terminal can only be opened in a folder of this computer.")); break; }
             if (!OpenTerminal(hwnd_, p.inArchive() ? ParentPath(p.archive()) : p.path())) ShowStatus(Tr(L"Could not open a terminal."));
             break;
         case C_NEWFILE: StartNewFile(); break;
@@ -751,7 +777,7 @@ void MainWindow::Command(int id) {
         case C_COPY: StartTransfer(false); break;
         case C_MOVE: StartTransfer(true); break;
         case C_NEWDIR: StartNewFolder(); break;
-        case C_RENAME: if (!ReadOnly(p)) p.list().BeginRename(); break;
+        case C_RENAME: if (!ReadOnly(p, true)) p.list().BeginRename(); break;
         case C_DELETE: StartDelete(false); break;
         case C_DELETE_FOREVER: StartDelete(true); break;
         case C_UNDO: StartUndo(); break;
@@ -805,8 +831,13 @@ void MainWindow::OpenTool(const ToolItem& t) {
     Panel& p = cur();
     if (t.kind == ToolItem::Folder) return p.Go(t.target);
     std::wstring dir = p.inArchive() ? ParentPath(p.archive()) : p.path();
+    if (p.remote()) {  // a program knows nothing of the server
+        wchar_t home[MAX_PATH] = L"C:\\";
+        GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH);
+        dir = home;
+    }
     std::vector<std::wstring> files;
-    if (t.pass && !p.inArchive()) {
+    if (t.pass && !p.inArchive() && !p.remote()) {
         // A folder only if it was marked: most programs cannot open the one the cursor happens to be on.
         auto& v = p.list().items();
         bool marked = std::any_of(v.begin(), v.end(), [](auto& e) { return e.marked; });
@@ -816,6 +847,7 @@ void MainWindow::OpenTool(const ToolItem& t) {
     if (args.size() > 30000) return ShowStatus(Tr(L"Too many files are selected to pass them to the program."));
     if ((INT_PTR)ShellExecuteW(hwnd_, nullptr, t.target.c_str(), args.c_str(), dir.c_str(), SW_SHOWNORMAL) <= 32)
         ShowStatus(Tr(L"Could not run: {0}", t.target));
+    else if (t.pass && p.remote()) ShowStatus(Tr(L"Started without the selected files, because they are on a server."));
     else if (t.pass && p.inArchive()) ShowStatus(Tr(L"Started without the selected files, because they are inside an archive."));
 }
 
@@ -842,7 +874,7 @@ static std::wstring Outcome(const std::wstring& verb, const OpResult& r) {
     return s;
 }
 
-void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp, const std::wstring& focus) {
+void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp, const std::wstring& focus, const std::wstring& server) {
     if (!r.undo.steps.empty()) {
         undo_.push_back(r.undo);
         if (undo_.size() > 50) undo_.erase(undo_.begin());
@@ -855,6 +887,7 @@ void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp
         if (dirs.size() < 20 && !SamePath(dirs.back(), d)) dirs.push_back(d);
     }
     for (Panel* p : Shown()) {
+        if (p->remote() && RemoteBase(p->path()) != server) continue;  // reading it again would take time for nothing
         p->Refresh(p == fp ? focus : L"");
         p->RefreshTree(dirs);
     }
@@ -899,7 +932,9 @@ void MainWindow::StartTransfer(bool move) {
     if (names.empty()) return ShowStatus(Tr(L"Nothing is selected."));
     bool unpack = from->inArchive();
     if (unpack && move) { ReadOnly(*from); return; }
-    if (!unpack && target().inArchive()) {
+    if (move && (from->remote() || target().remote()))
+        return ShowStatus(Tr(L"Files cannot be moved from or to a server. Copy them with F5, then delete the originals."));
+    if (!unpack && !from->remote() && target().inArchive()) {
         if (Fixed(target().path())) return;
         if (move) return ShowStatus(Tr(L"Files cannot be moved into a ZIP file. Add them with F5."));
         return AddTo(target().path(), FullPaths(from->path(), names), from);
@@ -908,6 +943,7 @@ void MainWindow::StartTransfer(bool move) {
     std::wstring dest = unpack ? ParentPath(from->archive()) : base;
     std::wstring question = unpack ? Tr(L"Extract {0} {0:item|items} to this folder:", names.size()) : TransferQuestion(move, names.size());
     if (!AskFolder(hwnd_, verb, question, names, dest)) return;
+    if (move && IsRemote(dest)) return ShowStatus(Tr(L"Files cannot be moved from or to a server. Copy them with F5, then delete the originals."));
     if (unpack) {
         for (auto& n : names) n = from->Inner(n);
         return Extract(from->archive(), names, dest, from);
@@ -935,6 +971,26 @@ void MainWindow::RunTransfer(const std::vector<std::wstring>& src, const std::ws
     if (Fixed(dest)) {
         if (finished) *finished = true;
         return;
+    }
+    if (bool up = IsRemote(dest); up || IsRemote(src[0])) {
+        bool down = IsRemote(src[0]);
+        if (down && (up || SplitArchive(dest, zip, inner))) {
+            ShowStatus(up ? Tr(L"Files cannot be copied from one place on a server to another. Copy them to this computer first.")
+                          : Tr(L"Files on a server cannot be put into a ZIP file. Copy them to this computer first."));
+            if (finished) *finished = true;
+            return;
+        }
+        std::wstring verb = up ? Tr(L"Upload") : Tr(L"Download"), base = from ? from->path() : L"";
+        return Enqueue({verb, [=](Hooks& h, Progress& p) {
+                            OpResult r = up ? Upload(src, dest, h, p) : Download(src, dest, h, p);
+                            if (move && r.done && r.note.empty()) r.note = Tr(L"The originals were left in place.");
+                            return r;
+                        },
+                        [=, this](const OpResult& r) {
+                            if (from && !r.skipped && !r.cancelled && SamePath(from->path(), base)) from->list().Unmark();
+                            if (finished) *finished = true;
+                            Finished(verb, r, nullptr, L"", up ? RemoteBase(dest) : L"");
+                        }});
     }
     if (SplitArchive(dest, zip, inner)) {
         std::wstring base = from ? from->path() : L"";
@@ -978,16 +1034,18 @@ void MainWindow::Dropped(const Names& files, const std::wstring& dest, bool move
 
 void MainWindow::Paste() {
     if (Fixed(cur().path())) return;
+    if (cur().parked()) { ReadOnly(cur()); return; }
     bool move = false;
     Names files = FilesFromClipboard(move);
     if (files.empty()) return ShowStatus(Tr(L"There are no files on the clipboard."));
-    if (move && !cur().inArchive()) OleSetClipboard(nullptr);  // cut files can be pasted only once
+    if (move && !cur().inArchive() && !cur().remote()) OleSetClipboard(nullptr);  // cut files can be pasted only once
     RunTransfer(files, cur().path(), move);
 }
 
 void MainWindow::ItemMenu(POINT pt, bool background) {
     Panel& p = cur();
     HWND h = p.list().hwnd();
+    if (p.remote()) return RemoteMenu(pt, background);
     if (p.inArchive()) {
         HMENU m = CreatePopupMenu();
         if (!background) {
@@ -1023,6 +1081,7 @@ void MainWindow::ItemMenu(POINT pt, bool background) {
 void MainWindow::View() {
     auto& list = cur().list();
     if (list.items().empty() || list.items()[list.cursor()].isDir()) return ShowStatus(Tr(L"Select a file to view."));
+    if (cur().remote()) return OpenRemote(JoinPath(cur().path(), list.CursorName()), true);
     if (cur().inArchive())
         return WithTempCopy(cur().Inner(list.CursorName()), [](const std::wstring& f) { OpenViewer({f}, 0); });
     std::vector<std::wstring> files;
@@ -1082,6 +1141,18 @@ void MainWindow::StartDelete(bool permanent) {
         return Enqueue({Tr(L"Delete from ZIP"), [=](Hooks& h, Progress& p) { return RemoveFromZip(zip, names, h, p); },
                         [this](const OpResult& r) { Finished(Tr(L"Delete from ZIP"), r); }});
     }
+    if (cur().remote()) {
+        std::wstring server = RemoteBase(cur().path());
+        Dialog d;
+        d.title = Tr(L"Delete on the server");
+        d.text = Tr(L"Delete {0} {0:item|items} on {1}? A server has no Recycle Bin, so this cannot be undone.", names.size(), LeafName(server + L"/")) + Listing(names);
+        d.buttons = {{IDOK, Tr(L"Delete")}, {IDCANCEL, Tr(L"Cancel")}};
+        d.defaultId = IDCANCEL;
+        auto src = FullPaths(cur().path(), names);
+        if (RunDialog(hwnd_, d) != IDOK) return;
+        return Enqueue({Tr(L"Delete"), [=](Hooks& h, Progress& p) { return RemoteDelete(src, h, p); },
+                        [=, this](const OpResult& r) { Finished(Tr(L"Delete"), r, nullptr, L"", server); }});
+    }
     if (!AskDelete(hwnd_, permanent, names)) return;
     auto src = FullPaths(cur().path(), names);
     Enqueue({Tr(L"Delete"), [=](Hooks& h, Progress& p) { return DeleteItems(src, permanent, h, p); },
@@ -1089,7 +1160,7 @@ void MainWindow::StartDelete(bool permanent) {
 }
 
 void MainWindow::StartNewFolder() {
-    if (ReadOnly(cur())) return;
+    if (ReadOnly(cur(), true)) return;
     Panel* p = &cur();
     std::wstring dir = p->path();
     Dialog d;
@@ -1098,9 +1169,12 @@ void MainWindow::StartNewFolder() {
     d.hasInput = true;
     d.input = Tr(L"New folder");
     d.buttons = {{IDOK, Tr(L"Create")}, {IDCANCEL, Tr(L"Cancel")}};
-    d.validate = CheckName;
+    d.validate = IsRemote(dir) ? CheckRemoteName : CheckName;
     if (RunDialog(hwnd_, d) != IDOK) return;
     std::wstring name = d.input;
+    if (IsRemote(dir))  // in the queue, where it can be cancelled
+        return Enqueue({Tr(L"New folder"), [=](Hooks& h, Progress& q) { return RemoteMakeFolder(dir, name, h, q); },
+                        [=, this](const OpResult& r) { Finished(Tr(L"New folder"), r, SamePath(p->path(), dir) ? p : nullptr, name, RemoteBase(dir)); }});
     jobs_.Quick({Tr(L"New folder"), [=](Hooks& h, Progress&) { return MakeFolder(dir, name, h); },
                  [=, this](const OpResult& r) { Finished(Tr(L"New folder"), r, SamePath(p->path(), dir) ? p : nullptr, name); }});
 }
@@ -1161,6 +1235,11 @@ void MainWindow::CopyNames(bool paths) {
 void MainWindow::StartRename(Panel& panel, const std::wstring& from, const std::wstring& to) {
     Panel* p = &panel;
     std::wstring dir = p->path(), path = JoinPath(dir, from);
+    if (IsRemote(dir)) {
+        if (std::wstring why = CheckRemoteName(to); !why.empty()) return ShowStatus(why);
+        return Enqueue({Tr(L"Rename"), [=](Hooks& h, Progress& q) { return RemoteRename(path, to, h, q); },
+                        [=, this](const OpResult& r) { Finished(Tr(L"Rename"), r, SamePath(p->path(), dir) ? p : nullptr, r.done ? to : from, RemoteBase(dir)); }});
+    }
     jobs_.Quick({Tr(L"Rename"), [=](Hooks& h, Progress&) { return RenameItem(path, to, h); },
                  [=, this](const OpResult& r) {
                      Finished(Tr(L"Rename"), r, SamePath(p->path(), dir) ? p : nullptr, r.done ? to : from);
@@ -1186,7 +1265,12 @@ void MainWindow::StartUndo() {
 
 // ---- Tools ----
 
-bool MainWindow::ReadOnly(const Panel& p) {
+bool MainWindow::ReadOnly(const Panel& p, bool worksOnServer) {
+    if (p.remote()) {
+        if (p.parked()) ShowStatus(Tr(L"Not connected. Ctrl+R connects to the server."));
+        else if (!worksOnServer) ShowStatus(Tr(L"This is not possible on a server. Copy the files to this computer with F5 first."));
+        return p.parked() || !worksOnServer;
+    }
     if (p.inArchive()) ShowStatus(Tr(L"This is not possible inside an archive. Extract the files with F5 first."));
     return p.inArchive();
 }
@@ -1200,6 +1284,7 @@ bool MainWindow::Fixed(const std::wstring& place) {
 
 void MainWindow::Search(const std::wstring& name) {
     Panel& p = cur();
+    if (p.remote()) return ShowStatus(Tr(L"Only folders of this computer can be searched. Ctrl+S filters the open folder."));
     SearchHost host;
     host.reveal = [this](const std::wstring& path) {
         SetForegroundWindow(hwnd_);
@@ -1219,6 +1304,14 @@ bool MainWindow::RunFound(HWND owner, FoundAction a, const std::vector<std::wstr
     std::vector<std::wstring> names;  // the same name can be there twice, so each with its folder
     for (auto& s : src) names.push_back(LeafName(s) + L"  (" + LeafName(ParentPath(s)) + L")");
     if (transfer ? !AskFolder(owner, verb, TransferQuestion(move, names.size()), names, dest) : !AskDelete(owner, a == FoundAction::Erase, names)) return false;
+    if (transfer && IsRemote(dest)) {
+        Dialog d;
+        d.title = verb;
+        d.text = Tr(L"Choose a folder of this computer. Files are copied to a server with F5.");
+        d.buttons = {{IDOK, Tr(L"OK")}};
+        RunDialog(owner, d);
+        return false;
+    }
     auto gone = std::make_shared<std::vector<std::wstring>>();
     Enqueue({verb, [=](Hooks& h, Progress& p) {
                  std::vector<std::wstring> there;  // the list can be older than the disk
@@ -1243,6 +1336,7 @@ bool MainWindow::RunFound(HWND owner, FoundAction a, const std::vector<std::wstr
 
 void MainWindow::Usage() {
     Panel& p = cur();
+    if (p.remote()) return ShowStatus(Tr(L"The sizes of folders on a server cannot be calculated."));
     OpenUsage(p.inArchive() ? ParentPath(p.archive()) : p.path(), [this](const std::wstring& path) {
         SetForegroundWindow(hwnd_);
         if (IsRoot(path)) cur().Go(path);
@@ -1318,6 +1412,7 @@ void MainWindow::UpdateQuickView() {
         const Entry& e = list.items()[list.cursor()];
         path = JoinPath(cur().path(), e.name);
         if (e.isDir()) note = Tr(L"This is a folder: {0}", e.name);
+        else if (cur().remote()) note = Tr(L"Press F3 to view a file on a server.");
         else if (cur().inArchive()) note = Tr(L"Press F3 to view a file inside an archive.");
         else if (e.attr & (FILE_ATTRIBUTE_OFFLINE | 0x00400000 /* RECALL_ON_DATA_ACCESS */)) note = Tr(L"This file is online-only. Opening it would download it, so there is no preview.");
         FILETIME t = e.mtime;
@@ -1422,6 +1517,7 @@ void MainWindow::Pack() {
         return CheckName(LeafName(f));
     };
     if (RunDialog(hwnd_, d) != IDOK) return;
+    if (IsRemote(d.input)) return ShowStatus(Tr(L"Choose a folder of this computer. Files are copied to a server with F5."));
     std::wstring zip = NormalizePath(d.input, base);
     if (!IsZipName(zip)) zip += L".zip";
     auto src = FullPaths(base, names);
@@ -1435,6 +1531,7 @@ void MainWindow::Pack() {
 void MainWindow::Unpack() {
     Panel* p = &cur();
     std::vector<std::wstring> zips, names;
+    if (ReadOnly(*p) && p->remote()) return;
     if (p->inArchive()) zips.push_back(p->archive());
     else
         for (auto& n : p->list().Selected())
@@ -1447,7 +1544,7 @@ void MainWindow::Unpack() {
     d.title = Tr(L"Extract archives");
     d.text = Tr(L"Extract to this folder:") + Listing(names);
     d.hasInput = true;
-    d.input = o->inArchive() ? here : o->path();
+    d.input = o->inArchive() || o->remote() ? here : o->path();
     d.check = Tr(L"Into a folder of its own for each archive");
     d.checked = true;
     d.buttons = {{IDOK, Tr(L"Extract")}, {IDCANCEL, Tr(L"Cancel")}};
@@ -1465,6 +1562,7 @@ void MainWindow::Unpack() {
 
 void MainWindow::Extract(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Panel* from) {
     std::wstring base = from->path();
+    if (IsRemote(dest)) return ShowStatus(Tr(L"Choose a folder of this computer. Files are copied to a server with F5."));
     Enqueue({Tr(L"Extract"), [=](Hooks& h, Progress& q) { return ExtractItems(zip, items, dest, h, q); },
              [=, this](const OpResult& r) {
                  if (!r.skipped && !r.cancelled && SamePath(from->path(), base)) from->list().Unmark();
@@ -1487,7 +1585,7 @@ static void RemoveTemp(const std::wstring& dir) {
     RemoveDirectoryW(ToApiPath(dir).c_str());
 }
 
-void MainWindow::WithTempCopy(const std::wstring& inner, std::function<void(const std::wstring&)> use) {
+std::wstring MainWindow::NewTemp() {
     if (temp_.empty()) {
         wchar_t t[MAX_PATH + 1] = L"";
         GetTempPathW(MAX_PATH, t);
@@ -1500,13 +1598,137 @@ void MainWindow::WithTempCopy(const std::wstring& inner, std::function<void(cons
             else if (pid == GetCurrentProcessId() || GetLastError() == ERROR_INVALID_PARAMETER) RemoveTemp(JoinPath(NormalizePath(t), e.name));
         }
     }
-    std::wstring zip = cur().archive(), dir = JoinPath(temp_, std::to_wstring(++tempCount_));
+    return JoinPath(temp_, std::to_wstring(++tempCount_));
+}
+
+void MainWindow::WithTempCopy(const std::wstring& inner, std::function<void(const std::wstring&)> use) {
+    std::wstring zip = cur().archive(), dir = NewTemp();
     ShowStatus(Tr(L"Extracting…"));
     jobs_.Quick({L"", [=](Hooks& h, Progress& q) { return ExtractItems(zip, {inner}, dir, h, q); },
                  [=](const OpResult& r) {
                      if (r.done) { ShowStatus(L""); use(JoinPath(dir, LeafName(inner))); }
                      else ShowStatus(r.cancelled ? L"" : r.note.empty() ? Tr(L"Could not extract the file.") : r.note);
                  }});
+}
+
+// ---- Servers ----
+
+void MainWindow::LoadServers() {
+    size_t slash = opt_.config.find_last_of(L"\\/");
+    SetKnownHostsFile((slash == std::wstring::npos ? L"" : opt_.config.substr(0, slash + 1)) + L"hdir_known_hosts");
+    for (int i = 0; i < std::clamp(set_.GetInt("servers", 0), 0, 500); ++i) {
+        std::string k = "server" + std::to_string(i);
+        RemoteServer s;
+        s.url = NormalizePath(set_.Get(k + ".url"));
+        RemoteAddress a;
+        if (!ParseRemote(s.url, a)) continue;
+        s.name = set_.Get(k + ".name");
+        s.keyFile = set_.Get(k + ".key");
+        s.certificate = set_.Get(k + ".certificate");
+        s.plainOk = set_.GetInt(k + ".plainOk", 0) != 0;
+        s.oldNames = set_.GetInt(k + ".oldNames", 0) != 0;
+        SetRemoteServer(s);
+        g.servers.push_back(std::move(s));
+    }
+}
+
+void MainWindow::Servers() {
+    OpenServers([this](const std::wstring& url) {
+        SetForegroundWindow(hwnd_);
+        FocusPanel(grid_.active);
+        cur().Go(url);
+    }, [this] { Save(); });
+}
+
+void MainWindow::Disconnect() {
+    if (!cur().remote()) return ShowStatus(Tr(L"No folder on a server is open in this panel."));
+    std::wstring base = RemoteBase(cur().path());
+    RemoteDisconnect(base);
+    for (Panel* p : Made()) p->Disconnected(base);
+    ShowStatus(Tr(L"Disconnected from {0}.", LeafName(base + L"/")));
+}
+
+void MainWindow::RemoteMenu(POINT pt, bool background) {
+    Panel& p = cur();
+    enum { OPEN = 1, OPEN_TAB };
+    HMENU m = CreatePopupMenu();
+    auto add = [&](int id, const std::wstring& s) { AppendMenuW(m, MF_STRING, (UINT_PTR)id, s.c_str()); };
+    if (!p.parked()) {
+        bool any = !background && !p.list().items().empty() && !p.list().items()[p.list().cursor()].isParent(), dir = any && p.list().items()[p.list().cursor()].isDir();
+        if (any) {
+            add(OPEN, Keyed(Tr(L"Open"), L"Enter"));
+            if (dir) add(OPEN_TAB, Keyed(Tr(L"Open in a new tab"), L"Ctrl+Enter"));
+            else add(C_VIEW, Keyed(Tr(L"View"), L"F3"));
+            add(C_COPY, Keyed(std::wstring(Tr(L"Copy to the other panel")) + L"…", L"F5"));
+            add(C_RENAME, Keyed(Tr(L"Rename"), L"F2"));
+            add(C_DELETE, Keyed(std::wstring(Tr(L"Delete on the server")) + L"…", L"F8"));
+            AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        }
+        bool move;
+        add(C_NEWDIR, Keyed(std::wstring(Tr(L"New folder")) + L"…", L"F7"));
+        if (!FilesFromClipboard(move).empty()) add(C_PASTE, Keyed(Tr(L"Paste"), L"Ctrl+V"));
+    }
+    add(C_REFRESH, Keyed(Tr(L"Refresh"), L"Ctrl+R"));
+    if (!p.parked()) add(C_DISCONNECT, Tr(L"Disconnect from the server"));
+    int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd_, nullptr);
+    DestroyMenu(m);
+    if (id == OPEN) p.OpenItem(p.list().cursor());
+    else if (id == OPEN_TAB) p.OpenInTab(p.list().cursor(), true);
+    else if (id) Command(id);
+}
+
+void MainWindow::OpenRemote(const std::wstring& path, bool view) {
+    std::wstring dir = NewTemp();
+    auto file = std::make_shared<std::wstring>();
+    Enqueue({Tr(L"Download"), [=](Hooks& h, Progress& p) { return DownloadTemp(path, dir, *file, h, p); },
+             [=, this](const OpResult& r) {
+                 Layout();
+                 if (closing_ && !jobs_.busy()) PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+                 else if (file->empty()) ShowStatus(Outcome(Tr(L"Download"), r));
+                 else if (view) OpenViewer({*file}, 0);
+                 else {
+                     OpenWithShell(*file);
+                     ShowStatus(Tr(L"This is a temporary copy. Changes to it are not saved on the server."));
+                 }
+             }});
+}
+
+// A worker thread waits for the answer.
+void MainWindow::OnRemoteAsk(RemoteAsk& a) {
+    std::wstring server = LeafName(a.base + L"/"), text = a.text.substr(0, 600);
+    if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
+    Dialog d;
+    d.title = server;
+    d.defaultId = IDCANCEL;  // Enter must not accept what was not read
+    std::wstring yes;
+    switch (a.kind) {
+        case RemoteAsk::Password:
+        case RemoteAsk::Prompt:
+            d.text = a.kind == RemoteAsk::Password ? Tr(L"Enter the password for {0}.", a.base) : Tr(L"{0} asks:", server) + L"\n\n" + text;
+            d.hasInput = d.secret = true;
+            if (a.wrong) d.problem = Tr(L"That was wrong. Please try again.");
+            d.defaultId = IDOK;
+            yes = Tr(L"OK");
+            break;
+        case RemoteAsk::HostKey:
+            d.text = Tr(L"This is the first connection to {0}. Its key has this fingerprint:", server) + L"\n\n" + (a.print.empty() ? text : a.print) + L"\n\n" +
+                     Tr(L"Compare it with the one you know from the owner of the server. If they differ, another computer may be pretending to be it. HDir remembers the key and will refuse to connect when it changes.");
+            yes = Tr(L"Trust this key");
+            break;
+        case RemoteAsk::Certificate:
+            d.text = Tr(L"The certificate of {0} is not valid.", server) + L"\n" + text + L"\n\nSHA-256: " + a.print + L"\n\n" +
+                     Tr(L"Another computer may be pretending to be this server. Continue only if you know this fingerprint, as that of a device of your own.");
+            yes = Tr(L"Trust this certificate");
+            break;
+        case RemoteAsk::Plain:
+            d.text = Tr(L"FTP is not encrypted: everyone on the way to {0} can read the password and the files. Use SFTP or FTPS if the server offers one of them.", server);
+            yes = Tr(L"Connect without encryption");
+            break;
+    }
+    d.buttons = {{IDOK, yes}, {IDCANCEL, Tr(L"Cancel")}};
+    a.ok = RunDialog(hwnd_, d) == IDOK;
+    if (a.ok) a.answer = d.input;
+    if (!d.input.empty()) SecureZeroMemory(d.input.data(), d.input.size() * sizeof(wchar_t));
 }
 
 bool MainWindow::PreTranslate(const MSG& m) {
@@ -1535,7 +1757,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_F1, 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP}, {VK_PRIOR, 1, C_UP},
         {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN},
-        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_PALETTE}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {VK_F7, 4, C_SEARCH},
+        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_PALETTE}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_SERVERS}, {VK_F7, 4, C_SEARCH},
         {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE}};
     auto down = [](int vk) { return GetKeyState(vk) < 0 ? 1 : 0; };
@@ -1602,7 +1824,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
                 SetFocus(cur().list().hwnd());
                 // Back from another program, which may have changed the folders.
                 for (Panel* p : Shown())
-                    if (p->list().total()) p->Refresh();
+                    if (p->list().total() && !p->remote()) p->Refresh();
             }
             return 0;
         case WM_APPCOMMAND: {  // mouse back/forward buttons
@@ -1620,6 +1842,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         }
         case WM_THUMB: InvalidateRect(hwnd_, nullptr, FALSE); return 0;
         case WM_APP_ASK: jobs_.OnAsk(l); return 0;
+        case WM_APP_REMOTE: OnRemoteAsk(*(RemoteAsk*)l); return 0;
         case WM_APP_JOB_DONE: jobs_.OnDone(l); return 0;
         case WM_TIMER:
             if (w == TIMER_PROGRESS) {

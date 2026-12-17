@@ -10,6 +10,7 @@
 
 #include "core/columns.h"
 #include "core/dir_listing.h"
+#include "core/remote.h"
 
 namespace ui {
 
@@ -37,6 +38,7 @@ struct App {
     HWND main = nullptr;
     std::vector<Favourite> favs;
     std::vector<std::wstring> recent;  // folders opened in any panel, the latest first
+    std::vector<core::RemoteServer> servers;  // those that the user has saved
 };
 extern App g;
 

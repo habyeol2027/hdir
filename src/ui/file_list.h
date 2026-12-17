@@ -63,6 +63,7 @@ public:
     core::SortSpec sort;
     std::wstring folder;  // to read thumbnails from; "" inside an archive, which has only icons
     bool loading = false, blank = false;  // blank: say nothing about the missing rows yet
+    std::wstring note;    // said in place of missing rows, when there is more to say about them
 
 private:
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);

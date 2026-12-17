@@ -25,6 +25,8 @@ class Panel {
 public:
     std::function<void()> onFocus, onChange;
     std::function<void(const std::wstring& inner)> onArchiveFile;  // Enter on a file inside an archive
+    std::function<void(const std::wstring& path)> onRemoteFile;    // Enter on a file on a server
+    std::function<void()> onServers, onDisconnect;  // chosen in the menu of the drives
     std::function<void()> onPin, onClose;  // of the panel itself
     std::function<void()> onFavourites;  // g.favs changed
     std::function<void(const Names& files, const std::wstring& dest, bool move)> onDrop;
@@ -43,6 +45,11 @@ public:
     void Back();
     void Forward();
     void Refresh(const std::wstring& focusName = L"");  // keeps marks and position
+    void Reload();  // as the user asked for it: connects again as well
+    // A folder on a server is read only when the user opens it, never by itself at the start of the program.
+    bool remote() const { return core::IsRemote(path()); }
+    bool parked() const { return tab().parked; }  // it was not read, or the connection is gone
+    void Disconnected(const std::wstring& base);  // the user wants no more connection to that server
     bool CanBack() const { return !tab().back.empty(); }
     bool CanForward() const { return !tab().fwd.empty(); }
     const std::wstring& path() const { return tab().path; }
@@ -95,6 +102,7 @@ private:
         int thumb = 0;  // size of the thumbnails, 0: a list
         int icon = -1;
         std::wstring iconOf;  // the path that the icon was asked for
+        bool parked = false;
     };
     struct Node {
         unsigned id;
@@ -118,6 +126,11 @@ private:
     void LayoutCrumbs();
     void StartLoad(const std::wstring& path, const std::wstring& focus, Hist h, bool refresh);
     void OnLoaded(std::unique_ptr<Loaded> r);
+    void OpenTab();           // reads the folder of the tab that has become the open one
+    void Park(const std::wstring& why);
+    void Restore(const std::wstring& why);
+    void CancelLoad();        // of a folder on a server
+    static bool Watched(const std::wstring& path);  // a folder of this computer that can be asked about without delay
     void SwitchTab(int i);
     void LayoutTabs(int width);
     void PaintTabs(HDC dc, int width);
@@ -164,7 +177,7 @@ private:
     bool quad_ = false, target_ = false, pinned_ = false, shown_ = true;
     int number_ = 0;
     RECT badge_{};  // where the target says so
-    bool active_ = false, sidebar_ = false, sizing_ = false, syncing_ = false, navigating_ = false;
+    bool active_ = false, sidebar_ = false, sizing_ = false, syncing_ = false, navigating_ = false, remoteLoad_ = false;
     int sideW_ = 200;  // in 96-DPI pixels
     std::vector<std::pair<core::Crumb, RECT>> crumbs_;
     std::vector<RECT> tabRects_;

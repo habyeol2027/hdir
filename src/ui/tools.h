@@ -31,6 +31,9 @@ void OpenCompare(const std::wstring& left, const std::wstring& right,
 // Two files side by side. Either may be empty: the user chooses it in the window.
 void OpenTextCompare(const std::wstring& left, const std::wstring& right);
 
+// The servers in g.servers. connect: called with the address to open; changed: the list is to be saved.
+void OpenServers(std::function<void(const std::wstring& url)> connect, std::function<void()> changed);
+
 void OpenUsage(const std::wstring& folder, std::function<void(const std::wstring&)> reveal);
 
 }  // namespace ui
