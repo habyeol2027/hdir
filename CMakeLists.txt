@@ -31,7 +31,7 @@ add_library(hdir_core STATIC
   src/core/filter.cpp src/core/text_file.cpp
   src/core/search.cpp src/core/multi_rename.cpp src/core/compare.cpp src/core/archive.cpp src/core/zip.cpp src/core/zip_crypto.cpp src/core/inflate64.cpp
   src/core/git_status.cpp src/core/document.cpp src/core/disk_usage.cpp src/core/highlight.cpp
-  src/core/text_diff.cpp src/core/toolbar.cpp src/core/icon_art.cpp src/core/terminal.cpp
+  src/core/text_diff.cpp src/core/toolbar.cpp src/core/icon_art.cpp src/core/terminal.cpp src/core/command_line.cpp
   src/core/i18n.cpp src/core/lang/ko.cpp
   src/core/lang/de.cpp src/core/lang/es.cpp src/core/lang/fr.cpp src/core/lang/mn.cpp src/core/lang/ru.cpp src/core/lang/ja.cpp src/core/lang/zh-hans.cpp src/core/lang/zh-hant.cpp)
 target_link_libraries(hdir_core PUBLIC zlib_static shell32 ole32 uuid bcrypt advapi32)

@@ -9,8 +9,10 @@
 #include <array>
 #include <memory>
 
+#include "core/command_line.h"
 #include "core/i18n.h"
 #include "core/remote_ops.h"
+#include "core/terminal.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
 #include "ui/palette.h"
@@ -226,6 +228,7 @@ void MainWindow::SetUp(Panel* p) {
         });
     };
     p->onRemoteFile = [this](const std::wstring& path) { OpenRemote(path, false); };
+    p->onRun = [this](const CommandLine& c) { Run(c); };
     p->onServers = [this] { Servers(); };
     p->onDisconnect = [this] { Disconnect(); };
     p->list().onDrag = [this, p] {
@@ -817,15 +820,33 @@ bool MainWindow::IsOn(int id) {
     return false;
 }
 
+std::wstring MainWindow::WorkFolder() {
+    Panel& p = cur();
+    if (!p.remote()) return p.inArchive() ? ParentPath(p.archive()) : p.path();
+    wchar_t home[MAX_PATH] = L"C:\\";  // a program knows nothing of the server
+    GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH);
+    return home;
+}
+
+void MainWindow::Run(const CommandLine& c) {
+    std::wstring dir = WorkFolder(), args = c.args, name = LeafName(c.program);
+    if (args.empty() && !_wcsicmp(name.c_str(), L"wt.exe") && OpenTerminal(hwnd_, dir)) return;  // by itself it starts in a folder of its own
+    if (args.empty() && !_wcsicmp(name.c_str(), L"powershell.exe")) args = PowerShellArguments(dir);
+    SHELLEXECUTEINFOW x{};
+    x.cbSize = sizeof x;
+    x.fMask = SEE_MASK_FLAG_NO_UI;
+    x.hwnd = hwnd_;
+    x.lpFile = c.program.c_str();
+    x.lpParameters = args.c_str();
+    x.lpDirectory = dir.c_str();
+    x.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&x) && GetLastError() != ERROR_CANCELLED) ShowStatus(Tr(L"Could not run: {0}", c.program));
+}
+
 void MainWindow::OpenTool(const ToolItem& t) {
     Panel& p = cur();
     if (t.kind == ToolItem::Folder) return p.Go(t.target);
-    std::wstring dir = p.inArchive() ? ParentPath(p.archive()) : p.path();
-    if (p.remote()) {  // a program knows nothing of the server
-        wchar_t home[MAX_PATH] = L"C:\\";
-        GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH);
-        dir = home;
-    }
+    std::wstring dir = WorkFolder();
     std::vector<std::wstring> files;
     if (t.pass && !p.inArchive() && !p.remote()) {
         // A folder only if it was marked: most programs cannot open the one the cursor happens to be on.
