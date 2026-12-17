@@ -8,7 +8,7 @@
 namespace ui {
 
 struct PaletteItem {
-    std::wstring group, title, detail;  // detail: a path, on the right
+    std::wstring group, title, detail;  // group: the heading it stands under; detail: a path, on the right
     std::function<void()> run;
     bool whenTyped = false;  // left out while nothing has been typed
 };
