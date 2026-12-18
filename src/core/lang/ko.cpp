@@ -642,7 +642,7 @@ const Translation kKorean[] = {
     {L"Drive", L"드라이브"},
     {L"Calculate", L"계산"},
     {L"Up", L"위로"},
-    {L"Show in the panel", L"패널에서 보기"},
+    {L"Show in the panel", L"패널에서 위치 열기"},
     {L"Share", L"비율"},
     {L"Files", L"파일"},
     {L"{0} free of {1}", L"{1} 중 {0} 남음"},
