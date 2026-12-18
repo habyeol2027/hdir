@@ -618,7 +618,6 @@ const Translation kRussian[] = {
     {L"Remove the separator", L"Убрать разделитель"},
     {L"Remove from the toolbar", L"Убрать с панели инструментов"},
     {L"Add a command", L"Добавить команду"},
-    {L"Add the open folder: {0}", L"Добавить открытую папку: {0}"},
     {L"Add a program", L"Добавить программу"},
     {L"Add a separator", L"Добавить разделитель"},
     {L"Reset the toolbar", L"Сбросить панель инструментов"},

@@ -312,7 +312,7 @@ void Toolbar::PickProgram(size_t at) {
 }
 
 void Toolbar::Menu(POINT p) {
-    enum { NAME = 1, SHOWNAME, PASS, ARGS, REMOVE, FOLDER, PROGRAM, SEPARATOR, RESET, VISIBLE, OFFER = 100 };
+    enum { NAME = 1, SHOWNAME, PASS, ARGS, REMOVE, PROGRAM, SEPARATOR, RESET, VISIBLE, OFFER = 100 };
     row_.MouseLeave();
     int i = visible ? ItemAt(p) : -1;
     size_t at = i < 0 ? items.size() : (size_t)i + 1;  // new ones go after the one clicked
@@ -331,7 +331,6 @@ void Toolbar::Menu(POINT p) {
         put(REMOVE, t.kind == ToolItem::Separator ? Tr(L"Remove the separator") : Tr(L"Remove from the toolbar"));
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     }
-    std::wstring here = folder();
     if (visible) {
         int n = 0;  // in one column: with more, Windows draws the menu in its old style, light even in dark mode
         for (size_t k = 0; k < offers.size(); ++k) {
@@ -341,7 +340,6 @@ void Toolbar::Menu(POINT p) {
             ++n;
         }
         AppendMenuW(m, MF_POPUP | (n ? 0 : MF_GRAYED), (UINT_PTR)add, Tr(L"Add a command"));
-        if (!here.empty()) put(FOLDER, Tr(L"Add the open folder: {0}", Escaped(LeafName(here))));
         put(PROGRAM, std::wstring(Tr(L"Add a program")) + L"…");
         put(SEPARATOR, Tr(L"Add a separator"));
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
@@ -360,7 +358,6 @@ void Toolbar::Menu(POINT p) {
         case SHOWNAME: items[(size_t)i].showName ^= true; break;
         case PASS: items[(size_t)i].pass ^= true; break;
         case REMOVE: RemoveTool(items, (size_t)i); break;
-        case FOLDER: return Insert(at, ToolFor(here, true));
         case PROGRAM: return PickProgram(at);
         case SEPARATOR: return Insert(at, {});
         case RESET: {

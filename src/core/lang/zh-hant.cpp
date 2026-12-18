@@ -618,7 +618,6 @@ const Translation kChineseTraditional[] = {
     {L"Remove the separator", L"移除分隔線"},
     {L"Remove from the toolbar", L"從工具列移除"},
     {L"Add a command", L"加入命令"},
-    {L"Add the open folder: {0}", L"加入目前資料夾：{0}"},
     {L"Add a program", L"加入程式"},
     {L"Add a separator", L"加入分隔線"},
     {L"Reset the toolbar", L"重設工具列"},
