@@ -74,7 +74,6 @@ public:
     int activeTab() const { return tab_; }
 
     void ToggleSidebar();
-    bool sidebar() const { return sidebar_; }
     void RefreshTree(const std::vector<std::wstring>& changedDirs);
     void EditPath();
     void DriveMenu();

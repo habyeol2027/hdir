@@ -8,6 +8,7 @@
 namespace core {
 
 static const wchar_t* const kKinds[] = {L"command", L"separator", L"folder", L"program"};
+static const wchar_t* const kRetired[] = {L"checksum", L"workspaces", L"copyname", L"sidebar", L"newtab"};
 
 ToolItems DefaultTools() {
     ToolItems v;
@@ -33,7 +34,8 @@ ToolItems LoadTools(const Settings& s) {
             t.kind = (ToolItem::Kind)j;
             if (kind.size() < all.size()) t.target = all.substr(kind.size() + 1);
             if (t.kind != ToolItem::Separator && t.target.empty()) continue;
-            if (t.kind == ToolItem::Command && (t.target == L"checksum" || t.target == L"workspaces")) continue;  // of earlier versions
+            auto old = [&](const wchar_t* name) { return t.target == name; };  // a command of earlier versions
+            if (t.kind == ToolItem::Command && std::any_of(std::begin(kRetired), std::end(kRetired), old)) continue;
             t.label = s.Get(k + ".label");
             t.args = s.Get(k + ".args");
             t.pass = s.GetInt(k + ".pass", 0) != 0;
