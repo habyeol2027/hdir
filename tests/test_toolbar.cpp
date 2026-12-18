@@ -29,7 +29,7 @@ static std::wstring Order(const ToolItems& v) {
 
 static void TestSettings() {
     Settings none;
-    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 7);
+    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 8);
 
     ToolItems v = DefaultTools();
     v.push_back(ToolFor(L"C:\\한글=폴더", true));
@@ -56,38 +56,48 @@ static void TestSettings() {
     old.Set("tool0", L"command:quickview");
     old.Set("tool1", L"separator");
     old.Set("tool2", L"command:compare");
-    CHECK(Order(LoadTools(old)) == L"quickviewquadswapswaprows|compare");
+    CHECK(Order(LoadTools(old)) == L"recentquickviewquadswapswaprows|compare");
     old.Set("tool0", L"command:search");
-    CHECK(Order(LoadTools(old)) == L"search|comparequadswapswaprows");
+    CHECK(Order(LoadTools(old)) == L"recentsearch|comparequadswapswaprows");
     old.Set("tool0", L"command:quad");
-    CHECK(Order(LoadTools(old)) == L"quadswapswaprows|compare");
+    CHECK(Order(LoadTools(old)) == L"recentquadswapswaprows|compare");
     old.SetInt("toolsVersion", 1);
     old.Set("tool0", L"command:quickview");  // the one for four panels was removed
-    CHECK(Order(LoadTools(old)) == L"quickview|compareswapswaprows");
+    CHECK(Order(LoadTools(old)) == L"recentquickview|compareswapswaprows");
     old.Set("tool0", L"command:swap");
-    CHECK(Order(LoadTools(old)) == L"swapswaprows|compare");
+    CHECK(Order(LoadTools(old)) == L"recentswapswaprows|compare");
     old.SetInt("tools", 0);
     CHECK(LoadTools(old).empty());
     Settings removed;  // taken away by the user: not added again
     SaveTools(removed, {Cmd(L"quickview")});
     CHECK(Order(LoadTools(removed)) == L"quickview");
 
+    // The recent folders come first in a toolbar saved earlier, unless they are there already.
+    Settings recent;
+    SaveTools(recent, {Cmd(L"search"), Cmd(L"recent")});
+    recent.SetInt("toolsVersion", 3);
+    CHECK(Order(LoadTools(recent)) == L"searchrecent");
+    SaveTools(recent, {ToolFor(L"C:\\a", true), Cmd(L"search")});
+    CHECK(Order(LoadTools(recent)) == L"C:\\asearch");
+    recent.SetInt("toolsVersion", 3);
+    CHECK(Order(LoadTools(recent)) == L"recentC:\\asearch");
+
     // The buttons for renaming multiple files and for ZIP are taken away once, and stay if added again.
     Settings rename;
     SaveTools(rename, {Cmd(L"search"), ToolItem{}, Cmd(L"multirename"), Cmd(L"compare")});
     CHECK(Order(LoadTools(rename)) == L"search|multirenamecompare");
     rename.SetInt("toolsVersion", 2);
-    CHECK(Order(LoadTools(rename)) == L"search|compare");
+    CHECK(Order(LoadTools(rename)) == L"recentsearch|compare");
     SaveTools(rename, {Cmd(L"search"), ToolItem{}, Cmd(L"multirename")});
     rename.SetInt("toolsVersion", 2);
-    CHECK(Order(LoadTools(rename)) == L"search");
+    CHECK(Order(LoadTools(rename)) == L"recentsearch");
     SaveTools(rename, {Cmd(L"compare"), Cmd(L"pack"), Cmd(L"unpack"), ToolItem{}, Cmd(L"terminal")});
     CHECK(Order(LoadTools(rename)) == L"comparepackunpack|terminal");
     rename.SetInt("toolsVersion", 2);
-    CHECK(Order(LoadTools(rename)) == L"compare|terminal");
+    CHECK(Order(LoadTools(rename)) == L"recentcompare|terminal");
 
     // The button to compare folders is only gone from the default ones: a saved toolbar keeps it.
-    CHECK(Order(DefaultTools()) == L"searchquickviewquadswapswaprows|terminal");
+    CHECK(Order(DefaultTools()) == L"recentsearchquickviewquadswapswaprows|terminal");
     Settings kept;
     SaveTools(kept, {Cmd(L"terminal"), Cmd(L"compare")});
     CHECK(Order(LoadTools(kept)) == L"terminalcompare");
@@ -104,7 +114,7 @@ static void TestSettings() {
     bad.Set("tool6", L"command:copyname");
     bad.Set("tool7", L"command:sidebar");
     bad.Set("tool8", L"command:newtab");
-    CHECK(Order(LoadTools(bad)) == L"search");
+    CHECK(Order(LoadTools(bad)) == L"recentsearch");
 }
 
 static void TestQuick() {

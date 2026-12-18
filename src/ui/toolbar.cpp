@@ -208,6 +208,12 @@ void Toolbar::Cancel() {
     dragging_ = marker_ = false;
 }
 
+RECT Toolbar::RectOf(int id) const {
+    for (size_t i = 0; i < items.size() && i < rects_.size(); ++i)
+        if (const Offer* o = OfferOf(items[i]); o && o->id == id) return rects_[i];
+    return {};
+}
+
 void Toolbar::Run(size_t i) {
     const ToolItem t = items[i];  // a copy: what it opens may change the list
     if (const Offer* o = OfferOf(t)) onCommand(o->id);
