@@ -108,7 +108,7 @@ void Panel::LanguageChanged() {
     if (filter_) SetFilterCue(filter_);
     if (tree_) {
         HTREEITEM fav = TreeView_GetRoot(tree_), pc = fav ? TreeView_GetNextSibling(tree_, fav) : nullptr;
-        for (auto& [item, text] : {std::pair{fav, Tr(L"Favorites")}, {pc, Tr(L"This PC")}}) {
+        for (auto& [item, text] : {std::pair{fav, Tr(L"Favorites")}, {pc, Tr(L"This PC")}, {NetworkNode(), Tr(L"Network")}}) {
             TVITEMW t{};
             t.mask = TVIF_TEXT;
             t.hItem = item;
@@ -286,6 +286,8 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     if (t.path == kNetwork && r->r.entries.empty()) NoComputers();
     list_.folder = inArchive() || remote() || networkPlace() ? L"" : t.path;
     list_.SetThumbs(t.thumb);
+    if (t.path == kNetwork && tree_)  // the sidebar shows the same computers
+        if (Node* n = NodeOf(NetworkNode()); n && n->loaded) MergeNode(NetworkNode(), r->r);
     list_.SetItems(std::move(r->r.entries), r->refresh && r->focus.empty() ? list_.CursorName() : r->focus, r->refresh);
     if (!r->refresh) SyncTree();
     if (!same) { git_ = {}; list_.SetMarks({}, false); }
@@ -921,14 +923,34 @@ void Panel::TreeMenu() {
 
 static std::wstring DriveRoot(int i) { return std::wstring(1, (wchar_t)(L'A' + i)) + L":\\"; }
 
+// As in Explorer, where a drive can have a picture of its own. Only local disks are asked: others can block while offline.
+static int DriveIcon(const std::wstring& root, UINT type) {
+    SHFILEINFOW fi{};
+    if (type == DRIVE_FIXED && SHGetFileInfoW(root.c_str(), 0, &fi, sizeof fi, SHGFI_SYSICONINDEX | SHGFI_SMALLICON)) return fi.iIcon;
+    return StockIcon(type == DRIVE_REMOTE ? SIID_DRIVENET : type == DRIVE_REMOVABLE ? SIID_DRIVEREMOVE : type == DRIVE_CDROM ? SIID_DRIVECD : SIID_DRIVEFIXED);
+}
+
 void Panel::DriveMenu() {
+    std::vector<HBITMAP> pictures;
     HMENU menu = CreatePopupMenu();
     DWORD mask = GetLogicalDrives();
     enum { CONNECT = 100, DISCONNECT, NETWORK, SERVER };
+    auto add = [&](size_t id, const std::wstring& text, int icon, bool checked = false) {
+        AppendMenuW(menu, MF_STRING | (checked ? MF_CHECKED : 0), id, text.c_str());
+        if (checked) SetMenuDefaultItem(menu, (UINT)id, FALSE);  // in bold, as the picture takes the place of the check mark
+        MENUITEMINFOW i{};
+        i.cbSize = sizeof i;
+        i.fMask = MIIM_BITMAP;
+        i.hbmpItem = MenuPicture(icon);
+        if (!i.hbmpItem) return;
+        pictures.push_back(i.hbmpItem);
+        SetMenuItemInfoW(menu, (UINT)id, FALSE, &i);
+    };
     for (int i = 0; i < 26; ++i) {
         if (!(mask & (1u << i))) continue;
         std::wstring root = DriveRoot(i), label = L"&" + root.substr(0, 2);
-        switch (GetDriveTypeW(root.c_str())) {
+        const UINT type = GetDriveTypeW(root.c_str());
+        switch (type) {
             case DRIVE_FIXED: {  // only local disks are queried: others can block while offline
                 wchar_t vol[64] = L"";
                 ULARGE_INTEGER avail{};
@@ -943,22 +965,23 @@ void Panel::DriveMenu() {
             case DRIVE_CDROM: label += L"  CD/DVD"; break;
         }
         bool cur = !path().empty() && !remote() && path()[0] == root[0];
-        AppendMenuW(menu, MF_STRING | (cur ? MF_CHECKED : 0), i + 1, label.c_str());
+        add((size_t)i + 1, label, DriveIcon(root, type), cur);
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING | (path().rfind(kNetwork, 0) == 0 ? MF_CHECKED : 0), NETWORK, Tr(L"Network"));
+    add(NETWORK, Tr(L"Network"), StockIcon(SIID_MYNETWORK), path().rfind(kNetwork, 0) == 0);
     for (size_t i = 0; i < g.servers.size(); ++i) {
         auto& s = g.servers[i];
-        AppendMenuW(menu, MF_STRING | (remote() && RemoteBase(s.url) == RemoteBase(path()) ? MF_CHECKED : 0), SERVER + i,
-                    (MenuText(s.name.empty() ? LeafName(RemoteBase(s.url) + L"/") : s.name) + L"\t" + MenuText(ShortPath(s.url))).c_str());
+        add(SERVER + i, MenuText(s.name.empty() ? LeafName(RemoteBase(s.url) + L"/") : s.name) + L"\t" + MenuText(ShortPath(s.url)),
+            StockIcon(SIID_DRIVENET), remote() && RemoteBase(s.url) == RemoteBase(path()));
     }
-    AppendMenuW(menu, MF_STRING, CONNECT, Keyed(std::wstring(Tr(L"Connect to a server")) + L"…", L"Ctrl+Shift+F").c_str());
+    add(CONNECT, Keyed(std::wstring(Tr(L"Connect to a server")) + L"…", L"Ctrl+Shift+F"), StockIcon(SIID_SERVER));
     if (remote() && !parked()) AppendMenuW(menu, MF_STRING, DISCONNECT, Tr(L"Disconnect from the server"));
     RECT r = btns_.Find(ID_DRIVE)->rc;
     POINT p{r.left, r.bottom + S(2)};
     ClientToScreen(hwnd_, &p);
     int id = TrackPopupMenu(menu, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(menu);
+    for (HBITMAP b : pictures) DeleteObject(b);
     SetFocus(list_.hwnd());
     if (id >= SERVER) Go(std::wstring(g.servers[(size_t)(id - SERVER)].url));
     else if (id == NETWORK) Go(kNetwork);
@@ -1140,6 +1163,12 @@ void Panel::FillTree() {
                           : type == DRIVE_CDROM ? SIID_DRIVECD : SIID_DRIVEFIXED), true);
     }
     TreeView_Expand(tree_, pc, TVE_EXPAND);
+    AddNode(TVI_ROOT, Tr(L"Network"), kNetwork, StockIcon(SIID_MYNETWORK), true);  // looks for computers once it is opened
+}
+
+HTREEITEM Panel::NetworkNode() const {  // the last of the three at the top
+    HTREEITEM fav = tree_ ? TreeView_GetRoot(tree_) : nullptr, pc = fav ? TreeView_GetNextSibling(tree_, fav) : nullptr;
+    return pc ? TreeView_GetNextSibling(tree_, pc) : nullptr;
 }
 
 void Panel::FillFavourites(HTREEITEM fav) {
@@ -1186,6 +1215,11 @@ void Panel::OnTreeLoaded(std::unique_ptr<TreeLoaded> r) {
     Node* n = NodeOf(h);
     n->loading = false;
     n->loaded = !r->r.error;
+    if (r->r.error && syncing_ && IsNetworkPlace(n->path)) {  // nobody asked for this list: stay on the computer
+        syncing_ = false;
+        TreeView_SelectItem(tree_, h);
+        return;
+    }
     if (r->r.error) ShowStatus(n->path + L" — " + ErrorText(r->r.error));
     SendMessageW(tree_, WM_SETREDRAW, FALSE, 0);
     for (auto& e : r->r.entries) AddNode(h, e.name, JoinPath(n->path, e.name), IconFor(e), true);
@@ -1208,7 +1242,7 @@ void Panel::RefreshTree(const std::vector<std::wstring>& dirs) {
     if (!tree_) return;
     for (auto& [id, h] : nodes_) {
         Node* n = NodeOf(h);
-        if (!n || !n->loaded || std::none_of(dirs.begin(), dirs.end(), [&](auto& d) { return SamePath(d, n->path); })) continue;
+        if (!n || !n->loaded || IsNetworkPlace(n->path) || std::none_of(dirs.begin(), dirs.end(), [&](auto& d) { return SamePath(d, n->path); })) continue;
         RunAsync<TreeLoaded>(hwnd_, WM_TREE_LOADED, [id = id, path = n->path, hidden = g.showHidden] {
             TreeLoaded o{id, false, true, ListDirectory(path, {hidden, true})};
             SortEntries(o.r.entries, {});
@@ -1221,10 +1255,10 @@ void Panel::RefreshTree(const std::vector<std::wstring>& dirs) {
 void Panel::MergeNode(HTREEITEM h, const ListResult& r) {
     std::wstring base = NodeOf(h)->path;
     std::unordered_map<std::wstring, HTREEITEM> old;
-    for (HTREEITEM c = TreeView_GetChild(tree_, h); c; c = TreeView_GetNextSibling(tree_, c)) old[LeafName(NodeOf(c)->path)] = c;
+    for (HTREEITEM c = TreeView_GetChild(tree_, h); c; c = TreeView_GetNextSibling(tree_, c)) old[NodeOf(c)->path] = c;
     HTREEITEM prev = TVI_FIRST;
     for (auto& e : r.entries) {
-        auto it = old.find(e.name);
+        auto it = old.find(JoinPath(base, e.name));
         if (it != old.end()) {
             prev = it->second;
             old.erase(it);
@@ -1246,7 +1280,8 @@ void Panel::SyncTree() {
     syncing_ = false;
     if (!sidebar_ || !tree_) return;
     HTREEITEM pc = TreeView_GetNextSibling(tree_, TreeView_GetRoot(tree_));
-    HTREEITEM cur = nullptr;
+    const HTREEITEM net = NetworkNode();
+    HTREEITEM cur = path().rfind(kNetwork, 0) == 0 ? net : nullptr;
     for (HTREEITEM h = TreeView_GetChild(tree_, pc); h; h = TreeView_GetNextSibling(tree_, h))
         if (Node* n = NodeOf(h); n && SamePath(n->path.substr(0, 2), path().substr(0, 2))) cur = h;
     while (cur && !SamePath(NodeOf(cur)->path, path())) {
@@ -1262,11 +1297,26 @@ void Panel::SyncTree() {
                 (path().size() == q.size() || path()[q.size()] == L'\\'))
                 next = h;
         }
+        if (!next && cur == net) {  // a computer that Windows has not found, but that the user knows
+            std::wstring server = path().substr(0, path().find(L'\\', 2));
+            next = AddNode(net, server.substr(2), server, StockIcon(SIID_DESKTOPPC), true);
+            TVITEMW ti{};
+            ti.mask = TVIF_CHILDREN;
+            ti.hItem = net;
+            ti.cChildren = 1;
+            TreeView_SetItem(tree_, &ti);
+        }
         if (!next) break;  // a hidden folder: stay on its nearest visible parent
         cur = next;
     }
     TreeView_SelectItem(tree_, cur);
-    if (cur) TreeView_EnsureVisible(tree_, cur);
+    if (!cur) return;
+    TreeView_EnsureVisible(tree_, cur);
+    RECT r;  // of the name. Coming from a folder far down, the icon before it would stay out of sight at the left.
+    if (TreeView_GetItemRect(tree_, cur, &r, TRUE) && r.left < S(36)) {
+        SendMessageW(tree_, WM_HSCROLL, SB_LEFT, 0);
+        TreeView_EnsureVisible(tree_, cur);
+    }
 }
 
 LRESULT Panel::Notify(NMHDR* n) {

@@ -38,27 +38,6 @@ static std::wstring FileOf(const wchar_t* file) {
     return JoinPath(dir, std::wstring(L"Microsoft\\WindowsApps\\") + file);
 }
 
-static HBITMAP Picture(int icon) {
-    int w = 16, h = 16;
-    if (!g.icons || icon < 0) return nullptr;
-    ImageList_GetIconSize(g.icons, &w, &h);
-    HICON ic = ImageList_GetIcon(g.icons, icon, ILD_TRANSPARENT);
-    BITMAPINFO bi{};
-    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
-    void* bits = nullptr;
-    HBITMAP b = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (b && ic) {
-        memset(bits, 0, (size_t)w * h * 4);
-        HDC dc = CreateCompatibleDC(nullptr);
-        HGDIOBJ old = SelectObject(dc, b);
-        DrawIconEx(dc, 0, 0, ic, w, h, 0, nullptr, DI_NORMAL);  // on clear ground this gives premultiplied alpha
-        SelectObject(dc, old);
-        DeleteDC(dc);
-    }
-    if (ic) DestroyIcon(ic);
-    return b;
-}
-
 static int IconOfFile(const std::wstring& path) {
     static std::map<std::wstring, int> known;
     auto [it, fresh] = known.emplace(path, 0);
@@ -108,7 +87,7 @@ bool QuickMenu(HWND owner, POINT corner, ToolItems& own, const std::function<voi
         i.fMask = MIIM_ID | MIIM_STRING | MIIM_BITMAP;
         i.wID = (UINT)id;
         i.dwTypeData = const_cast<wchar_t*>(s.c_str());
-        i.hbmpItem = Picture(icon);
+        i.hbmpItem = MenuPicture(icon);
         if (i.hbmpItem) pictures.push_back(i.hbmpItem);
         InsertMenuItemW(to, GetMenuItemCount(to), TRUE, &i);
     };

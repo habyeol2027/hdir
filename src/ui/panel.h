@@ -160,6 +160,7 @@ private:
     void FillFavourites(HTREEITEM fav);
     void TreeMenu();
     void Watch();
+    HTREEITEM NetworkNode() const;
     HTREEITEM AddNode(HTREEITEM parent, const std::wstring& label, const std::wstring& path, int icon, bool kids,
                       HTREEITEM after = TVI_LAST);
     Node* NodeOf(HTREEITEM h);
