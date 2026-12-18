@@ -58,4 +58,7 @@ private:
     int hot_ = -1;
 };
 
+// A picture of g.icons for a menu item, to be deleted after the menu. Null: there is none.
+HBITMAP MenuPicture(int icon);
+
 }  // namespace ui

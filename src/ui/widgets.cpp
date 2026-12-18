@@ -138,4 +138,25 @@ void ButtonRow::MouseLeave() {
     InvalidateRect(parent_, nullptr, FALSE);
 }
 
+HBITMAP MenuPicture(int icon) {
+    int w = 16, h = 16;
+    if (!g.icons || icon < 0) return nullptr;
+    ImageList_GetIconSize(g.icons, &w, &h);
+    HICON ic = ImageList_GetIcon(g.icons, icon, ILD_TRANSPARENT);
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+    void* bits = nullptr;
+    HBITMAP b = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (b && ic) {
+        memset(bits, 0, (size_t)w * h * 4);
+        HDC dc = CreateCompatibleDC(nullptr);
+        HGDIOBJ old = SelectObject(dc, b);
+        DrawIconEx(dc, 0, 0, ic, w, h, 0, nullptr, DI_NORMAL);  // on clear ground this gives premultiplied alpha
+        SelectObject(dc, old);
+        DeleteDC(dc);
+    }
+    if (ic) DestroyIcon(ic);
+    return b;
+}
+
 }  // namespace ui
