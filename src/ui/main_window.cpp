@@ -812,13 +812,13 @@ static std::vector<std::wstring> FullPaths(const std::wstring& dir, const std::v
 // ---- Toolbar ----
 
 void MainWindow::InitToolbar() {
-    auto offer = [this](int id, Msg group, wchar_t key) {
+    auto offer = [this](int id, Msg group) {
         for (auto& t : kTools)
             for (auto& c : kCommands)
-                if (t.id == id && c.id == id) toolbar_.offers.push_back({t.name, id, c.title, c.keys, group, key});
+                if (t.id == id && c.id == id) toolbar_.offers.push_back({t.name, id, c.title, c.keys, group});
     };
-    for (auto& group : kGroups) for (int id : group.ids) offer(id, group.title, group.key);
-    for (int id : kUngrouped) offer(id, {}, 0);
+    for (auto& group : kGroups) for (int id : group.ids) offer(id, group.title);
+    for (int id : kUngrouped) offer(id, {});
     toolbar_.Attach(hwnd_);
     toolbar_.onCommand = [this](int id) { Command(id); };
     toolbar_.isOn = [this](int id) { return IsOn(id); };

@@ -21,8 +21,7 @@ public:
         const wchar_t* name;
         int id;
         core::Msg title, keys;
-        core::Msg group;   // the menu it is offered in; empty: below these menus
-        wchar_t groupKey;  // opens that menu
+        core::Msg group;  // the heading it is offered under; empty: none, after the others
     };
     std::vector<Offer> offers;
     core::ToolItems items;
