@@ -924,9 +924,11 @@ void Panel::TreeMenu() {
 static std::wstring DriveRoot(int i) { return std::wstring(1, (wchar_t)(L'A' + i)) + L":\\"; }
 
 // As in Explorer, where a drive can have a picture of its own. Only local disks are asked: others can block while offline.
-static int DriveIcon(const std::wstring& root, UINT type) {
+static int OwnDriveIcon(const std::wstring& root) {
     SHFILEINFOW fi{};
-    if (type == DRIVE_FIXED && SHGetFileInfoW(root.c_str(), 0, &fi, sizeof fi, SHGFI_SYSICONINDEX | SHGFI_SMALLICON)) return fi.iIcon;
+    return SHGetFileInfoW(root.c_str(), 0, &fi, sizeof fi, SHGFI_SYSICONINDEX | SHGFI_SMALLICON) ? fi.iIcon : -1;
+}
+static int PlainDriveIcon(UINT type) {
     return StockIcon(type == DRIVE_REMOTE ? SIID_DRIVENET : type == DRIVE_REMOVABLE ? SIID_DRIVEREMOVE : type == DRIVE_CDROM ? SIID_DRIVECD : SIID_DRIVEFIXED);
 }
 
@@ -965,7 +967,8 @@ void Panel::DriveMenu() {
             case DRIVE_CDROM: label += L"  CD/DVD"; break;
         }
         bool cur = !path().empty() && !remote() && path()[0] == root[0];
-        add((size_t)i + 1, label, DriveIcon(root, type), cur);
+        int icon = type == DRIVE_FIXED ? OwnDriveIcon(root) : -1;
+        add((size_t)i + 1, label, icon < 0 ? PlainDriveIcon(type) : icon, cur);
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     add(NETWORK, Tr(L"Network"), StockIcon(SIID_MYNETWORK), path().rfind(kNetwork, 0) == 0);
@@ -1154,14 +1157,23 @@ void Panel::FillTree() {
     FillFavourites(fav);
     HTREEITEM pc = AddNode(TVI_ROOT, Tr(L"This PC"), L"", StockIcon(SIID_DESKTOPPC), true);
     DWORD mask = GetLogicalDrives();
+    Names own;
     for (int i = 0; i < 26; ++i) {
         if (!(mask & (1u << i))) continue;
         std::wstring root = DriveRoot(i);
         UINT type = GetDriveTypeW(root.c_str());
-        AddNode(pc, root.substr(0, 2), root,
-                StockIcon(type == DRIVE_REMOTE ? SIID_DRIVENET : type == DRIVE_REMOVABLE ? SIID_DRIVEREMOVE
-                          : type == DRIVE_CDROM ? SIID_DRIVECD : SIID_DRIVEFIXED), true);
+        if (type == DRIVE_FIXED) own.push_back(root);
+        AddNode(pc, root.substr(0, 2), root, PlainDriveIcon(type), true);
     }
+    // The first picture takes Windows a tenth of a second, so they follow later, for a fast start of the program.
+    std::thread([h = hwnd_, own] {
+        bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
+        for (auto& root : own) {
+            auto* p = new TabIcon{root, OwnDriveIcon(root)};
+            if (!PostMessageW(h, WM_TAB_ICON, 0, (LPARAM)p)) delete p;
+        }
+        if (com) CoUninitialize();
+    }).detach();
     TreeView_Expand(tree_, pc, TVE_EXPAND);
     AddNode(TVI_ROOT, Tr(L"Network"), kNetwork, StockIcon(SIID_MYNETWORK), true);  // looks for computers once it is opened
 }
@@ -1539,6 +1551,15 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             std::unique_ptr<TabIcon> d((TabIcon*)l);
             if (d->icon < 0) return 0;
             for (auto& t : tabs_) if (t.path == d->path) t.icon = d->icon;
+            HTREEITEM fav = tree_ ? TreeView_GetRoot(tree_) : nullptr, pc = fav ? TreeView_GetNextSibling(tree_, fav) : nullptr;
+            for (HTREEITEM i = pc ? TreeView_GetChild(tree_, pc) : nullptr; i; i = TreeView_GetNextSibling(tree_, i)) {
+                if (NodeOf(i)->path != d->path) continue;
+                TVITEMW ti{};
+                ti.mask = TVIF_IMAGE | TVIF_SELECTEDIMAGE;
+                ti.hItem = i;
+                ti.iImage = ti.iSelectedImage = d->icon;
+                TreeView_SetItem(tree_, &ti);
+            }
             RECT r{0, 0, MAXLONG, TabsH()};
             InvalidateRect(hwnd_, &r, FALSE);
             return 0;
