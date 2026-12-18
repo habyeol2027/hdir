@@ -76,7 +76,7 @@ void ButtonRow::UpdateTips() {
 
 void ButtonRow::Paint(HDC dc) const {
     const Theme& t = g.th;
-    auto color = [&](const Button& b) { return !b.enabled ? t.border : b.checked ? t.accent : t.text; };
+    auto color = [&](const Button& b) { return !b.enabled ? t.border : b.tint != CLR_INVALID ? b.tint : b.checked ? t.accent : t.text; };
     auto icon = [&](const Button& b, RECT r, UINT fmt) {
         if (!b.picture) return Text(dc, std::wstring(1, b.glyph), r, color(b), g.glyph, fmt);
         HDC mem = CreateCompatibleDC(dc);
