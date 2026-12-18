@@ -29,7 +29,7 @@ static std::wstring Order(const ToolItems& v) {
 
 static void TestSettings() {
     Settings none;
-    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 12);
+    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 11);
 
     ToolItems v = DefaultTools();
     v.push_back(ToolFor(L"C:\\한글=폴더", true));
@@ -71,6 +71,16 @@ static void TestSettings() {
     Settings removed;  // taken away by the user: not added again
     SaveTools(removed, {Cmd(L"quickview")});
     CHECK(Order(LoadTools(removed)) == L"quickview");
+
+    // The button to rename multiple files is taken away once, and stays if added again.
+    Settings rename;
+    SaveTools(rename, {Cmd(L"search"), ToolItem{}, Cmd(L"multirename"), Cmd(L"compare")});
+    CHECK(Order(LoadTools(rename)) == L"search|multirenamecompare");
+    rename.SetInt("toolsVersion", 2);
+    CHECK(Order(LoadTools(rename)) == L"search|compare");
+    SaveTools(rename, {Cmd(L"search"), ToolItem{}, Cmd(L"multirename")});
+    rename.SetInt("toolsVersion", 2);
+    CHECK(Order(LoadTools(rename)) == L"search");
 
     Settings bad;
     bad.SetInt("toolsVersion", 2);
