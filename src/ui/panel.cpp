@@ -1041,6 +1041,7 @@ void Panel::Layout() {
     view->checked = thumbs();
     bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
     star->glyph = fav ? 0xE735 : 0xE734;
+    star->tint = !fav ? CLR_INVALID : g.th.dark ? RGB(255, 200, 61) : RGB(242, 169, 0);  // yellow, a deeper one on light ground
     star->tip = fav ? Tr(L"Remove from the favorites") : Tr(L"Add to the favorites");
     LayoutTabs(W);
     btns_.UpdateTips();
