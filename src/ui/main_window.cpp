@@ -35,7 +35,7 @@ enum Cmd {
     C_THEME_SYS, C_THEME_LAST = C_THEME_SYS + kThemes - 1,  // in the order of ThemeMode
     C_LANG_SYS, C_LANG_LAST = C_LANG_SYS + 30,  // as Windows, then in the order of UiLanguages()
     C_RENAME, C_DELETE_FOREVER, C_UNDO, C_CANCEL_JOBS,
-    C_FAVS, C_FILTER, C_CLIP_COPY, C_CLIP_CUT, C_PASTE, C_EDITOR,
+    C_FAVS, C_FILTER, C_CLIP_COPY, C_CLIP_CUT, C_PASTE, C_EDITOR, C_RESET,
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
     C_FIND, C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
@@ -85,6 +85,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_NEWDIR, Mark(L"New folder"), L"F7"},
     {C_TOOLBAR, Mark(L"Show the toolbar"), L""},
     {C_EDITOR, Mark(L"Choose the editor (F4)"), L""},
+    {C_RESET, Mark(L"Reset all settings"), L""},
     {C_ABOUT, Mark(L"About HDir"), L""},
     {C_ROWS, Mark(L"Normal row spacing"), L""},
     {C_ROWS + 1, Mark(L"Dense row spacing"), L""},
@@ -106,11 +107,11 @@ static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] 
     {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
     {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS}},
     {Mark(L"Tools"), L'T', {C_SEARCH, C_COMPARE, C_DIFF, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
-    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_LANG_SYS, 0, C_TOOLBAR, C_EDITOR}},
+    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_LANG_SYS, 0, C_TOOLBAR, C_EDITOR, 0, C_RESET}},
 };
 static const int kUngrouped[] = {C_RECENT, C_FAVS};  // below the groups
 static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_MULTI_RENAME, C_PACK, C_UNPACK, C_SELECT, C_DESELECT,  // open a window first
-                              C_SEARCH, C_COMPARE, C_DIFF, C_USAGE, C_SERVERS, C_EDITOR, C_RECENT, C_FAVS};
+                              C_SEARCH, C_COMPARE, C_DIFF, C_USAGE, C_SERVERS, C_EDITOR, C_RESET, C_RECENT, C_FAVS};
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
 // core/icon_art.cpp has an icon for each.
 // Left out: what is always on screen, at the left of it or in the bar at the bottom. Except Delete, looked for next to Cut and Paste.
@@ -312,8 +313,31 @@ void MainWindow::ChangeLanguage(const std::wstring& code) {
     Save();
 }
 
+// What the user has collected.
+void MainWindow::SaveLists(Settings& s) {
+    SaveQuick(s, quickItems_);
+    s.SetInt("favs", (int)g.favs.size());
+    s.SetInt("favsVersion", 1);
+    for (size_t i = 0; i < g.favs.size(); ++i) {
+        std::string k = "fav" + std::to_string(i);
+        s.Set(k, g.favs[i].path);
+        s.Set(k + ".label", g.favs[i].label);
+    }
+    s.SetInt("servers", (int)g.servers.size());  // never a password
+    for (size_t i = 0; i < g.servers.size(); ++i) {
+        std::string k = "server" + std::to_string(i);
+        const RemoteServer &v = g.servers[i], now = GetRemoteServer(RemoteBase(v.url));
+        s.Set(k + ".url", v.url);
+        s.Set(k + ".name", v.name);
+        if (!v.keyFile.empty()) s.Set(k + ".key", v.keyFile);
+        if (!now.certificate.empty()) s.Set(k + ".certificate", now.certificate);
+        if (now.plainOk) s.SetInt(k + ".plainOk", 1);
+        if (now.oldNames) s.SetInt(k + ".oldNames", 1);
+    }
+}
+
 void MainWindow::Save() {
-    if (!opt_.measure.empty()) return;
+    if (!opt_.measure.empty() || reset_) return;
     Settings s;
     WINDOWPLACEMENT wp{};
     wp.length = sizeof wp;
@@ -337,26 +361,8 @@ void MainWindow::Save() {
     s.SetInt("git", g.git);
     s.SetInt("toolbar", toolbar_.visible);
     SaveTools(s, toolbar_.items);
-    SaveQuick(s, quickItems_);
     if (!editor_.empty()) s.Set("editor", editor_);
-    s.SetInt("favs", (int)g.favs.size());
-    s.SetInt("favsVersion", 1);
-    for (size_t i = 0; i < g.favs.size(); ++i) {
-        std::string k = "fav" + std::to_string(i);
-        s.Set(k, g.favs[i].path);
-        s.Set(k + ".label", g.favs[i].label);
-    }
-    s.SetInt("servers", (int)g.servers.size());  // never a password
-    for (size_t i = 0; i < g.servers.size(); ++i) {
-        std::string k = "server" + std::to_string(i);
-        const RemoteServer &v = g.servers[i], now = GetRemoteServer(RemoteBase(v.url));
-        s.Set(k + ".url", v.url);
-        s.Set(k + ".name", v.name);
-        if (!v.keyFile.empty()) s.Set(k + ".key", v.keyFile);
-        if (!now.certificate.empty()) s.Set(k + ".certificate", now.certificate);
-        if (now.plainOk) s.SetInt(k + ".plainOk", 1);
-        if (now.oldNames) s.SetInt(k + ".oldNames", 1);
-    }
+    SaveLists(s);
     s.SetInt("recents", (int)g.recent.size());
     for (size_t i = 0; i < g.recent.size(); ++i) s.Set("recent" + std::to_string(i), g.recent[i]);
     p_[0]->SaveSettings(s, "left.");
@@ -366,6 +372,38 @@ void MainWindow::Save() {
         else s.CopyFrom(set_, kPanelKeys[i]);  // not shown since the start
     }
     s.Save(opt_.config);
+}
+
+// Starts the program again with a settings file that says nothing, as at the very first time.
+void MainWindow::ResetSettings() {
+    if (jobs_.busy()) return ShowStatus(Tr(L"You can reset the settings once the current operation has finished."));
+    Dialog d;
+    d.title = Tr(L"Reset all settings");
+    d.text = Tr(L"HDir closes and opens again as at the first time. The theme, the language, the toolbar, the open tabs, the recent folders and all other settings are lost.\nYour files stay as they are.");
+    d.check = Tr(L"Also remove my favorites, saved servers with their passwords, and quick menu programs");
+    d.buttons = {{IDOK, Tr(L"Reset")}, {IDCANCEL, Tr(L"Cancel")}};
+    d.defaultId = IDCANCEL;
+    if (RunDialog(hwnd_, d) != IDOK) return;
+    Settings s;
+    if (!d.checked) SaveLists(s);
+    if (!s.Save(opt_.config)) return ShowStatus(Tr(L"Could not save the settings."));
+    wchar_t exe[32768];
+    GetModuleFileNameW(nullptr, exe, 32768);
+    std::wstring args = L"--config \"" + opt_.config + L"\"";
+    SHELLEXECUTEINFOW x{};
+    x.cbSize = sizeof x;
+    x.fMask = SEE_MASK_FLAG_NO_UI;
+    x.hwnd = hwnd_;
+    x.lpFile = exe;
+    x.lpParameters = args.c_str();
+    x.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&x)) {
+        Save();  // all as before
+        return ShowStatus(Tr(L"Could not run: {0}", exe));
+    }
+    if (d.checked) for (auto& v : g.servers) DeleteSavedPassword(RemoteBase(v.url));
+    reset_ = true;
+    PostMessageW(hwnd_, WM_CLOSE, 0, 0);
 }
 
 // Time from process creation until both folders are on screen.
@@ -764,6 +802,7 @@ void MainWindow::Command(int id) {
         case C_VIEW: View(); break;
         case C_EDIT: EditFile(); break;
         case C_EDITOR: ChooseEditor(); break;
+        case C_RESET: ResetSettings(); break;
         case C_FAVS: p.FavouritesMenu(); break;
         case C_RECENT: p.RecentMenu(); break;
         case C_FILTER: p.OpenFilter(); break;
