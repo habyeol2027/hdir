@@ -11,7 +11,7 @@ static const wchar_t* const kKinds[] = {L"command", L"separator", L"folder", L"p
 
 ToolItems DefaultTools() {
     ToolItems v;
-    for (auto* name : {L"search", L"quickview", L"quad", L"swap", L"swaprows", L"", L"compare", L"", L"terminal"}) {
+    for (auto* name : {L"search", L"quickview", L"quad", L"swap", L"swaprows", L"", L"terminal"}) {
         ToolItem t;
         if (*name) t.kind = ToolItem::Command;
         t.target = name;

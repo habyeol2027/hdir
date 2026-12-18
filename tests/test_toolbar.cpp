@@ -29,7 +29,7 @@ static std::wstring Order(const ToolItems& v) {
 
 static void TestSettings() {
     Settings none;
-    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 9);
+    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 7);
 
     ToolItems v = DefaultTools();
     v.push_back(ToolFor(L"C:\\한글=폴더", true));
@@ -85,6 +85,12 @@ static void TestSettings() {
     CHECK(Order(LoadTools(rename)) == L"comparepackunpack|terminal");
     rename.SetInt("toolsVersion", 2);
     CHECK(Order(LoadTools(rename)) == L"compare|terminal");
+
+    // The button to compare folders is only gone from the default ones: a saved toolbar keeps it.
+    CHECK(Order(DefaultTools()) == L"searchquickviewquadswapswaprows|terminal");
+    Settings kept;
+    SaveTools(kept, {Cmd(L"terminal"), Cmd(L"compare")});
+    CHECK(Order(LoadTools(kept)) == L"terminalcompare");
 
     Settings bad;
     bad.SetInt("toolsVersion", 2);
