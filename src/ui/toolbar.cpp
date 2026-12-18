@@ -340,20 +340,19 @@ void Toolbar::Menu(POINT p) {
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     }
     if (visible) {
+        // All at one level, under the names of their menus. In one column: with more, Windows draws the menu in its old style,
+        // light even in dark mode.
         int n = 0;
-        HMENU sub = nullptr;
+        const wchar_t* group = nullptr;
         for (size_t k = 0; k < offers.size(); ++k) {
             const Offer& o = offers[k];
-            if (k && o.group.key != offers[k - 1].group.key) sub = nullptr;
             if (std::any_of(items.begin(), items.end(), [&](auto& t) { return OfferOf(t) == &o; })) continue;
-            if (!sub && !o.group.empty()) {
-                sub = CreatePopupMenu();
-                AppendKeyed(add, MF_POPUP, (UINT_PTR)sub, Tr(o.group), o.groupKey);
-            } else if (!sub) {
-                sub = add;
+            if (!group || group != o.group.key) {
                 if (n) AppendMenuW(add, MF_SEPARATOR, 0, nullptr);
+                if (!o.group.empty()) AppendMenuW(add, MF_STRING | MF_GRAYED, 0, Tr(o.group));
+                group = o.group.key;
             }
-            AppendKeyed(sub, MF_STRING, OFFER + k, o.keys.empty() ? std::wstring(Tr(o.title)) : Keyed(Tr(o.title), Tr(o.keys)), 0);
+            AppendMenuW(add, MF_STRING, OFFER + k, (o.keys.empty() ? std::wstring(Tr(o.title)) : Keyed(Tr(o.title), Tr(o.keys))).c_str());
             ++n;
         }
         AppendKeyed(m, MF_POPUP | (n ? 0 : MF_GRAYED), (UINT_PTR)add, Tr(L"Add a command"), L'C');
