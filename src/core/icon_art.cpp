@@ -95,6 +95,9 @@ Shapes ShapesOf(const std::wstring& n) {
     if (n == L"clipcut") return {{Line, kGray, {6, 2, 12.6f, 13, 2}}, {Line, kGray, {14, 2, 7.4f, 13, 2}}, {Ring, kRed, {5.5f, 15, 2.7f, 1.8f}}, {Ring, kRed, {14.5f, 15, 2.7f, 1.8f}}};
     if (n == L"paste")
         return Shapes{{Box, kAmber, {2, 2, 15, 18, 1.5f}}, {Box, kGray, {5, 1, 12, 5, 1}}} + Paper(8, 7, 18, 19) + Shapes{{Line, kSky, {11, 11, 15, 11, 1.4f}}, {Line, kSky, {11, 14, 15, 14, 1.4f}}};
+    if (n == L"delete")  // a bin
+        return {{Frame, kRed, {7, 0.8f, 13, 5, 1.2f, 1.5f}}, {Box, kRed, {4, 5, 16, 19, 1.8f}}, {Box, kRed, {2, 3.2f, 18, 5.8f, 1}},
+                {Line, kWhite, {7.4f, 8.5f, 7.4f, 15.8f, 1.4f}}, {Line, kWhite, {10, 8.5f, 10, 15.8f, 1.4f}}, {Line, kWhite, {12.6f, 8.5f, 12.6f, 15.8f, 1.4f}}};
     if (n == L"undo") return {{Half, kBlue, {12, 11.5f, 5, 2.4f}}, {Line, kBlue, {5, 6.5f, 12, 6.5f, 2.4f}}, {Line, kBlue, {7, 16.5f, 12, 16.5f, 2.4f}}, {Tri, kBlue, {1, 6.5f, 7, 1.5f, 7, 11.5f}}};
     if (n == L"recent") return {{Disc, kTeal, {10, 10, 9}}, {Disc, kWhite, {10, 10, 7}}, {Line, kInk, {10, 5.5f, 10, 10, 1.6f}}, {Line, kRed, {10, 10, 13.5f, 12, 1.6f}}};
     if (n == L"favourites") return {{Star, kAmber, {10, 10.5f, 10}}, {Star, kYellow, {10, 10.5f, 7.6f}}};

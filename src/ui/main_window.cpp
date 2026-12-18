@@ -69,6 +69,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_CLIP_COPY, Mark(L"Copy"), L"Ctrl+C"},
     {C_CLIP_CUT, Mark(L"Cut"), L"Ctrl+X"},
     {C_PASTE, Mark(L"Paste"), L"Ctrl+V"},
+    {C_DELETE, Mark(L"Delete"), L"F8"},
     {C_FAVS, Mark(L"Favorites"), L"Ctrl+D"},
     {C_FILTER, Mark(L"Quick filter"), L"Ctrl+S"},
     {C_SWAP, Mark(L"Swap the left and right panels"), L"Ctrl+U"},
@@ -96,7 +97,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
 };
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
 // core/icon_art.cpp has an icon for each.
-// Left out: what is always on screen, at the left of it or in the bar at the bottom.
+// Left out: what is always on screen, at the left of it or in the bar at the bottom. Except Delete, looked for next to Cut and Paste.
 static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_SEARCH, L"search"}, {C_QUICK, L"quickview"}, {C_MULTI_RENAME, L"multirename"},
     {C_COMPARE, L"compare"}, {C_DIFF, L"difftext"},
@@ -104,7 +105,7 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_TERMINAL, L"terminal"}, {C_NEWFILE, L"newfile"},
     {C_SELECT, L"select"}, {C_DESELECT, L"deselect"}, {C_INVERT, L"invert"},
     {C_DIR_SIZES, L"foldersizes"}, {C_COPY_PATH, L"copypath"},
-    {C_CLIP_COPY, L"clipcopy"}, {C_CLIP_CUT, L"clipcut"}, {C_PASTE, L"paste"},
+    {C_CLIP_COPY, L"clipcopy"}, {C_CLIP_CUT, L"clipcut"}, {C_PASTE, L"paste"}, {C_DELETE, L"delete"},
     {C_UNDO, L"undo"}, {C_RECENT, L"recent"}, {C_FAVS, L"favourites"},
     {C_FILTER, L"filter"}, {C_THUMBS, L"thumbnails"},
     {C_SWAP, L"swap"}, {C_SWAP_ROWS, L"swaprows"}, {C_QUAD, L"quad"}, {C_HIDDEN, L"hidden"},
