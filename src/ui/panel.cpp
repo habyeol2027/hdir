@@ -20,7 +20,7 @@ using namespace core;
 
 constexpr UINT WM_LOADED = WM_APP + 10, WM_TREE_LOADED = WM_APP + 11, WM_END_EDIT = WM_APP + 12, WM_CHANGED = WM_APP + 13, WM_GIT = WM_APP + 14,
                WM_MEASURED = WM_APP + 15, WM_TAB_ICON = WM_APP + 16;
-enum { ID_SIDE = 1, ID_RECENT, ID_DRIVE, ID_STAR, ID_FILTER, ID_VIEW, ID_NEWTAB, ID_CLOSE };
+enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER, ID_VIEW, ID_NEWTAB, ID_CLOSE };
 enum { TIMER_LOADING = 1, TIMER_CHANGED };
 
 constexpr int kThumbSizes[] = {32, 48, 64, 96, 128, 192, 256}, kThumbLast = 6;
@@ -64,7 +64,7 @@ void Panel::Create(HWND parent) {
     CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 0, 0, parent, nullptr,
                     GetModuleHandleW(nullptr), this);
     btns_.Attach(hwnd_);
-    btns_.items = {{ID_SIDE, 0xE90C, L"", L""}, {ID_RECENT, 0xE81C, L"", L""}, {ID_DRIVE, 0, L"C:", L""},
+    btns_.items = {{ID_SIDE, 0xE90C, L"", L""}, {ID_DRIVE, 0, L"C:", L""},
                    {ID_VIEW, 0xE8A9, L"", L""}, {ID_FILTER, 0xE71C, L"", L""}, {ID_STAR, 0xE734, L"", L""},
                    {ID_NEWTAB, 0xE710, L"", L""}, {ID_CLOSE, 0xE711, L"", L""}};
     Tips();
@@ -94,7 +94,6 @@ void Panel::Create(HWND parent) {
 
 void Panel::Tips() {  // that of the star depends on the folder: see Layout
     btns_.Find(ID_SIDE)->tip = Tip(Tr(L"Sidebar"), L"F9");
-    btns_.Find(ID_RECENT)->tip = Tip(Tr(L"Recent folders"), L"Alt+↓");
     btns_.Find(ID_DRIVE)->tip = Tr(L"Choose a drive");
     btns_.Find(ID_VIEW)->tip = Tip(Tr(L"Thumbnails"), L"Ctrl+Shift+F1");
     btns_.Find(ID_FILTER)->tip = Tip(Tr(L"Quick filter"), L"Ctrl+S");
@@ -863,7 +862,7 @@ void Panel::FavouritesMenu() {
     else if (id) Go(std::wstring(g.favs[id - 1].path));
 }
 
-void Panel::RecentMenu() {
+void Panel::RecentMenu(const POINT* at) {
     HMENU m = CreatePopupMenu();
     int n = 0;
     for (size_t i = 0; i < g.recent.size(); ++i) {
@@ -874,9 +873,9 @@ void Panel::RecentMenu() {
     if (!n) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, Tr(L"No other folders opened lately"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING, 1000, Tr(L"&Clear the recent folders"));
-    RECT r = btns_.Find(ID_RECENT)->rc;
-    POINT p{r.left, r.bottom + S(2)};
+    POINT p{S(5), HeadH()};
     ClientToScreen(hwnd_, &p);
+    if (at) p = *at;
     int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
     SetFocus(list_.hwnd());
@@ -1044,8 +1043,7 @@ void Panel::Layout() {
     std::wstring scheme = path().substr(0, path().find(L':'));
     CharUpperW(scheme.data());
     drive->text = (remote() ? scheme : unc ? std::wstring(L"UNC") : path().substr(0, 2)) + L"  ▾";
-    btns_.Find(ID_RECENT)->rc = {S(37), top + S(5), S(67), top + S(33)};
-    drive->rc = {S(71), top + S(5), S(123), top + S(33)};
+    drive->rc = {S(39), top + S(5), S(91), top + S(33)};
     Button *star = btns_.Find(ID_STAR), *filter = btns_.Find(ID_FILTER);
     star->rc = {W - S(35), top + S(5), W - S(5), top + S(33)};
     filter->rc = {W - S(67), top + S(5), W - S(37), top + S(33)};
@@ -1611,7 +1609,6 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             }
             if (const Button* b = btns_.Hit(pt)) {
                 if (b->id == ID_SIDE) ToggleSidebar();
-                else if (b->id == ID_RECENT) RecentMenu();
                 else if (b->id == ID_STAR) ToggleFavourite(path());
                 else if (b->id == ID_VIEW) ToggleThumbs();
                 else if (b->id == ID_FILTER) filter_ ? CloseFilter() : OpenFilter();

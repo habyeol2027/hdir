@@ -81,7 +81,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_SORT_SIZE, Mark(L"Sort by size"), L"Ctrl+F6"},
     {C_THUMBS, Mark(L"Thumbnails"), L"Ctrl+Shift+F1"},
     {C_HIDDEN, Mark(L"Show hidden files"), L"Ctrl+H"},
-    {C_GIT, Mark(L"Show the Git status"), L""},
+    {C_GIT, Mark(L"Show the Git status"), L"Ctrl+G"},
     {C_NEWDIR, Mark(L"New folder"), L"F7"},
     {C_TOOLBAR, Mark(L"Show the toolbar"), L""},
     {C_EDITOR, Mark(L"Choose the editor (F4)"), L""},
@@ -820,7 +820,13 @@ void MainWindow::InitToolbar() {
     for (auto& group : kGroups) for (int id : group.ids) offer(id, group.title);
     for (int id : kUngrouped) offer(id, {});
     toolbar_.Attach(hwnd_);
-    toolbar_.onCommand = [this](int id) { Command(id); };
+    toolbar_.onCommand = [this](int id) {
+        RECT b = toolbar_.RectOf(id);
+        if (id != C_RECENT || IsRectEmpty(&b)) return Command(id);
+        POINT p{b.left, b.bottom + S(2)};  // its menu opens below the button
+        ClientToScreen(hwnd_, &p);
+        cur().RecentMenu(&p);
+    };
     toolbar_.isOn = [this](int id) { return IsOn(id); };
     toolbar_.onOpen = [this](const ToolItem& t) { OpenTool(t); };
     toolbar_.onEdit = [this] { Layout(); Save(); };
@@ -1836,7 +1842,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {'Z', 1, C_UNDO}, {'D', 1, C_FAVS}, {'S', 1, C_FILTER}, {'C', 1, C_CLIP_COPY}, {'X', 1, C_CLIP_CUT}, {'V', 1, C_PASTE},
         {VK_F1, 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP}, {VK_PRIOR, 1, C_UP},
-        {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN},
+        {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN}, {'G', 1, C_GIT},
         {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_SERVERS}, {VK_F7, 4, C_SEARCH},
         {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE}};
