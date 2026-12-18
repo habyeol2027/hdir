@@ -62,4 +62,9 @@ private:
 // A picture of g.icons for a menu item, to be deleted after the menu. Null: there is none.
 HBITMAP MenuPicture(int icon);
 
+// An item of a menu chosen by a letter, the same one in every language, written as "File(F)", without an
+// underline. key 0: none, for the other items of such a menu. The owner of the menu answers WM_MENUCHAR with MenuKey.
+void AppendKeyed(HMENU m, UINT flags, UINT_PTR id, std::wstring text, wchar_t key);
+LRESULT MenuKey(HMENU m, wchar_t typed);
+
 }  // namespace ui

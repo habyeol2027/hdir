@@ -603,7 +603,6 @@ void MainWindow::Restyle(UINT oldDpi) {
 }
 
 void MainWindow::MainMenu() {
-    auto keyed = [](const wchar_t* text, wchar_t key) { return text + std::wstring(L"\t&") + key; };
     auto add = [this](HMENU m, int id) {
         if (!id) return (void)AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         for (auto& c : kCommands) {
@@ -618,7 +617,7 @@ void MainWindow::MainMenu() {
             if (std::find(std::begin(kAsking), std::end(kAsking), id) != std::end(kAsking)) s += L"…";
             if (!c.keys.empty()) s = Keyed(s, Tr(c.keys));
             bool off = (id == C_UNDO && undo_.empty()) || ((id == C_SWAP || id == C_SWAP_ROWS) && grid_.Across(id == C_SWAP_ROWS) < 0);
-            AppendMenuW(m, MF_STRING | (IsOn(id) ? MF_CHECKED : 0) | (off ? MF_GRAYED : 0), (UINT_PTR)id, s.c_str());
+            AppendKeyed(m, MF_STRING | (IsOn(id) ? MF_CHECKED : 0) | (off ? MF_GRAYED : 0), (UINT_PTR)id, s, 0);
         }
     };
     // One of several: the command of each, a check mark at the present one.
@@ -648,7 +647,7 @@ void MainWindow::MainMenu() {
                 AppendMenuW(sub, MF_POPUP, (UINT_PTR)langs, Tr(L"Language"));
             } else add(sub, id);
         }
-        AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, keyed(Tr(group.title), group.key).c_str());
+        AppendKeyed(m, MF_POPUP, (UINT_PTR)sub, Tr(group.title), group.key);
     }
     add(m, 0);
     for (int id : kUngrouped) add(m, id);
@@ -1988,6 +1987,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_PAINT: Paint(); return 0;
         case WM_ERASEBKGND: return 1;
         case WM_SIZE: if (ready_ && w != SIZE_MINIMIZED) Layout(); return 0;
+        case WM_MENUCHAR: return MenuKey((HMENU)l, (wchar_t)LOWORD(w));
         case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {S(640), MinHeight()}; return 0;
         case WM_DPICHANGED: {
             UINT was = g.dpi;

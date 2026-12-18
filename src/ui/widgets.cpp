@@ -159,4 +159,39 @@ HBITMAP MenuPicture(int icon) {
     return b;
 }
 
+constexpr ULONG_PTR kMenuKey = 0x48440000;  // in the data of the item, with the letter
+
+void AppendKeyed(HMENU m, UINT flags, UINT_PTR id, std::wstring text, wchar_t key) {
+    if (key) {
+        size_t end = text.find(L'\t');
+        if (end == std::wstring::npos) end = text.size();
+        if (end && text[end - 1] == L'…') --end;
+        text.insert(end, {L'(', key, L')'});
+    }
+    // Without an underlined letter Windows goes by the first one, so "Add a separator(S)" would lose to "Show the toolbar(V)".
+    // A character of no width in front leaves every letter to MenuKey.
+    text.insert(0, 1, L'\x200B');
+    AppendMenuW(m, flags, id, text.c_str());
+    MENUITEMINFOW i{};
+    i.cbSize = sizeof i;
+    i.fMask = MIIM_DATA;
+    i.dwItemData = key ? kMenuKey | key : 0;
+    SetMenuItemInfoW(m, (UINT)GetMenuItemCount(m) - 1, TRUE, &i);
+}
+
+LRESULT MenuKey(HMENU m, wchar_t typed) {
+    bool latin = typed < 0x80;
+    wchar_t up = latin && typed >= L'a' && typed <= L'z' ? (wchar_t)(typed - 32) : typed;
+    for (int n = 0; n < GetMenuItemCount(m); ++n) {
+        MENUITEMINFOW i{};
+        i.cbSize = sizeof i;
+        i.fMask = MIIM_DATA | MIIM_STATE;
+        if (!GetMenuItemInfoW(m, (UINT)n, TRUE, &i) || (i.dwItemData & ~(ULONG_PTR)0xFFFF) != kMenuKey || i.fState & MFS_DISABLED) continue;
+        wchar_t key = (wchar_t)(i.dwItemData & 0xFFFF);
+        // A Korean or Cyrillic keyboard types another letter: then the key itself counts.
+        if (latin ? key == up : GetKeyState(key) < 0) return MAKELRESULT(n, MNC_EXECUTE);
+    }
+    return MAKELRESULT(0, MNC_IGNORE);
+}
+
 }  // namespace ui

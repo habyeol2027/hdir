@@ -322,10 +322,9 @@ void Toolbar::Menu(POINT p) {
     int i = visible ? ItemAt(p) : -1;
     size_t at = i < 0 ? items.size() : (size_t)i + 1;  // new ones go after the one clicked
     HMENU m = CreatePopupMenu(), add = CreatePopupMenu();
-    // Each item has a key, the same in every language. It is written at the right, and pressing it chooses the item.
-    auto keyed = [](const std::wstring& s, wchar_t key) { return s + L"\t&" + key; };
+    // Each item has a key, the same in every language. Pressing it chooses the item.
     auto put = [&](int id, wchar_t key, const std::wstring& s, bool on = false) {
-        AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, keyed(s, key).c_str());
+        AppendKeyed(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s, key);
     };
     if (i >= 0) {
         const ToolItem& t = items[(size_t)i];
@@ -349,15 +348,15 @@ void Toolbar::Menu(POINT p) {
             if (std::any_of(items.begin(), items.end(), [&](auto& t) { return OfferOf(t) == &o; })) continue;
             if (!sub && !o.group.empty()) {
                 sub = CreatePopupMenu();
-                AppendMenuW(add, MF_POPUP, (UINT_PTR)sub, keyed(Tr(o.group), o.groupKey).c_str());
+                AppendKeyed(add, MF_POPUP, (UINT_PTR)sub, Tr(o.group), o.groupKey);
             } else if (!sub) {
                 sub = add;
                 if (n) AppendMenuW(add, MF_SEPARATOR, 0, nullptr);
             }
-            AppendMenuW(sub, MF_STRING, OFFER + k, (o.keys.empty() ? std::wstring(Tr(o.title)) : Keyed(Tr(o.title), Tr(o.keys))).c_str());
+            AppendKeyed(sub, MF_STRING, OFFER + k, o.keys.empty() ? std::wstring(Tr(o.title)) : Keyed(Tr(o.title), Tr(o.keys)), 0);
             ++n;
         }
-        AppendMenuW(m, MF_POPUP | (n ? 0 : MF_GRAYED), (UINT_PTR)add, keyed(Tr(L"Add a command"), L'C').c_str());
+        AppendKeyed(m, MF_POPUP | (n ? 0 : MF_GRAYED), (UINT_PTR)add, Tr(L"Add a command"), L'C');
         put(PROGRAM, L'P', std::wstring(Tr(L"Add a program")) + L"…");
         put(SEPARATOR, L'S', Tr(L"Add a separator"));
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
@@ -368,7 +367,7 @@ void Toolbar::Menu(POINT p) {
     put(VISIBLE, L'V', Tr(L"Show the toolbar"), visible);
     if (visible && i < 0 && !items.empty()) {
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING | MF_GRAYED, 0, Tr(L"To remove a button, right-click it"));
+        AppendKeyed(m, MF_STRING | MF_GRAYED, 0, Tr(L"To remove a button, right-click it"), 0);
     }
     ClientToScreen(hwnd_, &p);
     int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
