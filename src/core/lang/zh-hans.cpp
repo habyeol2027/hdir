@@ -604,6 +604,8 @@ const Translation kChineseSimplified[] = {
     {L"The menu cannot be opened.", L"无法打开菜单。"},
     // ui/toolbar.cpp
     {L"More tools", L"更多工具"},
+    {L"Toolbar settings", L"工具栏设置"},
+    {L"To remove a button, right-click it", L"要移除按钮，请右键单击该按钮"},
     {L"Added to the toolbar: {0}", L"已添加到工具栏：{0}"},
     {L"Added {0} {0:item|items} to the toolbar.", L"已向工具栏添加 {0} 个项目。"},
     {L"The toolbar cannot hold more than 100 items.", L"工具栏最多可容纳 100 个项目。"},

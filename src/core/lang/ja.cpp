@@ -604,6 +604,8 @@ const Translation kJapanese[] = {
     {L"The menu cannot be opened.", L"メニューを開けません。"},
     // ui/toolbar.cpp
     {L"More tools", L"その他のツール"},
+    {L"Toolbar settings", L"ツールバーの設定"},
+    {L"To remove a button, right-click it", L"ボタンを削除するには、そのボタンを右クリックします"},
     {L"Added to the toolbar: {0}", L"ツールバーに追加しました: {0}"},
     {L"Added {0} {0:item|items} to the toolbar.", L"ツールバーに {0} 個追加しました。"},
     {L"The toolbar cannot hold more than 100 items.", L"ツールバーに置けるのは 100 個までです。"},

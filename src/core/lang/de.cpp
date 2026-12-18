@@ -604,6 +604,8 @@ const Translation kGerman[] = {
     {L"The menu cannot be opened.", L"Das Menü kann nicht geöffnet werden."},
     // ui/toolbar.cpp
     {L"More tools", L"Weitere Werkzeuge"},
+    {L"Toolbar settings", L"Symbolleiste anpassen"},
+    {L"To remove a button, right-click it", L"Zum Entfernen mit der rechten Maustaste auf die Schaltfläche klicken"},
     {L"Added to the toolbar: {0}", L"Zur Symbolleiste hinzugefügt: {0}"},
     {L"Added {0} {0:item|items} to the toolbar.", L"{0} {0:Element|Elemente} zur Symbolleiste hinzugefügt."},
     {L"The toolbar cannot hold more than 100 items.", L"Die Symbolleiste fasst höchstens 100 Elemente."},

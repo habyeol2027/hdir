@@ -14,7 +14,7 @@ namespace ui {
 std::wstring ChooseProgram(HWND owner, const wchar_t* title);  // asks for a file; empty: cancelled
 
 // The user's buttons in the top row of the main window, which owns and draws it. Buttons are moved by
-// dragging, and changed with the right mouse button.
+// dragging, and changed with the right mouse button; the + at the end shows that there is such a menu.
 class Toolbar {
 public:
     struct Offer {  // a command that can be put on the bar
@@ -62,7 +62,7 @@ private:
     HBITMAP Picture(const std::wstring& name);
 
     HWND hwnd_ = nullptr;
-    ButtonRow row_;             // the ids are indexes into items, or kMore
+    ButtonRow row_;             // the ids are indexes into items, or kMore or kAdd
     std::vector<RECT> rects_;   // of each item, empty when it is not shown
     size_t hidden_ = 0;         // the first item without room
     RECT area_{};

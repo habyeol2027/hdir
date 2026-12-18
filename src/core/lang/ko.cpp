@@ -604,6 +604,8 @@ const Translation kKorean[] = {
     {L"The menu cannot be opened.", L"메뉴를 열 수 없습니다."},
     // ui/toolbar.cpp
     {L"More tools", L"나머지 도구"},
+    {L"Toolbar settings", L"툴바 설정"},
+    {L"To remove a button, right-click it", L"버튼을 빼려면 그 버튼을 오른쪽 클릭하세요"},
     {L"Added to the toolbar: {0}", L"툴바에 추가했습니다: {0}"},
     {L"Added {0} {0:item|items} to the toolbar.", L"툴바에 {0}개를 추가했습니다."},
     {L"The toolbar cannot hold more than 100 items.", L"툴바에는 100개까지 둘 수 있습니다."},
