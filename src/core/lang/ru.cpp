@@ -218,6 +218,8 @@ const Translation kRussian[] = {
     // ui/file_list.cpp
     {L"Name (by extension)", L"Имя (по расширению)"},
     {L"Date modified", L"Дата изменения"},
+    {L"No computers were found.\n\nWindows finds them only while network discovery is turned on. A computer that you know can be opened by its name in the path bar, for example \\\\name", L"Компьютеры не найдены.\n\nWindows находит их, только когда включено сетевое обнаружение. Известный вам компьютер можно открыть по имени в строке пути, например \\\\имя"},
+    {L"This is only a list of computers and shared folders. Open a shared folder first.", L"Это только список компьютеров и общих папок. Сначала откройте общую папку."},
     {L"Reading…", L"Чтение…"},
     {L"Nothing matches the filter.", L"Ничто не соответствует фильтру."},
     {L"This folder is empty.", L"Эта папка пуста."},

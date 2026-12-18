@@ -258,6 +258,17 @@ static std::string TerminalSettings(const std::wstring& local) {
 
 // Full paths to the programs: a bare name could start one that lies in the folder. The folder is
 // passed as the current one, see core/terminal.h.
+DWORD SignIn(HWND owner, const std::wstring& place) {
+    static const HMODULE dll = LoadLibraryExW(L"mpr.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    static const auto connect = dll ? (decltype(&::WNetAddConnection3W))(void*)GetProcAddress(dll, "WNetAddConnection3W") : nullptr;
+    if (!connect) return ERROR_NO_NETWORK;
+    std::wstring name = IsNetworkPlace(place) ? place + L"\\IPC$" : place;
+    NETRESOURCEW r{};
+    r.dwType = RESOURCETYPE_ANY;
+    r.lpRemoteName = name.data();
+    return connect(owner, &r, nullptr, nullptr, CONNECT_INTERACTIVE);
+}
+
 bool OpenTerminal(HWND hwnd, const std::wstring& dir) {
     auto run = [&](const std::wstring& exe, const std::wstring& args) {
         if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) return false;

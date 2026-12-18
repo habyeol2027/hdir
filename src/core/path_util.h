@@ -19,8 +19,13 @@ bool IsRemote(const std::wstring& path);
 std::wstring RemoteBase(const std::wstring& path);     // "sftp://user@host:port"
 std::wstring RemotePart(const std::wstring& path);     // "/folder/file"; "" for the folder after the login
 
+// Above the shared folders: kNetwork has the computers and "\\server" its shared folders. Both can only be looked at.
+inline constexpr wchar_t kNetwork[] = L"\\\\";
+bool IsNetworkPlace(const std::wstring& path);
+
 bool IsRoot(const std::wstring& path);                 // "C:\" or "\\server\share"
 std::wstring ParentPath(const std::wstring& path);     // a root is its own parent
+std::wstring UpPath(const std::wstring& path);         // as ParentPath, and from a shared folder on to kNetwork; "" at the top
 std::wstring LeafName(const std::wstring& path);       // "C:" for "C:\"
 std::wstring JoinPath(const std::wstring& dir, const std::wstring& name);
 std::wstring ToApiPath(const std::wstring& path);      // adds \\?\ for long paths

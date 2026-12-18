@@ -30,6 +30,10 @@ bool CopyText(HWND hwnd, const std::wstring& text);
 bool ClipboardHasFiles();
 Names FilesFromClipboard(bool& move);
 
+// Asks for name and password in the window of Windows, which alone gets to see them, unless it knows them already.
+// For "\\server" or a shared folder. Blocking: call it from a worker thread. Returns a Windows error code.
+DWORD SignIn(HWND owner, const std::wstring& place);
+
 bool OpenTerminal(HWND hwnd, const std::wstring& dir);  // Windows Terminal, or else PowerShell
 
 // Runs until the mouse button is released.

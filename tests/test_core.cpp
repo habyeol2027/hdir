@@ -4,6 +4,7 @@
 
 #include "core/columns.h"
 #include "core/dir_listing.h"
+#include "core/network.h"
 #include "core/path_util.h"
 #include "core/settings.h"
 
@@ -57,6 +58,26 @@ int wmain() {
     CHECK(SamePath(L"C:\\WS", L"c:\\ws"));
     auto c = Breadcrumbs(L"C:\\a\\b");
     CHECK(c.size() == 3 && c[0].path == L"C:\\" && c[2].label == L"b");
+    // The network: above the shared folders there are the computers and then the list of them.
+    CHECK(NormalizePath(L"\\\\", L"C:\\x") == kNetwork && NormalizePath(L"//") == kNetwork && KnownPath(kNetwork) == kNetwork);
+    CHECK(NormalizePath(L"\\\\srv\\", L"C:\\x") == L"\\\\srv" && KnownPath(L"\\\\srv") == L"\\\\srv" && JoinPath(kNetwork, L"srv") == L"\\\\srv");
+    CHECK(IsNetworkPlace(kNetwork) && IsNetworkPlace(L"\\\\srv"));
+    for (auto p : {L"", L"\\", L"C:\\", L"C:\\a", L"\\\\srv\\share", L"\\\\srv\\share\\a", L"\\\\?", L"\\\\.", L"\\\\?\\C:\\a", L"ftp://h/"}) CHECK(!IsNetworkPlace(p));
+    CHECK(IsRoot(kNetwork) && IsRoot(L"\\\\srv") && ParentPath(L"\\\\srv\\share") == L"\\\\srv\\share");  // file operations stop there
+    CHECK(UpPath(L"\\\\srv\\share\\a") == L"\\\\srv\\share" && UpPath(L"\\\\srv\\share") == L"\\\\srv" && UpPath(L"\\\\srv") == kNetwork && UpPath(kNetwork).empty());
+    CHECK(UpPath(L"C:\\").empty() && UpPath(L"C:\\a") == L"C:\\" && UpPath(L"ftp://h/").empty() && UpPath(L"ftp://h/a") == L"ftp://h/");
+    c = Breadcrumbs(L"\\\\srv\\share\\a");
+    CHECK(c.size() == 4 && c[0].path == kNetwork && c[0].label == L"Network" && c[1].path == L"\\\\srv" && c[1].label == L"srv");
+    CHECK(c.size() == 4 && c[2].path == L"\\\\srv\\share" && c[2].label == L"share" && c[3].label == L"a");
+    CHECK(Breadcrumbs(kNetwork).size() == 1);
+    {
+        // This computer itself. Whether it shares anything, or lets us ask, depends on the machine.
+        auto all = ListDirectory(L"\\\\127.0.0.1", {true, false}), seen = ListDirectory(L"\\\\127.0.0.1", {false, false});
+        CHECK(all.error == seen.error && all.entries.size() >= seen.entries.size());
+        for (auto& e : all.entries) CHECK(e.isDir() && e.place == Entry::Share && !e.name.empty());
+        for (auto& e : seen.entries) CHECK(!e.isHidden() && e.name.back() != L'$');
+        CHECK(NeedsSignIn(ERROR_ACCESS_DENIED) && NeedsSignIn(ERROR_LOGON_FAILURE) && !NeedsSignIn(0) && !NeedsSignIn(ERROR_BAD_NETPATH));
+    }
     CHECK(FormatSize(1023) == L"1023 B");
     CHECK(FormatSize(1536 * 1024) == L"1.5 MB");
 

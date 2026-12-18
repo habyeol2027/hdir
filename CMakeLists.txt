@@ -25,7 +25,7 @@ target_compile_options(zlib_static PRIVATE -w)
 
 # Engine: no window code here, so it can be tested without the UI.
 add_library(hdir_core STATIC
-  src/core/dir_listing.cpp src/core/path_util.cpp src/core/settings.cpp
+  src/core/dir_listing.cpp src/core/network.cpp src/core/path_util.cpp src/core/settings.cpp
   src/core/file_ops.cpp src/core/recycle.cpp
   src/core/remote.cpp src/core/net.cpp src/core/ftp.cpp src/core/sftp.cpp src/core/remote_ops.cpp
   src/core/filter.cpp src/core/text_file.cpp
@@ -34,7 +34,7 @@ add_library(hdir_core STATIC
   src/core/text_diff.cpp src/core/toolbar.cpp src/core/icon_art.cpp src/core/terminal.cpp src/core/command_line.cpp
   src/core/i18n.cpp src/core/lang/ko.cpp
   src/core/lang/de.cpp src/core/lang/es.cpp src/core/lang/fr.cpp src/core/lang/mn.cpp src/core/lang/ru.cpp src/core/lang/ja.cpp src/core/lang/zh-hans.cpp src/core/lang/zh-hant.cpp)
-target_link_libraries(hdir_core PUBLIC zlib_static shell32 ole32 uuid bcrypt advapi32)
+target_link_libraries(hdir_core PUBLIC zlib_static shell32 shlwapi ole32 uuid bcrypt advapi32)
 target_include_directories(hdir_core PUBLIC src)
 
 add_executable(hdir WIN32

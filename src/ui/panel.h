@@ -50,6 +50,7 @@ public:
     void Reload();  // as the user asked for it: connects again as well
     // A folder on a server is read only when the user opens it, never by itself at the start of the program.
     bool remote() const { return core::IsRemote(path()); }
+    bool networkPlace() const { return core::IsNetworkPlace(path()); }  // a list of computers or of shared folders
     bool parked() const { return tab().parked; }  // it was not read, or the connection is gone
     void Disconnected(const std::wstring& base);  // the user wants no more connection to that server
     bool CanBack() const { return !tab().back.empty(); }
@@ -127,6 +128,7 @@ private:
     void LayoutCrumbs();
     void StartLoad(const std::wstring& path, const std::wstring& focus, Hist h, bool refresh);
     void OnLoaded(std::unique_ptr<Loaded> r);
+    void NoComputers();       // says why the list of computers is empty
     void OpenTab();           // reads the folder of the tab that has become the open one
     void Park(const std::wstring& why);
     void Restore(const std::wstring& why);

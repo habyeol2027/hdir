@@ -5,10 +5,16 @@
 #include <algorithm>
 #include <cwchar>
 
+#include "core/i18n.h"
+
 namespace core {
 
 static bool IsUnc(const std::wstring& p) { return p.size() > 2 && p[0] == L'\\' && p[1] == L'\\'; }
 static bool HasDrive(const std::wstring& p) { return p.size() >= 2 && iswalpha(p[0]) && p[1] == L':'; }
+
+bool IsNetworkPlace(const std::wstring& p) {
+    return p == kNetwork || (IsUnc(p) && p[2] != L'?' && p[2] != L'.' && p.find(L'\\', 2) == std::wstring::npos);
+}
 
 static const struct { const wchar_t* scheme; const wchar_t* port; } kRemote[] = {{L"sftp://", L":22"}, {L"ftps://", L":21"}, {L"ftp://", L":21"}};
 
@@ -64,6 +70,7 @@ std::wstring NormalizePath(std::wstring s, const std::wstring& base) {
         if (n) { x.resize(n - 1); s = x; }
     }
     std::replace(s.begin(), s.end(), L'/', L'\\');
+    if (s == kNetwork) return s;
     if (s.rfind(L"\\\\?\\UNC\\", 0) == 0) s = L"\\\\" + s.substr(8);
     else if (s.rfind(L"\\\\?\\", 0) == 0) s = s.substr(4);
 
@@ -121,7 +128,14 @@ std::wstring ParentPath(const std::wstring& p) {
     return (HasDrive(p) && i == 2) ? p.substr(0, 3) : p.substr(0, i);
 }
 
+std::wstring UpPath(const std::wstring& p) {
+    if (!IsRoot(p)) return ParentPath(p);
+    if (IsNetworkPlace(p)) return p == kNetwork ? L"" : kNetwork;
+    return IsUnc(p) && p[2] != L'?' && p[2] != L'.' ? p.substr(0, p.find(L'\\', 2)) : L"";
+}
+
 std::wstring LeafName(const std::wstring& p) {
+    if (p == kNetwork) return Tr(L"Network");
     if (IsRemote(p)) return IsRoot(p) ? RemoteBase(p).substr(SchemeLen(p)) : p.substr(p.rfind(L'/') + 1);
     if (IsRoot(p)) return HasDrive(p) ? p.substr(0, 2) : p;
     return p.substr(p.find_last_of(L'\\') + 1);
@@ -181,9 +195,10 @@ void PushRecent(std::vector<std::wstring>& v, const std::wstring& path, size_t m
 std::vector<Crumb> Breadcrumbs(const std::wstring& path) {
     std::vector<Crumb> v;
     if (path.empty()) return v;
-    for (std::wstring p = path;; p = ParentPath(p)) {
-        v.push_back({LeafName(p), p});
-        if (IsRoot(p)) break;
+    for (std::wstring p = path;; p = UpPath(p)) {
+        bool network = IsUnc(p) && IsRoot(p);  // the parts of "\\server\share" stand side by side
+        v.push_back({network ? p.substr(p.rfind(L'\\') + 1) : LeafName(p), p});
+        if (UpPath(p).empty()) break;
     }
     std::reverse(v.begin(), v.end());
     return v;

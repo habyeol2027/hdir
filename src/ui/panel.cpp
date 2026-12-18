@@ -9,6 +9,7 @@
 
 #include "core/command_line.h"
 #include "core/i18n.h"
+#include "core/network.h"
 #include "core/tab_widths.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
@@ -84,7 +85,7 @@ void Panel::Create(HWND parent) {
         bool folder = i >= 0 && list_.items()[i].isDir();
         list_.ShowDrop(folder ? i : FileList::DropAll);
         if (!folder) return path();
-        return list_.items()[i].isParent() ? ParentPath(path()) : JoinPath(path(), list_.items()[i].name);
+        return list_.items()[i].isParent() ? UpPath(path()) : JoinPath(path(), list_.items()[i].name);
     };
     listDrop_.leave = [this] { list_.ShowDrop(FileList::DropNone); };
     listDrop_.drop = [this](const Names& f, const std::wstring& d, bool m) { if (onDrop) onDrop(f, d, m); };
@@ -188,6 +189,12 @@ void Panel::StartLoad(const std::wstring& path, const std::wstring& focus, Hist 
             }
         } else {
             o.r = ListDirectory(path, {hidden, false}, cancel.get());
+            // Only where the user goes: at the start of the program nobody expects to be asked for a password.
+            if (h != Hist::None && IsRoot(path) && path.rfind(L"\\", 0) == 0 && NeedsSignIn(o.r.error) && !*cancel) {
+                DWORD e = SignIn(g.main, path);
+                if (e) o.r.error = e;
+                else o.r = ListDirectory(path, {hidden, false}, cancel.get());
+            }
         }
         if (o.zip.empty() && !IsRemote(path) && o.r.error && o.r.error != ERROR_CANCELLED && !refresh && !IsRoot(path)) {
             // A typed file path opens its folder with the file under the cursor.
@@ -199,7 +206,7 @@ void Panel::StartLoad(const std::wstring& path, const std::wstring& focus, Hist 
             }
         }
         if (!o.r.error) {
-            if (!IsRoot(o.path)) {
+            if (!UpPath(o.path).empty()) {
                 Entry up;
                 up.name = L"..";
                 up.attr = FILE_ATTRIBUTE_DIRECTORY;
@@ -214,7 +221,7 @@ void Panel::StartLoad(const std::wstring& path, const std::wstring& focus, Hist 
 void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     if (r->gen != gen_) return;  // the user has already moved on
     KillTimer(hwnd_, TIMER_LOADING);
-    if (list_.loading && remoteLoad_ && !r->r.error) ShowStatus(L"");
+    if (list_.loading && (remoteLoad_ || IsNetworkPlace(r->path)) && !r->r.error) ShowStatus(L"");
     list_.loading = list_.blank = false;
     navigating_ = false;
     Tab& t = tab();
@@ -249,6 +256,7 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
         }
         if (onChange) onChange();
         if (!list_.total() && remote()) return Restore(L"");
+        if (path() == kNetwork && !SamePath(r->path, kNetwork)) { if (!list_.total()) NoComputers(); return; }
         // A saved folder that no longer exists must not leave the panel empty.
         wchar_t win[MAX_PATH] = L"C:";
         GetWindowsDirectoryW(win, MAX_PATH);
@@ -275,13 +283,19 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     if (!r->refresh) { CloseFilter(); Watch(); StopMeasuring(); PushRecent(g.recent, r->path, 30); }
     if (!r->refresh) Layout();  // first, so the list knows its height when it places the cursor
     list_.sort = t.sort;
-    list_.folder = inArchive() || remote() ? L"" : t.path;
+    if (t.path == kNetwork && r->r.entries.empty()) NoComputers();
+    list_.folder = inArchive() || remote() || networkPlace() ? L"" : t.path;
     list_.SetThumbs(t.thumb);
     list_.SetItems(std::move(r->r.entries), r->refresh && r->focus.empty() ? list_.CursorName() : r->focus, r->refresh);
     if (!r->refresh) SyncTree();
     if (!same) { git_ = {}; list_.SetMarks({}, false); }
     StartGit();
     if (!r->refresh && inArchive() && !r->r.note.empty()) ShowStatus(LeafName(archive_) + L" — " + r->r.note);
+}
+
+void Panel::NoComputers() {
+    list_.note = Tr(L"No computers were found.\n\nWindows finds them only while network discovery is turned on. A computer that you know can be opened by its name in the path bar, for example \\\\name");
+    InvalidateRect(list_.hwnd(), nullptr, FALSE);
 }
 
 void Panel::OpenTab() {
@@ -351,7 +365,7 @@ void Panel::StartGit() {
 // ---- Folder sizes ----
 
 void Panel::MeasureFolders(const std::vector<std::wstring>& names) {
-    if (remote()) return ShowStatus(Tr(L"The sizes of folders on a server cannot be calculated."));
+    if (remote() || networkPlace()) return ShowStatus(Tr(L"The sizes of folders on a server cannot be calculated."));
     bool idle = toMeasure_.empty();
     for (auto& n : names) {
         if (std::find(toMeasure_.begin(), toMeasure_.end(), n) != toMeasure_.end()) continue;
@@ -414,7 +428,8 @@ void Panel::Go(const std::wstring& p, const std::wstring& focus, Hist h) {
     if (!p.empty()) StartLoad(KnownPath(p, path()), focus, h, false);
 }
 void Panel::GoUp() {
-    if (!IsRoot(path())) Go(ParentPath(path()), LeafName(path()));
+    std::wstring up = UpPath(path());
+    if (!up.empty()) Go(up, Breadcrumbs(path()).back().label);
 }
 void Panel::GoRoot() {
     std::wstring r = path();
@@ -507,7 +522,7 @@ void Panel::AddTab(const std::wstring& p, bool show) {
 void Panel::OpenInTab(int i, bool show) {
     if (i < 0 || i >= (int)list_.items().size()) return;
     const Entry& e = list_.items()[i];
-    if (e.isParent()) AddTab(ParentPath(path()), show);
+    if (e.isParent()) AddTab(UpPath(path()), show);
     else if (e.isDir() || (!inArchive() && !remote() && IsArchiveName(e.name))) AddTab(JoinPath(path(), e.name), show);
 }
 
@@ -644,7 +659,8 @@ void Panel::AskTabIcons() {
         t.iconOf = t.path;
         t.icon = folder;
         if (IsRemote(t.path) || t.path.rfind(L"\\\\", 0) == 0 || GetDriveTypeW((t.path.substr(0, 2) + L"\\").c_str()) != DRIVE_FIXED) {
-            if (IsRemote(t.path) || IsRoot(t.path)) t.icon = StockIcon(SIID_DRIVENET);
+            if (IsNetworkPlace(t.path)) t.icon = StockIcon(t.path == kNetwork ? SIID_MYNETWORK : SIID_DESKTOPPC);
+            else if (IsRemote(t.path) || IsRoot(t.path)) t.icon = StockIcon(SIID_DRIVENET);
             continue;
         }
         RunAsync<TabIcon>(hwnd_, WM_TAB_ICON, [path = t.path] {
@@ -693,6 +709,7 @@ void Panel::EndEdit(bool go) {
 void Panel::GoOrRun(const std::wstring& typed) {
     if (typed == path()) return Go(typed);
     const std::wstring to = NormalizePath(typed, path());
+    if (IsNetworkPlace(to)) return Go(to);
     const bool local = !remote() && !inArchive();
     core::CommandLine c;
     if (IsRemote(to) || !local) {  // only what the list shows is known to be a folder there
@@ -907,7 +924,7 @@ static std::wstring DriveRoot(int i) { return std::wstring(1, (wchar_t)(L'A' + i
 void Panel::DriveMenu() {
     HMENU menu = CreatePopupMenu();
     DWORD mask = GetLogicalDrives();
-    enum { CONNECT = 100, DISCONNECT, SERVER };
+    enum { CONNECT = 100, DISCONNECT, NETWORK, SERVER };
     for (int i = 0; i < 26; ++i) {
         if (!(mask & (1u << i))) continue;
         std::wstring root = DriveRoot(i), label = L"&" + root.substr(0, 2);
@@ -929,6 +946,7 @@ void Panel::DriveMenu() {
         AppendMenuW(menu, MF_STRING | (cur ? MF_CHECKED : 0), i + 1, label.c_str());
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING | (path().rfind(kNetwork, 0) == 0 ? MF_CHECKED : 0), NETWORK, Tr(L"Network"));
     for (size_t i = 0; i < g.servers.size(); ++i) {
         auto& s = g.servers[i];
         AppendMenuW(menu, MF_STRING | (remote() && RemoteBase(s.url) == RemoteBase(path()) ? MF_CHECKED : 0), SERVER + i,
@@ -943,6 +961,7 @@ void Panel::DriveMenu() {
     DestroyMenu(menu);
     SetFocus(list_.hwnd());
     if (id >= SERVER) Go(std::wstring(g.servers[(size_t)(id - SERVER)].url));
+    else if (id == NETWORK) Go(kNetwork);
     else if (id == CONNECT) { if (onServers) onServers(); }
     else if (id == DISCONNECT) { if (onDisconnect) onDisconnect(); }
     else if (id) Go(DriveRoot(id - 1));
@@ -1049,7 +1068,7 @@ void Panel::Paint() {
         Text(p.dc, L"\xE71C", {r.left + S(10), r.top, r.left + S(34), r.bottom}, t.accent, g.glyph);
         auto up = [](auto& v) { return !v.empty() && v[0].isParent(); };  // ".." is not counted
         std::wstring n = std::to_wstring(list_.items().size() - up(list_.items())) + L" / " +
-                         std::to_wstring(list_.total() - !IsRoot(path()));
+                         std::to_wstring(list_.total() - !UpPath(path()).empty());
         Text(p.dc, n, {r.right - S(96), r.top, r.right - S(28), r.bottom}, t.dim, g.font, DT_RIGHT);
         Text(p.dc, L"×", {r.right - S(26), r.top, r.right - S(4), r.bottom}, t.dim, g.font, DT_CENTER);
     }
