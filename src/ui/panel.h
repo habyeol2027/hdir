@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -141,6 +142,7 @@ private:
     void DragTab(int x);
     void TabMenu(int i);
     void AskTabIcons();
+    void AskIcons(Names paths);
     void ZoomThumbs(int step);
     void SetThumbs(int size);
     void Tips();
@@ -195,6 +197,7 @@ private:
     unsigned measureGen_ = 0;
     unsigned gen_ = 0, nextNode_ = 0;
     std::unordered_map<unsigned, HTREEITEM> nodes_;
+    std::map<std::wstring, int> ownIcons_;  // by path
 };
 
 }  // namespace ui

@@ -654,27 +654,43 @@ void Panel::TabMenu(int i) {
     else if (id == OTHERS) CloseOtherTabs(i);
 }
 
-// Some folders have an icon of their own, as that of the downloads. Reading it may take a while.
+// As in Explorer, where some folders and drives have an icon of their own, as that of the downloads. -1: unknown.
+static int OwnIcon(const std::wstring& path) {
+    std::wstring file = path, zip, inner;
+    if (SplitArchive(path, zip, inner)) file = zip;
+    SHFILEINFOW fi{};
+    return SHGetFileInfoW(file.c_str(), 0, &fi, sizeof fi, SHGFI_SYSICONINDEX | SHGFI_SMALLICON) ? fi.iIcon : -1;
+}
+// Only what is on a local disk is asked for its icon: others can block while offline.
+static bool OnLocalDisk(const std::wstring& path) {
+    return !IsRemote(path) && path.rfind(L"\\\\", 0) != 0 && GetDriveTypeW((path.substr(0, 2) + L"\\").c_str()) == DRIVE_FIXED;
+}
+
+// The first icon takes Windows a tenth of a second, so they follow later, for a fast start of the program.
+void Panel::AskIcons(Names paths) {
+    if (paths.empty()) return;
+    std::thread([h = hwnd_, paths = std::move(paths)] {
+        bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
+        for (auto& path : paths) {
+            auto* p = new TabIcon{path, OwnIcon(path)};
+            if (!PostMessageW(h, WM_TAB_ICON, 0, (LPARAM)p)) delete p;
+        }
+        if (com) CoUninitialize();
+    }).detach();
+}
+
 void Panel::AskTabIcons() {
     static const int folder = [] { Entry e; e.attr = FILE_ATTRIBUTE_DIRECTORY; return IconFor(e); }();
     for (auto& t : tabs_) {
         if (t.iconOf == t.path || t.path.empty()) continue;
         t.iconOf = t.path;
         t.icon = folder;
-        if (IsRemote(t.path) || t.path.rfind(L"\\\\", 0) == 0 || GetDriveTypeW((t.path.substr(0, 2) + L"\\").c_str()) != DRIVE_FIXED) {
+        if (!OnLocalDisk(t.path)) {
             if (IsNetworkPlace(t.path)) t.icon = StockIcon(t.path == kNetwork ? SIID_MYNETWORK : SIID_DESKTOPPC);
             else if (IsRemote(t.path) || IsRoot(t.path)) t.icon = StockIcon(SIID_DRIVENET);
             continue;
         }
-        RunAsync<TabIcon>(hwnd_, WM_TAB_ICON, [path = t.path] {
-            std::wstring file = path, zip, inner;
-            if (SplitArchive(path, zip, inner)) file = zip;
-            bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
-            SHFILEINFOW fi{};
-            bool ok = SHGetFileInfoW(file.c_str(), 0, &fi, sizeof fi, SHGFI_SYSICONINDEX | SHGFI_SMALLICON) != 0;
-            if (com) CoUninitialize();
-            return TabIcon{path, ok ? fi.iIcon : -1};
-        });
+        AskIcons({t.path});
     }
 }
 
@@ -925,11 +941,6 @@ void Panel::TreeMenu() {
 
 static std::wstring DriveRoot(int i) { return std::wstring(1, (wchar_t)(L'A' + i)) + L":\\"; }
 
-// As in Explorer, where a drive can have a picture of its own. Only local disks are asked: others can block while offline.
-static int OwnDriveIcon(const std::wstring& root) {
-    SHFILEINFOW fi{};
-    return SHGetFileInfoW(root.c_str(), 0, &fi, sizeof fi, SHGFI_SYSICONINDEX | SHGFI_SMALLICON) ? fi.iIcon : -1;
-}
 static int PlainDriveIcon(UINT type) {
     return StockIcon(type == DRIVE_REMOTE ? SIID_DRIVENET : type == DRIVE_REMOVABLE ? SIID_DRIVEREMOVE : type == DRIVE_CDROM ? SIID_DRIVECD : SIID_DRIVEFIXED);
 }
@@ -969,7 +980,7 @@ void Panel::DriveMenu() {
             case DRIVE_CDROM: label += L"  CD/DVD"; break;
         }
         bool cur = !path().empty() && !remote() && path()[0] == root[0];
-        int icon = type == DRIVE_FIXED ? OwnDriveIcon(root) : -1;
+        int icon = type == DRIVE_FIXED ? OwnIcon(root) : -1;
         add((size_t)i + 1, label, icon < 0 ? PlainDriveIcon(type) : icon, cur);
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -1169,15 +1180,7 @@ void Panel::FillTree() {
         if (type == DRIVE_FIXED) own.push_back(root);
         AddNode(pc, root.substr(0, 2), root, PlainDriveIcon(type), true);
     }
-    // The first picture takes Windows a tenth of a second, so they follow later, for a fast start of the program.
-    std::thread([h = hwnd_, own] {
-        bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
-        for (auto& root : own) {
-            auto* p = new TabIcon{root, OwnDriveIcon(root)};
-            if (!PostMessageW(h, WM_TAB_ICON, 0, (LPARAM)p)) delete p;
-        }
-        if (com) CoUninitialize();
-    }).detach();
+    AskIcons(own);
     TreeView_Expand(tree_, pc, TVE_EXPAND);
     AddNode(TVI_ROOT, Tr(L"Network"), kNetwork, StockIcon(SIID_MYNETWORK), true);  // looks for computers once it is opened
 }
@@ -1190,7 +1193,13 @@ HTREEITEM Panel::NetworkNode() const {  // the last of the three at the top
 void Panel::FillFavourites(HTREEITEM fav) {
     Entry folder;
     folder.attr = FILE_ATTRIBUTE_DIRECTORY;
-    for (auto& f : g.favs) AddNode(fav, f.label, f.path, IconFor(folder), false);
+    Names own;
+    for (auto& f : g.favs) {
+        auto known = ownIcons_.find(f.path);  // from before the list changed, so that they do not flicker
+        AddNode(fav, f.label, f.path, known == ownIcons_.end() ? IconFor(folder) : known->second, false);
+        if (known == ownIcons_.end() && OnLocalDisk(f.path)) own.push_back(f.path);
+    }
+    AskIcons(own);
     TVITEMW ti{};
     ti.mask = TVIF_CHILDREN;
     ti.hItem = fav;
@@ -1555,15 +1564,17 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             std::unique_ptr<TabIcon> d((TabIcon*)l);
             if (d->icon < 0) return 0;
             for (auto& t : tabs_) if (t.path == d->path) t.icon = d->icon;
+            ownIcons_[d->path] = d->icon;
             HTREEITEM fav = tree_ ? TreeView_GetRoot(tree_) : nullptr, pc = fav ? TreeView_GetNextSibling(tree_, fav) : nullptr;
-            for (HTREEITEM i = pc ? TreeView_GetChild(tree_, pc) : nullptr; i; i = TreeView_GetNextSibling(tree_, i)) {
-                if (NodeOf(i)->path != d->path) continue;
-                TVITEMW ti{};
-                ti.mask = TVIF_IMAGE | TVIF_SELECTEDIMAGE;
-                ti.hItem = i;
-                ti.iImage = ti.iSelectedImage = d->icon;
-                TreeView_SetItem(tree_, &ti);
-            }
+            for (HTREEITEM top : {fav, pc})
+                for (HTREEITEM i = top ? TreeView_GetChild(tree_, top) : nullptr; i; i = TreeView_GetNextSibling(tree_, i)) {
+                    if (NodeOf(i)->path != d->path) continue;
+                    TVITEMW ti{};
+                    ti.mask = TVIF_IMAGE | TVIF_SELECTEDIMAGE;
+                    ti.hItem = i;
+                    ti.iImage = ti.iSelectedImage = d->icon;
+                    TreeView_SetItem(tree_, &ti);
+                }
             RECT r{0, 0, MAXLONG, TabsH()};
             InvalidateRect(hwnd_, &r, FALSE);
             return 0;
