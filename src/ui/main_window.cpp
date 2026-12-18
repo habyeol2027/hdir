@@ -111,7 +111,7 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_SWAP, L"swap"}, {C_SWAP_ROWS, L"swaprows"}, {C_QUAD, L"quad"}, {C_HIDDEN, L"hidden"},
     {C_GIT, L"git"}, {C_SERVERS, L"server"},
 };
-// The favorites of the first start. They change their names with the language, unless the user gave them others.
+// The favorites of the first start, see Create. They change their names with the language, unless the user gave them others.
 static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
     {&FOLDERID_Desktop, Mark(L"Desktop")}, {&FOLDERID_Downloads, Mark(L"Downloads")}, {&FOLDERID_Documents, Mark(L"Documents")},
     {&FOLDERID_Pictures, Mark(L"Pictures")}, {&FOLDERID_Music, Mark(L"Music")}, {&FOLDERID_Videos, Mark(L"Videos")}};
@@ -148,12 +148,20 @@ bool MainWindow::Create(const StartOptions& o, int show) {
         if (!path.empty()) g.favs.push_back({set_.Get(k + ".label", LeafName(path)), path});
     }
     for (int i = std::clamp(set_.GetInt("recents", 0), 0, 30); i-- > 0;) PushRecent(g.recent, set_.Get("recent" + std::to_string(i)), 30);
-    if (favs < 0) {  // first start
+    // The known folders come first: at the first start, and once in a list saved before there were six of them.
+    // Those removed after that stay away.
+    if (set_.GetInt("favsVersion", 0) < 1) {
+        std::vector<Favourite> first;
         for (auto& k : kKnown) {
             PWSTR p = nullptr;
-            if (SUCCEEDED(SHGetKnownFolderPath(*k.id, 0, nullptr, &p))) g.favs.push_back({Tr(k.label), p});
+            if (SUCCEEDED(SHGetKnownFolderPath(*k.id, 0, nullptr, &p))) {
+                auto had = std::find_if(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, p); });
+                first.push_back(had == g.favs.end() ? Favourite{Tr(k.label), p} : *had);
+                if (had != g.favs.end()) g.favs.erase(had);
+            }
             CoTaskMemFree(p);
         }
+        g.favs.insert(g.favs.begin(), first.begin(), first.end());
     }
     LoadServers();
     InitDarkMode();
@@ -316,6 +324,7 @@ void MainWindow::Save() {
     SaveQuick(s, quickItems_);
     if (!editor_.empty()) s.Set("editor", editor_);
     s.SetInt("favs", (int)g.favs.size());
+    s.SetInt("favsVersion", 1);
     for (size_t i = 0; i < g.favs.size(); ++i) {
         std::string k = "fav" + std::to_string(i);
         s.Set(k, g.favs[i].path);
