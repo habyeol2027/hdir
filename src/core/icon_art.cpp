@@ -100,7 +100,9 @@ Shapes ShapesOf(const std::wstring& n) {
                 {Line, kWhite, {7.4f, 8.5f, 7.4f, 15.8f, 1.4f}}, {Line, kWhite, {10, 8.5f, 10, 15.8f, 1.4f}}, {Line, kWhite, {12.6f, 8.5f, 12.6f, 15.8f, 1.4f}}};
     if (n == L"undo") return {{Half, kBlue, {12, 11.5f, 5, 2.4f}}, {Line, kBlue, {5, 6.5f, 12, 6.5f, 2.4f}}, {Line, kBlue, {7, 16.5f, 12, 16.5f, 2.4f}}, {Tri, kBlue, {1, 6.5f, 7, 1.5f, 7, 11.5f}}};
     if (n == L"recent") return {{Disc, kTeal, {10, 10, 9}}, {Disc, kWhite, {10, 10, 7}}, {Line, kInk, {10, 5.5f, 10, 10, 1.6f}}, {Line, kRed, {10, 10, 13.5f, 12, 1.6f}}};
-    if (n == L"favourites") return {{Star, kAmber, {10, 10.5f, 10}}, {Star, kYellow, {10, 10.5f, 7.6f}}};
+    if (n == L"favourites")  // a star and a list: the star alone, in the panels, adds one
+        return {{Line, kBlue, {13.4f, 3, 18.8f, 3, 2}}, {Line, kBlue, {17.4f, 10, 18.8f, 10, 2}}, {Line, kBlue, {15.8f, 17, 18.8f, 17, 2}},
+                {Star, kAmber, {8.2f, 10.6f, 8.7f}}, {Star, kYellow, {8.2f, 10.6f, 6.6f}}};
     if (n == L"filter") return {{Tri, kTeal, {1, 4, 19, 4, 10, 13}}, {Box, 0x5CC8C8, {1, 2, 19, 5, 1.2f}}, {Box, kTeal, {8, 10, 12, 18, 0.8f}}};
     if (n == L"thumbnails") return {{Box, kBlue, {2, 2, 9, 9, 1.2f}}, {Box, kGreen, {11, 2, 18, 9, 1.2f}}, {Box, kOrange, {2, 11, 9, 18, 1.2f}}, {Box, kPurple, {11, 11, 18, 18, 1.2f}}};
     if (n == L"swap")
