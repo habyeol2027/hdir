@@ -251,7 +251,7 @@ const Translation kSpanish[] = {
     {L"Overwriting a file on a server cannot be undone.", L"Sobrescribir un archivo en un servidor no se puede deshacer."},
     // ui/main_window.cpp
     {L"Search for files", L"Buscar archivos"},
-    {L"Quick view: preview in the other panel", L"Vista rápida: vista previa en el otro panel"},
+    {L"Preview: show the file in the other panel", L"Vista previa: mostrar el archivo en el otro panel"},
     {L"Rename multiple files", L"Cambiar el nombre de varios archivos"},
     {L"Compare and synchronize the two folders", L"Comparar y sincronizar las dos carpetas"},
     {L"Compare the text of two files", L"Comparar el texto de dos archivos"},
@@ -334,7 +334,7 @@ const Translation kSpanish[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0} {0:seleccionado|seleccionados}, {1} (sin {2} {2:carpeta|carpetas})"},
     {L"{0} selected, {1}", L"{0} {0:seleccionado|seleccionados}, {1}"},
     {L"Find files and folders", L"Buscar archivos y carpetas"},
-    {L"Quick view (other panel)", L"Vista rápida (otro panel)"},
+    {L"Preview (other panel)", L"Vista previa (otro panel)"},
     {L"Four panels", L"Cuatro paneles"},
     {L"Theme", L"Tema"},
     {L"Follow the Windows language", L"Usar el idioma de Windows"},

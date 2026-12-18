@@ -48,7 +48,7 @@ enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
 // Names and shortcuts for the toolbar and for the menus.
 static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_SEARCH, Mark(L"Search for files"), L"Alt+F7"},
-    {C_QUICK, Mark(L"Quick view: preview in the other panel"), L"Ctrl+Q"},
+    {C_QUICK, Mark(L"Preview: show the file in the other panel"), L"Ctrl+Q"},
     {C_MULTI_RENAME, Mark(L"Rename multiple files"), L"Ctrl+M"},
     {C_COMPARE, Mark(L"Compare and synchronize the two folders"), L"Shift+F2"},
     {C_DIFF, Mark(L"Compare the text of two files"), L"Ctrl+F2"},
@@ -582,7 +582,7 @@ void MainWindow::Restyle(UINT oldDpi) {
 void MainWindow::SettingsMenu() {
     HMENU m = CreatePopupMenu();
     auto add = [&](int id, const std::wstring& s, bool on) { AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s.c_str()); };
-    add(C_QUICK, Keyed(Tr(L"Quick view (other panel)"), L"Ctrl+Q"), quick_ != nullptr);
+    add(C_QUICK, Keyed(Tr(L"Preview (other panel)"), L"Ctrl+Q"), quick_ != nullptr);
     add(C_QUAD, Keyed(Tr(L"Four panels"), L"Ctrl+Shift+Q"), IsOn(C_QUAD));
     add(C_SWAP, Keyed(Tr(L"Swap the left and right panels"), L"Ctrl+U"), false);
     add(C_SWAP_ROWS, Keyed(Tr(L"Swap the upper and lower panels"), L"Ctrl+Shift+U"), false);

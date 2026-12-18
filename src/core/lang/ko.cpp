@@ -251,7 +251,7 @@ const Translation kKorean[] = {
     {L"Overwriting a file on a server cannot be undone.", L"서버의 파일을 덮어쓰면 되돌릴 수 없습니다."},
     // ui/main_window.cpp
     {L"Search for files", L"파일 검색"},
-    {L"Quick view: preview in the other panel", L"빠른 보기: 반대쪽 패널에 미리보기"},
+    {L"Preview: show the file in the other panel", L"미리 보기: 반대쪽 패널에 파일 표시"},
     {L"Rename multiple files", L"여러 파일 이름 바꾸기"},
     {L"Compare and synchronize the two folders", L"좌우 폴더 비교와 동기화"},
     {L"Compare the text of two files", L"두 파일의 글 비교"},
@@ -334,7 +334,7 @@ const Translation kKorean[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0}개 선택, {1} (폴더 {2}개는 빼고)"},
     {L"{0} selected, {1}", L"{0}개 선택, {1}"},
     {L"Find files and folders", L"파일, 폴더 찾기"},
-    {L"Quick view (other panel)", L"빠른 보기 (반대쪽 패널)"},
+    {L"Preview (other panel)", L"미리 보기 (반대쪽 패널)"},
     {L"Four panels", L"4개 패널"},
     {L"Theme", L"테마"},
     {L"Follow the Windows language", L"Windows 언어 따르기"},

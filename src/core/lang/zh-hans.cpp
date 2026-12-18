@@ -251,7 +251,7 @@ const Translation kChineseSimplified[] = {
     {L"Overwriting a file on a server cannot be undone.", L"覆盖服务器上的文件无法撤销。"},
     // ui/main_window.cpp
     {L"Search for files", L"搜索文件"},
-    {L"Quick view: preview in the other panel", L"快速查看：在另一面板中预览"},
+    {L"Preview: show the file in the other panel", L"预览：在另一面板中显示文件"},
     {L"Rename multiple files", L"批量重命名文件"},
     {L"Compare and synchronize the two folders", L"比较和同步两个文件夹"},
     {L"Compare the text of two files", L"比较两个文件的文本"},
@@ -334,7 +334,7 @@ const Translation kChineseSimplified[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"已选择 {0} 个，{1}（不含 {2} 个文件夹）"},
     {L"{0} selected, {1}", L"已选择 {0} 个，{1}"},
     {L"Find files and folders", L"查找文件和文件夹"},
-    {L"Quick view (other panel)", L"快速查看（另一面板）"},
+    {L"Preview (other panel)", L"预览（另一面板）"},
     {L"Four panels", L"四个面板"},
     {L"Theme", L"主题"},
     {L"Follow the Windows language", L"跟随 Windows 语言"},

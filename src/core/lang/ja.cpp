@@ -251,7 +251,7 @@ const Translation kJapanese[] = {
     {L"Overwriting a file on a server cannot be undone.", L"サーバー上のファイルを上書きすると元に戻せません。"},
     // ui/main_window.cpp
     {L"Search for files", L"ファイルの検索"},
-    {L"Quick view: preview in the other panel", L"クイックビュー: 反対側のパネルにプレビュー"},
+    {L"Preview: show the file in the other panel", L"プレビュー: 反対側のパネルにファイルを表示"},
     {L"Rename multiple files", L"複数のファイル名の変更"},
     {L"Compare and synchronize the two folders", L"左右のフォルダーの比較と同期"},
     {L"Compare the text of two files", L"2 つのファイルのテキストを比較"},
@@ -334,7 +334,7 @@ const Translation kJapanese[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0} 個選択、{1} (フォルダー {2} 個を除く)"},
     {L"{0} selected, {1}", L"{0} 個選択、{1}"},
     {L"Find files and folders", L"ファイルとフォルダーを検索"},
-    {L"Quick view (other panel)", L"クイックビュー (反対側のパネル)"},
+    {L"Preview (other panel)", L"プレビュー (反対側のパネル)"},
     {L"Four panels", L"4 つのパネル"},
     {L"Theme", L"テーマ"},
     {L"Follow the Windows language", L"Windows の言語に合わせる"},

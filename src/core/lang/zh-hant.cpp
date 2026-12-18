@@ -251,7 +251,7 @@ const Translation kChineseTraditional[] = {
     {L"Overwriting a file on a server cannot be undone.", L"覆寫伺服器上的檔案無法復原。"},
     // ui/main_window.cpp
     {L"Search for files", L"搜尋檔案"},
-    {L"Quick view: preview in the other panel", L"快速檢視：在另一個面板中預覽"},
+    {L"Preview: show the file in the other panel", L"預覽：在另一個面板中顯示檔案"},
     {L"Rename multiple files", L"批次重新命名檔案"},
     {L"Compare and synchronize the two folders", L"比較與同步兩個資料夾"},
     {L"Compare the text of two files", L"比較兩個檔案的文字"},
@@ -334,7 +334,7 @@ const Translation kChineseTraditional[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"已選取 {0} 個，{1}（不含 {2} 個資料夾）"},
     {L"{0} selected, {1}", L"已選取 {0} 個，{1}"},
     {L"Find files and folders", L"尋找檔案和資料夾"},
-    {L"Quick view (other panel)", L"快速檢視（另一個面板）"},
+    {L"Preview (other panel)", L"預覽（另一個面板）"},
     {L"Four panels", L"四個面板"},
     {L"Theme", L"佈景主題"},
     {L"Follow the Windows language", L"依照 Windows 語言"},
