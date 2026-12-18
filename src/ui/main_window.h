@@ -41,7 +41,7 @@ private:
     void FitQuad();             // makes a window that is too low for four panels higher
     int MinHeight() const;
     RECT PanelRect(int i) const;
-    void SettingsMenu();
+    void MainMenu();
     void About();
     void Restyle(UINT oldDpi);  // after the theme or g.dpi changed
     void Tips();                // of the buttons, in the current language

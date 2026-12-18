@@ -27,7 +27,7 @@ namespace ui {
 using namespace core;
 
 enum Cmd {
-    C_BACK = 100, C_FWD, C_REFRESH, C_SETTINGS, C_SEARCH,
+    C_BACK = 100, C_FWD, C_REFRESH, C_MENU, C_SEARCH,
     C_VIEW, C_EDIT, C_COPY, C_MOVE, C_NEWDIR, C_DELETE,
     C_SWITCH, C_UP, C_ROOT, C_PATH, C_SIDEBAR, C_SWAP, C_HIDDEN, C_ROWS, C_ROWS_LAST = C_ROWS + 2,  // in the order of g.density
     C_TAB_NEW, C_TAB_CLOSE, C_TAB_NEXT, C_TAB_PREV, C_DRIVE_L, C_DRIVE_R,
@@ -48,7 +48,7 @@ enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
 // Names and shortcuts for the toolbar and for the menus.
 static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_SEARCH, Mark(L"Search for files"), L"Alt+F7"},
-    {C_QUICK, Mark(L"Preview: show the file in the other panel"), L"Ctrl+Q"},
+    {C_QUICK, Mark(L"Preview (other panel)"), L"Ctrl+Q"},
     {C_MULTI_RENAME, Mark(L"Rename multiple files"), L"Ctrl+M"},
     {C_COMPARE, Mark(L"Compare and synchronize the two folders"), L"Shift+F2"},
     {C_DIFF, Mark(L"Compare the text of two files"), L"Ctrl+F2"},
@@ -74,14 +74,18 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_FILTER, Mark(L"Quick filter"), L"Ctrl+S"},
     {C_SWAP, Mark(L"Swap the left and right panels"), L"Ctrl+U"},
     {C_SWAP_ROWS, Mark(L"Swap the upper and lower panels"), L"Ctrl+Shift+U"},
-    {C_QUAD, Mark(L"Four panels on/off"), L"Ctrl+Shift+Q"},
+    {C_QUAD, Mark(L"Four panels"), L"Ctrl+Shift+Q"},
     {C_SORT_NAME, Mark(L"Sort by name"), L"Ctrl+F3"},
     {C_SORT_EXT, Mark(L"Sort by extension"), L"Ctrl+F4"},
     {C_SORT_DATE, Mark(L"Sort by date"), L"Ctrl+F5"},
     {C_SORT_SIZE, Mark(L"Sort by size"), L"Ctrl+F6"},
-    {C_THUMBS, Mark(L"Thumbnails on/off"), L"Ctrl+Shift+F1"},
-    {C_HIDDEN, Mark(L"Show/hide hidden files"), L"Ctrl+H"},
-    {C_GIT, Mark(L"Show/hide the Git status"), L""},
+    {C_THUMBS, Mark(L"Thumbnails"), L"Ctrl+Shift+F1"},
+    {C_HIDDEN, Mark(L"Show hidden files"), L"Ctrl+H"},
+    {C_GIT, Mark(L"Show the Git status"), L""},
+    {C_NEWDIR, Mark(L"New folder"), L"F7"},
+    {C_TOOLBAR, Mark(L"Show the toolbar"), L""},
+    {C_EDITOR, Mark(L"Choose the editor (F4)"), L""},
+    {C_ABOUT, Mark(L"About HDir"), L""},
     {C_ROWS, Mark(L"Normal row spacing"), L""},
     {C_ROWS + 1, Mark(L"Dense row spacing"), L""},
     {C_ROWS + 2, Mark(L"Very dense row spacing"), L""},
@@ -95,6 +99,18 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_THEME_SYS + 7, Mark(L"Sepia theme"), L""},
     {C_THEME_SYS + 8, Mark(L"Sky theme"), L""},
 };
+// The commands by subject. The main menu has all of them, and the toolbar offers its own in the same order and under the
+// same names, so that what is learned in one place holds in the other. key: opens the group from the keyboard. 0: a line.
+static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] = {
+    {Mark(L"File"), L'F', {C_NEWFILE, C_NEWDIR, 0, C_MULTI_RENAME, 0, C_PACK, C_UNPACK, 0, C_DELETE}},
+    {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
+    {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS}},
+    {Mark(L"Tools"), L'T', {C_SEARCH, C_COMPARE, C_DIFF, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
+    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_LANG_SYS, 0, C_TOOLBAR, C_EDITOR}},
+};
+static const int kUngrouped[] = {C_RECENT, C_FAVS};  // below the groups
+static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_MULTI_RENAME, C_PACK, C_UNPACK, C_SELECT, C_DESELECT,  // open a window first
+                              C_SEARCH, C_COMPARE, C_DIFF, C_USAGE, C_SERVERS, C_EDITOR, C_RECENT, C_FAVS};
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
 // core/icon_art.cpp has an icon for each.
 // Left out: what is always on screen, at the left of it or in the bar at the bottom. Except Delete, looked for next to Cut and Paste.
@@ -186,8 +202,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     // If the window is gone, SendMessage fails and the answer stays no.
     SetRemoteAsker([main = hwnd_](RemoteAsk& a) { SendMessageW(main, WM_APP_REMOTE, 0, (LPARAM)&a); });
     btns_.Attach(hwnd_);
-    btns_.items = {{C_BACK, 0xE72B, L"", L""},     {C_FWD, 0xE72A, L"", L""},   {C_REFRESH, 0xE72C, L"", L""},
-                   {C_FIND, 0xE721, L"", L""},     {C_SETTINGS, 0xE713, L"", L""}, {C_VIEW, 0xE890, L"F3", L""},
+    btns_.items = {{C_MENU, 0xE700, L"", L""},     {C_BACK, 0xE72B, L"", L""},     {C_FWD, 0xE72A, L"", L""},
+                   {C_REFRESH, 0xE72C, L"", L""},  {C_FIND, 0xE721, L"", L""},     {C_VIEW, 0xE890, L"F3", L""},
                    {C_EDIT, 0xE70F, L"F4", L""},   {C_COPY, 0xE8C8, L"F5", L""},   {C_MOVE, 0xE72A, L"F6", L""}, {C_NEWDIR, 0xE8F4, L"F7", L""},
                    {C_DELETE, 0xE74D, L"F8", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
     Tips();
@@ -268,7 +284,7 @@ void MainWindow::SetUpLower() {
 void MainWindow::Tips() {
     const struct { int id; std::wstring tip; } tips[] = {
         {C_BACK, Tip(Tr(L"Back"), L"Alt+←")},        {C_FWD, Tip(Tr(L"Forward"), L"Alt+→")},
-        {C_REFRESH, Tip(Tr(L"Refresh"), L"Ctrl+R")}, {C_SETTINGS, Tr(L"Settings")},
+        {C_REFRESH, Tip(Tr(L"Refresh"), L"Ctrl+R")}, {C_MENU, Tip(Tr(L"Menu"), L"F10")},
         {C_FIND, Tip(Tr(L"Find files and folders"), L"Ctrl+Shift+P")},
         {C_VIEW, Tip(Tr(L"View"), L"F3")},           {C_EDIT, Tip(Tr(L"Edit"), L"F4")},
         {C_NEWDIR, Tip(Tr(L"New folder"), L"F7")},   {C_DELETE, Tip(Tr(L"Delete"), L"F8")},
@@ -495,14 +511,13 @@ void MainWindow::Layout() {
     GetClientRect(hwnd_, &c);
     int CW = c.right, CH = c.bottom;
     int y = S(8), h = S(32), x = S(10);
-    for (int id : {C_BACK, C_FWD, C_REFRESH}) {
+    for (int id : {C_MENU, C_BACK, C_FWD, C_REFRESH}) {
         btns_.Find(id)->rc = {x, y, x + S(34), y + h};
         x += S(36);
     }
     int right = (int)CaptionButton(HTMINBUTTON).left - S(11);
-    btns_.Find(C_SETTINGS)->rc = {right - S(34), y, right, y + h};
-    // Between the button to search and the settings, some room always stays free to move the window by.
-    int end = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, right - S(34) - S(60) - S(43)) + S(9) : toolbar_.Layout(x, y, h, x);
+    // Between the button to search and those of the window, some room always stays free to move the window by.
+    int end = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, right - S(60) - S(43)) + S(9) : toolbar_.Layout(x, y, h, x);
     btns_.Find(C_FIND)->rc = {end, y, end + S(34), y + h};
 
     int by = CH - BottomH() + S(3), bh = S(26);
@@ -560,7 +575,6 @@ void MainWindow::Paint() {
     auto line = [&](int x, const RECT& b) { Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border); };
     if (toolbar_.visible) line(btns_.Find(C_REFRESH)->rc.right + S(5), btns_.Find(C_REFRESH)->rc);
     if (toolbar_.visible) line(btns_.Find(C_FIND)->rc.left - S(6), btns_.Find(C_FIND)->rc);
-    line(btns_.Find(C_SETTINGS)->rc.right + S(5), btns_.Find(C_SETTINGS)->rc);
     for (int id : {C_COPY, C_DELETE}) line(btns_.Find(id)->rc.left - S(8), btns_.Find(id)->rc);
     for (int hit : {HTMINBUTTON, HTMAXBUTTON, HTCLOSE}) {
         RECT b = CaptionButton(hit);
@@ -588,65 +602,62 @@ void MainWindow::Restyle(UINT oldDpi) {
     RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME);
 }
 
-void MainWindow::SettingsMenu() {
+void MainWindow::MainMenu() {
+    auto keyed = [](const wchar_t* text, wchar_t key) { return text + std::wstring(L"\t&") + key; };
+    auto add = [this](HMENU m, int id) {
+        if (!id) return (void)AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        for (auto& c : kCommands) {
+            if (c.id != id) continue;
+            std::wstring s = Tr(c.title);
+            if (id == C_UNDO && !undo_.empty()) {
+                std::wstring what = undo_.back().title;
+                if (what.size() > 50) what = what.substr(0, 50) + L"…";
+                for (size_t i = 0; (i = what.find(L'&', i)) != std::wstring::npos; i += 2) what.insert(i, 1, L'&');
+                s = Tr(L"Undo ({0})", what);
+            }
+            if (std::find(std::begin(kAsking), std::end(kAsking), id) != std::end(kAsking)) s += L"…";
+            if (!c.keys.empty()) s = Keyed(s, Tr(c.keys));
+            bool off = (id == C_UNDO && undo_.empty()) || ((id == C_SWAP || id == C_SWAP_ROWS) && grid_.Across(id == C_SWAP_ROWS) < 0);
+            AppendMenuW(m, MF_STRING | (IsOn(id) ? MF_CHECKED : 0) | (off ? MF_GRAYED : 0), (UINT_PTR)id, s.c_str());
+        }
+    };
+    // One of several: the command of each, a check mark at the present one.
+    auto choice = [](HMENU m, int from, int to, int now, Msg title) {
+        HMENU sub = CreatePopupMenu();
+        for (auto& c : kCommands) {
+            if (c.id < from || c.id > to) continue;
+            if (c.id == C_THEME_SYS + (int)ThemeMode::DeepBlue) AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
+            AppendMenuW(sub, MF_STRING | (c.id == now ? MF_CHECKED : 0), (UINT_PTR)c.id, Tr(c.title));
+        }
+        AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, Tr(title));
+    };
     HMENU m = CreatePopupMenu();
-    auto add = [&](int id, const std::wstring& s, bool on) { AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s.c_str()); };
-    add(C_QUICK, Keyed(Tr(L"Preview (other panel)"), L"Ctrl+Q"), quick_ != nullptr);
-    add(C_QUAD, Keyed(Tr(L"Four panels"), L"Ctrl+Shift+Q"), IsOn(C_QUAD));
-    add(C_SWAP, Keyed(Tr(L"Swap the left and right panels"), L"Ctrl+U"), false);
-    add(C_SWAP_ROWS, Keyed(Tr(L"Swap the upper and lower panels"), L"Ctrl+Shift+U"), false);
-    for (int id : {C_SWAP, C_SWAP_ROWS}) if (grid_.Across(id == C_SWAP_ROWS) < 0) EnableMenuItem(m, (UINT)id, MF_GRAYED);
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    add(C_RECENT, Keyed(std::wstring(Tr(L"Recent folders")) + L"…", L"Alt+↓"), false);
-    add(C_TERMINAL, Keyed(Tr(L"Open a terminal here"), L"Ctrl+`"), false);
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    add(C_SEARCH, Keyed(std::wstring(Tr(L"Search for files")) + L"…", L"Alt+F7"), false);
-    add(C_MULTI_RENAME, Keyed(std::wstring(Tr(L"Rename multiple files")) + L"…", L"Ctrl+M"), false);
-    add(C_COMPARE, Keyed(std::wstring(Tr(L"Compare and synchronize the two folders")) + L"…", L"Shift+F2"), false);
-    add(C_SERVERS, Keyed(std::wstring(Tr(L"Connect to a server")) + L"…", L"Ctrl+Shift+F"), false);
-    add(C_DIFF, Keyed(std::wstring(Tr(L"Compare the text of two files")) + L"…", L"Ctrl+F2"), false);
-    add(C_USAGE, Keyed(std::wstring(Tr(L"Disk usage")) + L"…", L"Ctrl+Shift+D"), false);
-    add(C_PACK, Keyed(std::wstring(Tr(L"Compress to ZIP")) + L"…", L"Alt+F5"), false);
-    add(C_UNPACK, Keyed(std::wstring(Tr(L"Extract archives")) + L"…", L"Alt+F9"), false);
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    HMENU themes = CreatePopupMenu();
-    for (auto& c : kCommands) {
-        if (c.id < C_THEME_SYS || c.id > C_THEME_LAST) continue;
-        if (c.id == C_THEME_SYS + (int)ThemeMode::DeepBlue) AppendMenuW(themes, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(themes, MF_STRING | (c.id == C_THEME_SYS + (int)g.mode ? MF_CHECKED : 0), (UINT_PTR)c.id, Tr(c.title));
+    for (auto& group : kGroups) {
+        HMENU sub = CreatePopupMenu();
+        for (int id : group.ids) {
+            if (id == C_ROWS) choice(sub, C_ROWS, C_ROWS_LAST, C_ROWS + g.density, Mark(L"Row spacing"));
+            else if (id == C_THEME_SYS) choice(sub, C_THEME_SYS, C_THEME_LAST, C_THEME_SYS + (int)g.mode, Mark(L"Theme"));
+            else if (id == C_LANG_SYS) {
+                HMENU langs = CreatePopupMenu();
+                AppendMenuW(langs, MF_STRING | (language_.empty() ? MF_CHECKED : 0), C_LANG_SYS, Tr(L"Follow the Windows language"));
+                AppendMenuW(langs, MF_SEPARATOR, 0, nullptr);
+                for (size_t i = 0; i < UiLanguages().size(); ++i) {
+                    auto& l = UiLanguages()[i];
+                    if (l.ready()) AppendMenuW(langs, MF_STRING | (language_ == l.code ? MF_CHECKED : 0), C_LANG_SYS + 1 + i, l.name);
+                }
+                AppendMenuW(sub, MF_POPUP, (UINT_PTR)langs, Tr(L"Language"));
+            } else add(sub, id);
+        }
+        AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, keyed(Tr(group.title), group.key).c_str());
     }
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)themes, Tr(L"Theme"));
-    HMENU rows = CreatePopupMenu();
-    for (auto& c : kCommands)
-        if (c.id >= C_ROWS && c.id <= C_ROWS_LAST) AppendMenuW(rows, MF_STRING | (c.id == C_ROWS + g.density ? MF_CHECKED : 0), (UINT_PTR)c.id, Tr(c.title));
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)rows, Tr(L"Row spacing"));
-    HMENU langs = CreatePopupMenu();
-    AppendMenuW(langs, MF_STRING | (language_.empty() ? MF_CHECKED : 0), C_LANG_SYS, Tr(L"Follow the Windows language"));
-    AppendMenuW(langs, MF_SEPARATOR, 0, nullptr);
-    for (size_t i = 0; i < UiLanguages().size(); ++i) {
-        auto& l = UiLanguages()[i];
-        if (l.ready()) AppendMenuW(langs, MF_STRING | (language_ == l.code ? MF_CHECKED : 0), C_LANG_SYS + 1 + i, l.name);
-    }
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)langs, Tr(L"Language"));
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    add(C_THUMBS, Keyed(Tr(L"Thumbnails"), L"Ctrl+Shift+F1"), cur().thumbs());
-    add(C_HIDDEN, Keyed(Tr(L"Show hidden files"), L"Ctrl+H"), g.showHidden);
-    add(C_GIT, Tr(L"Show the Git status"), g.git);
-    add(C_TOOLBAR, Tr(L"Show the toolbar"), toolbar_.visible);
-    add(C_EDITOR, std::wstring(Tr(L"Choose the editor (F4)")) + L"…", false);
-    if (!undo_.empty()) {
-        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        std::wstring s = undo_.back().title;
-        if (s.size() > 50) s = s.substr(0, 50) + L"…";
-        for (size_t i = 0; (i = s.find(L'&', i)) != std::wstring::npos; i += 2) s.insert(i, 1, L'&');
-        add(C_UNDO, Keyed(Tr(L"Undo ({0})", s), L"Ctrl+Z"), false);
-    }
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    add(C_ABOUT, Tr(L"About HDir"), false);
-    RECT r = btns_.Find(C_SETTINGS)->rc;
-    POINT p{r.right, r.bottom + S(2)};
+    add(m, 0);
+    for (int id : kUngrouped) add(m, id);
+    add(m, 0);
+    add(m, C_ABOUT);
+    RECT r = btns_.Find(C_MENU)->rc;
+    POINT p{r.left, r.bottom + S(2)};
     ClientToScreen(hwnd_, &p);
-    int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTALIGN, p.x, p.y, 0, hwnd_, nullptr);
+    int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
     if (id) Command(id);
 }
@@ -698,7 +709,7 @@ void MainWindow::Command(int id) {
         case C_SORT_EXT: p.SortByColumn(SortBy::Ext); break;
         case C_SORT_DATE: p.SortByColumn(SortBy::Date); break;
         case C_SORT_SIZE: p.SortByColumn(SortBy::Size); break;
-        case C_SETTINGS: SettingsMenu(); break;
+        case C_MENU: MainMenu(); break;
         case C_ABOUT: About(); break;
         case C_QUICK_MENU: {
             RECT r = btns_.Find(C_QUICK_MENU)->rc;
@@ -802,9 +813,13 @@ static std::vector<std::wstring> FullPaths(const std::wstring& dir, const std::v
 // ---- Toolbar ----
 
 void MainWindow::InitToolbar() {
-    for (auto& t : kTools)
-        for (auto& c : kCommands)
-            if (c.id == t.id) toolbar_.offers.push_back({t.name, t.id, c.title, c.keys});
+    auto offer = [this](int id, Msg group, wchar_t key) {
+        for (auto& t : kTools)
+            for (auto& c : kCommands)
+                if (t.id == id && c.id == id) toolbar_.offers.push_back({t.name, id, c.title, c.keys, group, key});
+    };
+    for (auto& group : kGroups) for (int id : group.ids) offer(id, group.title, group.key);
+    for (int id : kUngrouped) offer(id, {}, 0);
     toolbar_.Attach(hwnd_);
     toolbar_.onCommand = [this](int id) { Command(id); };
     toolbar_.isOn = [this](int id) { return IsOn(id); };
@@ -812,7 +827,7 @@ void MainWindow::InitToolbar() {
     toolbar_.onEdit = [this] { Layout(); Save(); };
     toolDrop_.link = [this](POINT p) {
         ScreenToClient(hwnd_, &p);
-        bool over = p.y >= 0 && p.y < TopH() && p.x > btns_.Find(C_REFRESH)->rc.right && p.x < btns_.Find(C_SETTINGS)->rc.left && toolbar_.DragOver(p);
+        bool over = p.y >= 0 && p.y < TopH() && p.x > btns_.Find(C_REFRESH)->rc.right && p.x < CaptionButton(HTMINBUTTON).left && toolbar_.DragOver(p);
         if (!over) toolbar_.DragLeave();
         return over;
     };
@@ -828,6 +843,7 @@ bool MainWindow::IsOn(int id) {
         case C_THUMBS: return cur().thumbs();
         case C_HIDDEN: return g.showHidden;
         case C_GIT: return g.git;
+        case C_TOOLBAR: return toolbar_.visible;
     }
     return false;
 }
@@ -1810,7 +1826,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
     if (m.hwnd == quick_ && !(m.wParam == 'Q' && GetKeyState(VK_CONTROL) < 0)) return false;  // it has keys of its own
     struct Key { WPARAM vk; int mod; int cmd; };  // mod: 1 Ctrl, 2 Shift, 4 Alt
     static const Key keys[] = {
-        {VK_TAB, 0, C_SWITCH}, {VK_TAB, 2, C_SWITCH_BACK}, {'Q', 3, C_QUAD},
+        {VK_F10, 0, C_MENU}, {VK_TAB, 0, C_SWITCH}, {VK_TAB, 2, C_SWITCH_BACK}, {'Q', 3, C_QUAD},
         {'1', 1, C_PANEL}, {'2', 1, C_PANEL + 1}, {'3', 1, C_PANEL + 2}, {'4', 1, C_PANEL + 3},
         {VK_TAB, 1, C_TAB_NEXT}, {VK_TAB, 3, C_TAB_PREV},
         {VK_F3, 0, C_VIEW}, {VK_F4, 0, C_EDIT}, {VK_F5, 0, C_COPY}, {VK_F6, 0, C_MOVE},
