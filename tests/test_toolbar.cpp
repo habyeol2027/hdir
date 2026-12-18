@@ -176,7 +176,7 @@ static void TestIcons() {
     std::set<std::vector<uint32_t>> all;
     const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"quickview", L"multirename", L"compare", L"difftext",
         L"diskusage", L"pack", L"unpack", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
-        L"clipcopy", L"clipcut", L"paste", L"undo", L"recent", L"favourites", L"filter", L"thumbnails", L"swap",
+        L"clipcopy", L"clipcut", L"paste", L"delete", L"undo", L"recent", L"favourites", L"filter", L"thumbnails", L"swap",
         L"hidden", L"git", L"quad", L"server", L"swaprows"};
     for (auto* n : names)
         for (int px : {20, 25, 30, 40, 60}) {
