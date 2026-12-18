@@ -113,7 +113,8 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
 };
 // The favorites of the first start. They change their names with the language, unless the user gave them others.
 static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
-    {&FOLDERID_Desktop, Mark(L"Desktop")}, {&FOLDERID_Downloads, Mark(L"Downloads")}, {&FOLDERID_Documents, Mark(L"Documents")}};
+    {&FOLDERID_Desktop, Mark(L"Desktop")}, {&FOLDERID_Downloads, Mark(L"Downloads")}, {&FOLDERID_Documents, Mark(L"Documents")},
+    {&FOLDERID_Pictures, Mark(L"Pictures")}, {&FOLDERID_Music, Mark(L"Music")}, {&FOLDERID_Videos, Mark(L"Videos")}};
 
 static int TopH() { return S(48); }
 static int BottomH() { return S(32); }
