@@ -64,9 +64,9 @@ Shapes ShapesOf(const std::wstring& n) {
     if (n == L"search")
         return Paper(2, 1, 14, 17, kGray) + Shapes{{Line, kSilver, {5, 5, 11, 5, 1.4f}}, {Line, kSilver, {5, 8, 8, 8, 1.4f}},
             {Line, kAmber, {14.5f, 14.5f, 18, 18, 2.6f}}, {Disc, kBlue, {12, 12, 5}}, {Disc, kSky, {12, 12, 3.3f}}};
-    if (n == L"quickview")
-        return Window(kBlue) + Shapes{{Line, kSilver, {4, 8.5f, 7, 8.5f, 1.3f}}, {Line, kSilver, {4, 11, 7, 11, 1.3f}}, {Line, kSilver, {4, 13.5f, 7, 13.5f, 1.3f}},
-            {Box, kSky, {9, 7, 17, 15, 0.6f}}, {Disc, kYellow, {14.8f, 9.2f, 1.3f}}, {Tri, kGreen, {9, 15, 12, 9.6f, 15, 15}}, {Tri, 0x1F8A40, {12, 15, 14.7f, 11.4f, 17, 15}}};
+    if (n == L"quickview")  // a photo that fills the whole icon, to be clear at the small size
+        return {{Box, kBlue, {0.5f, 2, 19.5f, 18, 2}}, {Box, kSky, {2, 3.5f, 18, 16.5f, 0.8f}}, {Disc, kYellow, {14, 7, 2.2f}},
+                {Tri, kGreen, {2, 16.5f, 7.5f, 7, 13, 16.5f}}, {Tri, 0x1F8A40, {9, 16.5f, 13.6f, 10.5f, 18, 16.5f}}};
     if (n == L"multirename")
         return Shapes{{Box, kSilver, {4, 2, 19, 11, 1.5f}}} + Paper(1, 6, 16, 17) + LetterA(3.5f, 8.5f, 5, 6, kPurple, 1.5f) +
                Shapes{{Line, kOrange, {12, 8, 12, 15, 1.5f}}, {Line, kOrange, {10.7f, 7.8f, 13.3f, 7.8f, 1.1f}}, {Line, kOrange, {10.7f, 15.2f, 13.3f, 15.2f, 1.1f}}};
