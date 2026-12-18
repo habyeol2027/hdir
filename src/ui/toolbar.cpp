@@ -322,18 +322,22 @@ void Toolbar::Menu(POINT p) {
     int i = visible ? ItemAt(p) : -1;
     size_t at = i < 0 ? items.size() : (size_t)i + 1;  // new ones go after the one clicked
     HMENU m = CreatePopupMenu(), add = CreatePopupMenu();
-    auto put = [&](int id, const std::wstring& s, bool on = false) { AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s.c_str()); };
+    // Each item has a key, the same in every language. It is written at the right, and pressing it chooses the item.
+    auto keyed = [](const std::wstring& s, wchar_t key) { return s + L"\t&" + key; };
+    auto put = [&](int id, wchar_t key, const std::wstring& s, bool on = false) {
+        AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, keyed(s, key).c_str());
+    };
     if (i >= 0) {
         const ToolItem& t = items[(size_t)i];
         if (t.kind != ToolItem::Separator) {
-            put(SHOWNAME, Tr(L"Show the name beside the icon"), t.showName);
-            put(NAME, std::wstring(Tr(L"Change the name")) + L"…");
+            put(SHOWNAME, L'N', Tr(L"Show the name beside the icon"), t.showName);
+            put(NAME, L'R', std::wstring(Tr(L"Change the name")) + L"…");
         }
         if (t.kind == ToolItem::Program) {
-            put(PASS, Tr(L"Pass the selected files"), t.pass);
-            put(ARGS, std::wstring(Tr(L"Arguments")) + L"…");
+            put(PASS, L'F', Tr(L"Pass the selected files"), t.pass);
+            put(ARGS, L'A', std::wstring(Tr(L"Arguments")) + L"…");
         }
-        put(REMOVE, t.kind == ToolItem::Separator ? Tr(L"Remove the separator") : Tr(L"Remove from the toolbar"));
+        put(REMOVE, L'D', t.kind == ToolItem::Separator ? Tr(L"Remove the separator") : Tr(L"Remove from the toolbar"));
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     }
     if (visible) {
@@ -344,15 +348,15 @@ void Toolbar::Menu(POINT p) {
             AppendMenuW(add, MF_STRING, OFFER + k, (o.keys.empty() ? std::wstring(Tr(o.title)) : Keyed(Tr(o.title), Tr(o.keys))).c_str());
             ++n;
         }
-        AppendMenuW(m, MF_POPUP | (n ? 0 : MF_GRAYED), (UINT_PTR)add, Tr(L"Add a command"));
-        put(PROGRAM, std::wstring(Tr(L"Add a program")) + L"…");
-        put(SEPARATOR, Tr(L"Add a separator"));
+        AppendMenuW(m, MF_POPUP | (n ? 0 : MF_GRAYED), (UINT_PTR)add, keyed(Tr(L"Add a command"), L'C').c_str());
+        put(PROGRAM, L'P', std::wstring(Tr(L"Add a program")) + L"…");
+        put(SEPARATOR, L'S', Tr(L"Add a separator"));
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        put(RESET, std::wstring(Tr(L"Reset the toolbar")) + L"…");
+        put(RESET, L'B', std::wstring(Tr(L"Reset the toolbar")) + L"…");
     } else {
         DestroyMenu(add);
     }
-    put(VISIBLE, Tr(L"Show the toolbar"), visible);
+    put(VISIBLE, L'V', Tr(L"Show the toolbar"), visible);
     if (visible && i < 0 && !items.empty()) {
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(m, MF_STRING | MF_GRAYED, 0, Tr(L"To remove a button, right-click it"));
