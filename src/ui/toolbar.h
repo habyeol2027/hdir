@@ -29,7 +29,6 @@ public:
     std::function<bool(int id)> isOn;                      // commands that are switched on
     std::function<void(const core::ToolItem&)> onOpen;     // a folder or a program
     std::function<void()> onEdit;                          // to be laid out again and saved
-    std::function<std::wstring()> folder;                  // that "add this folder" is about
 
     void Attach(HWND parent);
     int Layout(int x, int y, int h, int right);  // returns where it ends

@@ -801,7 +801,6 @@ void MainWindow::InitToolbar() {
     toolbar_.isOn = [this](int id) { return IsOn(id); };
     toolbar_.onOpen = [this](const ToolItem& t) { OpenTool(t); };
     toolbar_.onEdit = [this] { Layout(); Save(); };
-    toolbar_.folder = [this] { return cur().path(); };
     toolDrop_.link = [this](POINT p) {
         ScreenToClient(hwnd_, &p);
         bool over = p.y >= 0 && p.y < TopH() && p.x > btns_.Find(C_REFRESH)->rc.right && p.x < btns_.Find(C_SETTINGS)->rc.left && toolbar_.DragOver(p);

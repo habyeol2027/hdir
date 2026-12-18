@@ -618,7 +618,6 @@ const Translation kSpanish[] = {
     {L"Remove the separator", L"Quitar el separador"},
     {L"Remove from the toolbar", L"Quitar de la barra de herramientas"},
     {L"Add a command", L"Agregar un comando"},
-    {L"Add the open folder: {0}", L"Agregar la carpeta abierta: {0}"},
     {L"Add a program", L"Agregar un programa"},
     {L"Add a separator", L"Agregar un separador"},
     {L"Reset the toolbar", L"Restablecer la barra de herramientas"},

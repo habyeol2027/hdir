@@ -29,7 +29,7 @@ static std::wstring Order(const ToolItems& v) {
 
 static void TestSettings() {
     Settings none;
-    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 12);
+    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 9);
 
     ToolItems v = DefaultTools();
     v.push_back(ToolFor(L"C:\\한글=폴더", true));
@@ -55,22 +55,36 @@ static void TestSettings() {
     old.SetInt("tools", 3);
     old.Set("tool0", L"command:quickview");
     old.Set("tool1", L"separator");
-    old.Set("tool2", L"command:pack");
-    CHECK(Order(LoadTools(old)) == L"quickviewquadswapswaprows|pack");
+    old.Set("tool2", L"command:compare");
+    CHECK(Order(LoadTools(old)) == L"quickviewquadswapswaprows|compare");
     old.Set("tool0", L"command:search");
-    CHECK(Order(LoadTools(old)) == L"search|packquadswapswaprows");
+    CHECK(Order(LoadTools(old)) == L"search|comparequadswapswaprows");
     old.Set("tool0", L"command:quad");
-    CHECK(Order(LoadTools(old)) == L"quadswapswaprows|pack");
+    CHECK(Order(LoadTools(old)) == L"quadswapswaprows|compare");
     old.SetInt("toolsVersion", 1);
     old.Set("tool0", L"command:quickview");  // the one for four panels was removed
-    CHECK(Order(LoadTools(old)) == L"quickview|packswapswaprows");
+    CHECK(Order(LoadTools(old)) == L"quickview|compareswapswaprows");
     old.Set("tool0", L"command:swap");
-    CHECK(Order(LoadTools(old)) == L"swapswaprows|pack");
+    CHECK(Order(LoadTools(old)) == L"swapswaprows|compare");
     old.SetInt("tools", 0);
     CHECK(LoadTools(old).empty());
     Settings removed;  // taken away by the user: not added again
     SaveTools(removed, {Cmd(L"quickview")});
     CHECK(Order(LoadTools(removed)) == L"quickview");
+
+    // The buttons for renaming multiple files and for ZIP are taken away once, and stay if added again.
+    Settings rename;
+    SaveTools(rename, {Cmd(L"search"), ToolItem{}, Cmd(L"multirename"), Cmd(L"compare")});
+    CHECK(Order(LoadTools(rename)) == L"search|multirenamecompare");
+    rename.SetInt("toolsVersion", 2);
+    CHECK(Order(LoadTools(rename)) == L"search|compare");
+    SaveTools(rename, {Cmd(L"search"), ToolItem{}, Cmd(L"multirename")});
+    rename.SetInt("toolsVersion", 2);
+    CHECK(Order(LoadTools(rename)) == L"search");
+    SaveTools(rename, {Cmd(L"compare"), Cmd(L"pack"), Cmd(L"unpack"), ToolItem{}, Cmd(L"terminal")});
+    CHECK(Order(LoadTools(rename)) == L"comparepackunpack|terminal");
+    rename.SetInt("toolsVersion", 2);
+    CHECK(Order(LoadTools(rename)) == L"compare|terminal");
 
     Settings bad;
     bad.SetInt("toolsVersion", 2);

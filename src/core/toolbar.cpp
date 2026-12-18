@@ -11,7 +11,7 @@ static const wchar_t* const kKinds[] = {L"command", L"separator", L"folder", L"p
 
 ToolItems DefaultTools() {
     ToolItems v;
-    for (auto* name : {L"search", L"quickview", L"quad", L"swap", L"swaprows", L"", L"multirename", L"compare", L"pack", L"unpack", L"", L"terminal"}) {
+    for (auto* name : {L"search", L"quickview", L"quad", L"swap", L"swaprows", L"", L"compare", L"", L"terminal"}) {
         ToolItem t;
         if (*name) t.kind = ToolItem::Command;
         t.target = name;
@@ -41,6 +41,10 @@ ToolItems LoadTools(const Settings& s) {
             v.push_back(std::move(t));
         }
     }
+    // Little used, and so no longer there from the start. Taken away once; they stay if the user adds them again.
+    if (s.GetInt("toolsVersion", 0) < 3)
+        for (size_t i = v.size(); i-- > 0;)
+            if (v[i].kind == ToolItem::Command && (v[i].target == L"multirename" || v[i].target == L"pack" || v[i].target == L"unpack")) RemoveTool(v, i);
     // Buttons that came later are added once, and stay away if the user removes them.
     static const struct { int version; const wchar_t *name, *after; } kLater[] = {
         {1, L"quad", L"quickview"}, {2, L"swap", L"quad"}, {2, L"swaprows", L"swap"}};
@@ -61,7 +65,7 @@ ToolItems LoadTools(const Settings& s) {
 
 void SaveTools(Settings& s, const ToolItems& items) {
     s.SetInt("tools", (int)items.size());
-    s.SetInt("toolsVersion", 2);
+    s.SetInt("toolsVersion", 3);
     for (size_t i = 0; i < items.size(); ++i) {
         const ToolItem& t = items[i];
         std::string k = "tool" + std::to_string(i);

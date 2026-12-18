@@ -618,7 +618,6 @@ const Translation kJapanese[] = {
     {L"Remove the separator", L"区切り線を削除"},
     {L"Remove from the toolbar", L"ツールバーから削除"},
     {L"Add a command", L"コマンドの追加"},
-    {L"Add the open folder: {0}", L"開いているフォルダーを追加: {0}"},
     {L"Add a program", L"プログラムの追加"},
     {L"Add a separator", L"区切り線の追加"},
     {L"Reset the toolbar", L"ツールバーを既定に戻す"},

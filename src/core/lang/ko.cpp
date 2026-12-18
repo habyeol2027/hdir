@@ -618,7 +618,6 @@ const Translation kKorean[] = {
     {L"Remove the separator", L"구분선 제거"},
     {L"Remove from the toolbar", L"툴바에서 제거"},
     {L"Add a command", L"명령 추가"},
-    {L"Add the open folder: {0}", L"현재 폴더 추가: {0}"},
     {L"Add a program", L"프로그램 추가"},
     {L"Add a separator", L"구분선 추가"},
     {L"Reset the toolbar", L"기본값으로 되돌리기"},

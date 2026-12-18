@@ -618,7 +618,6 @@ const Translation kChineseSimplified[] = {
     {L"Remove the separator", L"移除分隔线"},
     {L"Remove from the toolbar", L"从工具栏移除"},
     {L"Add a command", L"添加命令"},
-    {L"Add the open folder: {0}", L"添加当前文件夹：{0}"},
     {L"Add a program", L"添加程序"},
     {L"Add a separator", L"添加分隔线"},
     {L"Reset the toolbar", L"重置工具栏"},

@@ -618,7 +618,6 @@ const Translation kGerman[] = {
     {L"Remove the separator", L"Trennlinie entfernen"},
     {L"Remove from the toolbar", L"Aus der Symbolleiste entfernen"},
     {L"Add a command", L"Befehl hinzufügen"},
-    {L"Add the open folder: {0}", L"Geöffneten Ordner hinzufügen: {0}"},
     {L"Add a program", L"Programm hinzufügen"},
     {L"Add a separator", L"Trennlinie hinzufügen"},
     {L"Reset the toolbar", L"Symbolleiste zurücksetzen"},

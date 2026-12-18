@@ -618,7 +618,6 @@ const Translation kMongolian[] = {
     {L"Remove the separator", L"Зааглагчийг хасах"},
     {L"Remove from the toolbar", L"Хэрэгслийн мөрөөс хасах"},
     {L"Add a command", L"Тушаал нэмэх"},
-    {L"Add the open folder: {0}", L"Нээлттэй хавтсыг нэмэх: {0}"},
     {L"Add a program", L"Програм нэмэх"},
     {L"Add a separator", L"Зааглагч нэмэх"},
     {L"Reset the toolbar", L"Хэрэгслийн мөрийг анхны байдалд оруулах"},
