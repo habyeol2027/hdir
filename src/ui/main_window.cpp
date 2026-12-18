@@ -550,7 +550,7 @@ void MainWindow::Paint() {
     toolbar_.Paint(p.dc);
     auto line = [&](int x, const RECT& b) { Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border); };
     if (toolbar_.visible) line(btns_.Find(C_REFRESH)->rc.right + S(5), btns_.Find(C_REFRESH)->rc);
-    if (toolbar_.visible && !toolbar_.items.empty()) line(btns_.Find(C_FIND)->rc.left - S(6), btns_.Find(C_FIND)->rc);
+    if (toolbar_.visible) line(btns_.Find(C_FIND)->rc.left - S(6), btns_.Find(C_FIND)->rc);
     line(btns_.Find(C_SETTINGS)->rc.right + S(5), btns_.Find(C_SETTINGS)->rc);
     for (int id : {C_COPY, C_DELETE}) line(btns_.Find(id)->rc.left - S(8), btns_.Find(id)->rc);
     for (int hit : {HTMINBUTTON, HTMAXBUTTON, HTCLOSE}) {

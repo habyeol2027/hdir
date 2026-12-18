@@ -604,6 +604,8 @@ const Translation kSpanish[] = {
     {L"The menu cannot be opened.", L"No se puede abrir el menú."},
     // ui/toolbar.cpp
     {L"More tools", L"Más herramientas"},
+    {L"Toolbar settings", L"Configurar la barra de herramientas"},
+    {L"To remove a button, right-click it", L"Para quitar un botón, haga clic en él con el botón derecho"},
     {L"Added to the toolbar: {0}", L"Agregado a la barra de herramientas: {0}"},
     {L"Added {0} {0:item|items} to the toolbar.", L"{0} {0:elemento agregado|elementos agregados} a la barra de herramientas."},
     {L"The toolbar cannot hold more than 100 items.", L"La barra de herramientas admite como máximo 100 elementos."},

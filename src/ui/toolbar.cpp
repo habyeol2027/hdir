@@ -14,7 +14,7 @@
 namespace ui {
 using namespace core;
 
-constexpr int kMore = INT_MAX;
+constexpr int kMore = INT_MAX, kAdd = INT_MAX - 1;
 constexpr int kIcon = 20;  // the width of the icons
 
 static std::wstring Escaped(std::wstring s) {  // for menus
@@ -63,6 +63,7 @@ int Toolbar::Layout(int x, int y, int h, int right) {
         total += w[i];
     }
     ReleaseDC(hwnd_, dc);
+    right -= S(36);  // for the button that adds others
     bool more = x + total > right;
     if (more) right -= S(36);
     for (size_t i = 0; i < items.size(); ++i) {
@@ -84,6 +85,8 @@ int Toolbar::Layout(int x, int y, int h, int right) {
         row_.items.push_back({kMore, 0xE712, L"", Tr(L"More tools"), {x, y, x + S(34), y + h}});
         x += S(36);
     }
+    row_.items.push_back({kAdd, 0xE710, L"", Tr(L"Toolbar settings"), {x, y, x + S(34), y + h}});
+    x += S(36);
     area_.right = x;
     row_.UpdateTips();
     return x;
@@ -96,7 +99,8 @@ void Toolbar::Paint(HDC dc) {
     std::vector<Button*> who;
     entries.reserve(row_.items.size());
     for (Button& b : row_.items) {
-        if (b.id == kMore) continue;
+        if (b.id == kAdd) b.tint = g.th.dim;  // to stand back behind the tools
+        if (b.id == kMore || b.id == kAdd) continue;
         const ToolItem& t = items[(size_t)b.id];
         if (const Offer* o = OfferOf(t)) b.checked = isOn(o->id);
         b.picture = Picture(t.kind == ToolItem::Command ? t.target : t.kind == ToolItem::Folder ? L"folder" : t.pass ? L"program" : L"document");
@@ -174,6 +178,7 @@ size_t Toolbar::SlotAt(int x) const {
 bool Toolbar::Down(POINT p) {
     const Button* b = row_.Hit(p);
     if (b && b->id == kMore) { Overflow(); return false; }
+    if (b && b->id == kAdd) { Menu({b->rc.left, b->rc.bottom + S(2)}); return false; }
     pressed_ = ItemAt(p);
     start_ = p;
     return pressed_ >= 0;
@@ -223,7 +228,7 @@ void Toolbar::Overflow() {
         AppendMenuW(m, MF_STRING | (o && isOn(o->id) ? MF_CHECKED : 0), i + 1,
                     (o && !o->keys.empty() ? Keyed(Escaped(NameOf(items[i])), Tr(o->keys)) : Escaped(NameOf(items[i]))).c_str());
     }
-    POINT p{area_.right - S(2), area_.bottom + S(2)};
+    POINT p{row_.Find(kMore)->rc.right, area_.bottom + S(2)};
     ClientToScreen(hwnd_, &p);
     int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTALIGN, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
@@ -348,6 +353,10 @@ void Toolbar::Menu(POINT p) {
         DestroyMenu(add);
     }
     put(VISIBLE, Tr(L"Show the toolbar"), visible);
+    if (visible && i < 0 && !items.empty()) {
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(m, MF_STRING | MF_GRAYED, 0, Tr(L"To remove a button, right-click it"));
+    }
     ClientToScreen(hwnd_, &p);
     int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);

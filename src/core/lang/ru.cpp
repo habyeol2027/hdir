@@ -604,6 +604,8 @@ const Translation kRussian[] = {
     {L"The menu cannot be opened.", L"Не удаётся открыть меню."},
     // ui/toolbar.cpp
     {L"More tools", L"Другие инструменты"},
+    {L"Toolbar settings", L"Настройка панели инструментов"},
+    {L"To remove a button, right-click it", L"Чтобы убрать кнопку, щёлкните её правой кнопкой мыши"},
     {L"Added to the toolbar: {0}", L"Добавлено на панель инструментов: {0}"},
     {L"Added {0} {0:item|items} to the toolbar.", L"Добавлено на панель инструментов: {0} {0:элемент|элемента|элементов}."},
     {L"The toolbar cannot hold more than 100 items.", L"На панели инструментов может быть не более 100 элементов."},

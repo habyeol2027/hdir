@@ -604,6 +604,8 @@ const Translation kMongolian[] = {
     {L"The menu cannot be opened.", L"Цэсийг нээх боломжгүй."},
     // ui/toolbar.cpp
     {L"More tools", L"Бусад хэрэгсэл"},
+    {L"Toolbar settings", L"Хэрэгслийн мөрийн тохиргоо"},
+    {L"To remove a button, right-click it", L"Товчийг хасахын тулд дээр нь баруун товшино уу"},
     {L"Added to the toolbar: {0}", L"Хэрэгслийн мөрөнд нэмлээ: {0}"},
     {L"Added {0} {0:item|items} to the toolbar.", L"Хэрэгслийн мөрөнд {0} зүйл нэмлээ."},
     {L"The toolbar cannot hold more than 100 items.", L"Хэрэгслийн мөрөнд 100-аас олон зүйл багтахгүй."},

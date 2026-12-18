@@ -604,6 +604,8 @@ const Translation kChineseTraditional[] = {
     {L"The menu cannot be opened.", L"無法開啟選單。"},
     // ui/toolbar.cpp
     {L"More tools", L"更多工具"},
+    {L"Toolbar settings", L"工具列設定"},
+    {L"To remove a button, right-click it", L"若要移除按鈕，請在該按鈕上按一下滑鼠右鍵"},
     {L"Added to the toolbar: {0}", L"已加入工具列：{0}"},
     {L"Added {0} {0:item|items} to the toolbar.", L"已在工具列加入 {0} 個項目。"},
     {L"The toolbar cannot hold more than 100 items.", L"工具列最多可容納 100 個項目。"},
