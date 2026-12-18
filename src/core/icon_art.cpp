@@ -91,7 +91,6 @@ Shapes ShapesOf(const std::wstring& n) {
     if (n == L"invert") return Tick(2, true) + Tick(12, false);
     if (n == L"foldersizes") return Folder() + Shapes{{Box, kBlue, {8, 13, 11, 19, 0.5f}}, {Box, kTeal, {12, 10, 15, 19, 0.5f}}, {Box, kPurple, {16, 6, 19, 19, 0.5f}}};
     if (n == L"copypath") return {{Frame, kBlue, {1, 6, 12, 14, 4, 2}}, {Frame, kTeal, {8, 6, 19, 14, 4, 2}}, {Line, kGray, {7, 10, 13, 10, 1.8f}}};
-    if (n == L"copyname") return LetterA(4, 3, 12, 11, kPurple, 2.2f) + Shapes{{Line, kTeal, {3, 18, 17, 18, 1.8f}}};
     if (n == L"clipcopy") return Paper(2, 1, 13, 14, kGray) + Paper(6, 5, 18, 19) + Shapes{{Line, kSky, {9, 9, 15, 9, 1.4f}}, {Line, kSky, {9, 12, 15, 12, 1.4f}}, {Line, kSky, {9, 15, 13, 15, 1.4f}}};
     if (n == L"clipcut") return {{Line, kGray, {6, 2, 12.6f, 13, 2}}, {Line, kGray, {14, 2, 7.4f, 13, 2}}, {Ring, kRed, {5.5f, 15, 2.7f, 1.8f}}, {Ring, kRed, {14.5f, 15, 2.7f, 1.8f}}};
     if (n == L"paste")
@@ -100,9 +99,7 @@ Shapes ShapesOf(const std::wstring& n) {
     if (n == L"recent") return {{Disc, kTeal, {10, 10, 9}}, {Disc, kWhite, {10, 10, 7}}, {Line, kInk, {10, 5.5f, 10, 10, 1.6f}}, {Line, kRed, {10, 10, 13.5f, 12, 1.6f}}};
     if (n == L"favourites") return {{Star, kAmber, {10, 10.5f, 10}}, {Star, kYellow, {10, 10.5f, 7.6f}}};
     if (n == L"filter") return {{Tri, kTeal, {1, 4, 19, 4, 10, 13}}, {Box, 0x5CC8C8, {1, 2, 19, 5, 1.2f}}, {Box, kTeal, {8, 10, 12, 18, 0.8f}}};
-    if (n == L"sidebar") return Window(kBlue) + Shapes{{Box, kSky, {2, 6, 8, 16, 0.6f}}, {Line, kBlue, {4, 9, 6, 9, 1.3f}}, {Line, kBlue, {4, 12.5f, 6, 12.5f, 1.3f}}};
     if (n == L"thumbnails") return {{Box, kBlue, {2, 2, 9, 9, 1.2f}}, {Box, kGreen, {11, 2, 18, 9, 1.2f}}, {Box, kOrange, {2, 11, 9, 18, 1.2f}}, {Box, kPurple, {11, 11, 18, 18, 1.2f}}};
-    if (n == L"newtab") return Shapes{{Box, kBlue, {1, 2, 10, 8, 1.5f}}, {Box, kBlue, {1, 5, 19, 16, 1.5f}}, {Box, kWhite, {2, 7, 18, 15, 0.6f}}} + Plus();
     if (n == L"swap")
         return {{Line, kBlue, {2, 6, 13, 6, 2.2f}}, {Tri, kBlue, {12.5f, 1.5f, 19, 6, 12.5f, 10.5f}}, {Line, kOrange, {7, 14, 18, 14, 2.2f}}, {Tri, kOrange, {7.5f, 9.5f, 1, 14, 7.5f, 18.5f}}};
     if (n == L"swaprows")

@@ -101,6 +101,9 @@ static void TestSettings() {
     bad.Set("tool3", L"command:search");
     bad.Set("tool4", L"command:checksum");  // no longer there
     bad.Set("tool5", L"command:workspaces");
+    bad.Set("tool6", L"command:copyname");
+    bad.Set("tool7", L"command:sidebar");
+    bad.Set("tool8", L"command:newtab");
     CHECK(Order(LoadTools(bad)) == L"search");
 }
 
@@ -173,7 +176,7 @@ static void TestIcons() {
     std::set<std::vector<uint32_t>> all;
     const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"quickview", L"multirename", L"compare", L"difftext",
         L"diskusage", L"pack", L"unpack", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
-        L"copyname", L"clipcopy", L"clipcut", L"paste", L"undo", L"recent", L"favourites", L"filter", L"sidebar", L"thumbnails", L"newtab", L"swap",
+        L"clipcopy", L"clipcut", L"paste", L"undo", L"recent", L"favourites", L"filter", L"thumbnails", L"swap",
         L"hidden", L"git", L"quad", L"server", L"swaprows"};
     for (auto* n : names)
         for (int px : {20, 25, 30, 40, 60}) {

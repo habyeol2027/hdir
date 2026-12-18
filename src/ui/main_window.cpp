@@ -66,13 +66,11 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_TERMINAL, Mark(L"Open a terminal here"), L"Ctrl+`"},
     {C_RECENT, Mark(L"Recent folders"), L"Alt+↓"},
     {C_UNDO, Mark(L"Undo"), L"Ctrl+Z"},
-    {C_CLIP_COPY, Mark(L"Copy to the clipboard"), L"Ctrl+C"},
+    {C_CLIP_COPY, Mark(L"Copy"), L"Ctrl+C"},
     {C_CLIP_CUT, Mark(L"Cut"), L"Ctrl+X"},
     {C_PASTE, Mark(L"Paste"), L"Ctrl+V"},
     {C_FAVS, Mark(L"Favorites"), L"Ctrl+D"},
     {C_FILTER, Mark(L"Quick filter"), L"Ctrl+S"},
-    {C_SIDEBAR, Mark(L"Sidebar on/off"), L"F9"},
-    {C_TAB_NEW, Mark(L"New tab"), L"Ctrl+T"},
     {C_SWAP, Mark(L"Swap the left and right panels"), L"Ctrl+U"},
     {C_SWAP_ROWS, Mark(L"Swap the upper and lower panels"), L"Ctrl+Shift+U"},
     {C_QUAD, Mark(L"Four panels on/off"), L"Ctrl+Shift+Q"},
@@ -105,11 +103,11 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_USAGE, L"diskusage"}, {C_PACK, L"pack"}, {C_UNPACK, L"unpack"},
     {C_TERMINAL, L"terminal"}, {C_NEWFILE, L"newfile"},
     {C_SELECT, L"select"}, {C_DESELECT, L"deselect"}, {C_INVERT, L"invert"},
-    {C_DIR_SIZES, L"foldersizes"}, {C_COPY_PATH, L"copypath"}, {C_COPY_NAME, L"copyname"},
+    {C_DIR_SIZES, L"foldersizes"}, {C_COPY_PATH, L"copypath"},
     {C_CLIP_COPY, L"clipcopy"}, {C_CLIP_CUT, L"clipcut"}, {C_PASTE, L"paste"},
     {C_UNDO, L"undo"}, {C_RECENT, L"recent"}, {C_FAVS, L"favourites"},
-    {C_FILTER, L"filter"}, {C_SIDEBAR, L"sidebar"}, {C_THUMBS, L"thumbnails"},
-    {C_TAB_NEW, L"newtab"}, {C_SWAP, L"swap"}, {C_SWAP_ROWS, L"swaprows"}, {C_QUAD, L"quad"}, {C_HIDDEN, L"hidden"},
+    {C_FILTER, L"filter"}, {C_THUMBS, L"thumbnails"},
+    {C_SWAP, L"swap"}, {C_SWAP_ROWS, L"swaprows"}, {C_QUAD, L"quad"}, {C_HIDDEN, L"hidden"},
     {C_GIT, L"git"}, {C_SERVERS, L"server"},
 };
 // The favorites of the first start. They change their names with the language, unless the user gave them others.
@@ -816,7 +814,6 @@ bool MainWindow::IsOn(int id) {
     switch (id) {
         case C_QUICK: return quick_ != nullptr;
         case C_QUAD: return grid_.Count() == 4;
-        case C_SIDEBAR: return cur().sidebar();
         case C_THUMBS: return cur().thumbs();
         case C_HIDDEN: return g.showHidden;
         case C_GIT: return g.git;
