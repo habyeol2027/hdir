@@ -218,6 +218,8 @@ const Translation kJapanese[] = {
     // ui/file_list.cpp
     {L"Name (by extension)", L"名前 (拡張子順)"},
     {L"Date modified", L"更新日時"},
+    {L"No computers were found.\n\nWindows finds them only while network discovery is turned on. A computer that you know can be opened by its name in the path bar, for example \\\\name", L"コンピューターが見つかりません。\n\nWindows のネットワーク探索が有効なときだけ表示されます。名前がわかっているコンピューターは、パスバーに \\\\名前 と入力して開けます。"},
+    {L"This is only a list of computers and shared folders. Open a shared folder first.", L"ここはコンピューターと共有フォルダーの一覧です。先に共有フォルダーを開いてください。"},
     {L"Reading…", L"読み込んでいます…"},
     {L"Nothing matches the filter.", L"フィルターに一致する項目がありません。"},
     {L"This folder is empty.", L"このフォルダーは空です。"},

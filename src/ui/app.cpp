@@ -160,6 +160,14 @@ static int TypeIcon(const wchar_t* name, DWORD attr) {
 int IconFor(const core::Entry& e) {
     static int folder = TypeIcon(L"folder", FILE_ATTRIBUTE_DIRECTORY);
     static std::map<std::wstring, int> cache;  // by extension: the file itself is never opened
+    if (e.place == core::Entry::Computer) {
+        static int computer = StockIcon(SIID_DESKTOPPC);
+        return computer;
+    }
+    if (e.place == core::Entry::Share) {
+        static int share = StockIcon(SIID_DRIVENET);
+        return share;
+    }
     if (e.isDir()) return folder;
     std::wstring x = e.ext();
     CharLowerBuffW(x.data(), (DWORD)x.size());

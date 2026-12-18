@@ -218,6 +218,8 @@ const Translation kKorean[] = {
     // ui/file_list.cpp
     {L"Name (by extension)", L"이름 (확장자순)"},
     {L"Date modified", L"수정한 날짜"},
+    {L"No computers were found.\n\nWindows finds them only while network discovery is turned on. A computer that you know can be opened by its name in the path bar, for example \\\\name", L"컴퓨터를 찾지 못했습니다.\n\nWindows의 네트워크 검색이 켜져 있어야 컴퓨터가 보입니다. 이름을 아는 컴퓨터는 경로 표시줄에 \\\\이름 형식으로 입력해 열 수 있습니다."},
+    {L"This is only a list of computers and shared folders. Open a shared folder first.", L"컴퓨터와 공유 폴더를 보여 주는 목록입니다. 먼저 공유 폴더를 여세요."},
     {L"Reading…", L"읽는 중…"},
     {L"Nothing matches the filter.", L"필터에 맞는 항목이 없습니다."},
     {L"This folder is empty.", L"빈 폴더입니다."},

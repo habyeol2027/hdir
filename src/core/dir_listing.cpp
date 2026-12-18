@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cwchar>
 
+#include "core/network.h"
 #include "core/path_util.h"
 
 namespace core {
@@ -28,6 +29,7 @@ std::string SortKey(const std::wstring& s) {
 }
 
 ListResult ListDirectory(const std::wstring& path, ListOptions opt, const std::atomic<bool>* cancel) {
+    if (IsNetworkPlace(path)) return ListNetwork(path, opt, cancel);
     ListResult r;
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileExW(JoinPath(ToApiPath(path), L"*").c_str(), FindExInfoBasic, &fd,

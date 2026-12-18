@@ -218,6 +218,8 @@ const Translation kChineseSimplified[] = {
     // ui/file_list.cpp
     {L"Name (by extension)", L"名称（按扩展名）"},
     {L"Date modified", L"修改日期"},
+    {L"No computers were found.\n\nWindows finds them only while network discovery is turned on. A computer that you know can be opened by its name in the path bar, for example \\\\name", L"未找到计算机。\n\n只有启用网络发现时，Windows 才能找到它们。已知名称的计算机可以在路径栏中输入名称打开，例如 \\\\名称"},
+    {L"This is only a list of computers and shared folders. Open a shared folder first.", L"这里只是计算机和共享文件夹的列表。请先打开一个共享文件夹。"},
     {L"Reading…", L"正在读取…"},
     {L"Nothing matches the filter.", L"没有符合筛选条件的项目。"},
     {L"This folder is empty.", L"此文件夹为空。"},

@@ -598,7 +598,7 @@ void FileList::Paint() {
         if (e.isParent()) continue;
         if (e.sizing == core::Entry::Counting) Text(p.dc, L"…", {xSize, y, sizeEnd, y + rh}, t.dim, g.font, DT_RIGHT);
         else if (!e.isDir() || e.sizing == core::Entry::Known) Text(p.dc, core::FormatSize(e.size), {xSize, y, sizeEnd, y + rh}, t.dim, g.font, DT_RIGHT);
-        Text(p.dc, DateText(e.mtime), {xDate, y, dateEnd, y + rh}, t.dim, g.font);
+        if (e.place == core::Entry::Folder) Text(p.dc, DateText(e.mtime), {xDate, y, dateEnd, y + rh}, t.dim, g.font);
     }
     PaintBand(p.dc, p.rc);
 }

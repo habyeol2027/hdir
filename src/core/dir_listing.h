@@ -14,6 +14,7 @@ struct Entry {
     FILETIME mtime{};
     DWORD attr = 0;
     bool marked = false;
+    enum Place : unsigned char { Folder, Computer, Share } place = Folder;  // the last two only in the network
     enum Sizing : unsigned char { Unknown, Counting, Known } sizing = Unknown;  // of a folder: whether size holds
                                                                                // all that is in it
 
