@@ -47,6 +47,8 @@ private:
     void Tips();                // of the buttons, in the current language
     void ChangeLanguage(const std::wstring& code);
     void Save();
+    void SaveLists(core::Settings& s);
+    void ResetSettings();
     void CheckMeasure();
     void StartTransfer(bool move);
     void StartDelete(bool permanent);
@@ -133,6 +135,7 @@ private:
     HWND quick_ = nullptr;       // covers a panel: see PanelGrid::Preview
     std::wstring quickPath_;
     bool closing_ = false, dragging_ = false;
+    bool reset_ = false;          // the settings file belongs to the program started anew
     std::wstring language_;       // the code chosen in the menu; empty: as Windows
     std::wstring editor_, temp_;  // temp_: copies of files opened from inside archives
     int tempCount_ = 0;
