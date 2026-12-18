@@ -251,7 +251,7 @@ const Translation kFrench[] = {
     {L"Overwriting a file on a server cannot be undone.", L"Le remplacement d'un fichier sur un serveur est irréversible."},
     // ui/main_window.cpp
     {L"Search for files", L"Rechercher des fichiers"},
-    {L"Quick view: preview in the other panel", L"Aperçu rapide dans l'autre panneau"},
+    {L"Preview: show the file in the other panel", L"Aperçu : afficher le fichier dans l'autre panneau"},
     {L"Rename multiple files", L"Renommer plusieurs fichiers"},
     {L"Compare and synchronize the two folders", L"Comparer et synchroniser les deux dossiers"},
     {L"Compare the text of two files", L"Comparer le texte de deux fichiers"},
@@ -334,7 +334,7 @@ const Translation kFrench[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0} {0:sélectionné|sélectionnés}, {1} (sans {2} {2:dossier|dossiers})"},
     {L"{0} selected, {1}", L"{0} {0:sélectionné|sélectionnés}, {1}"},
     {L"Find files and folders", L"Trouver fichiers et dossiers"},
-    {L"Quick view (other panel)", L"Aperçu rapide (autre panneau)"},
+    {L"Preview (other panel)", L"Aperçu (autre panneau)"},
     {L"Four panels", L"Quatre panneaux"},
     {L"Theme", L"Thème"},
     {L"Follow the Windows language", L"Suivre la langue de Windows"},

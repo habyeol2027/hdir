@@ -251,7 +251,7 @@ const Translation kMongolian[] = {
     {L"Overwriting a file on a server cannot be undone.", L"Сервер дээрх файлыг дарж бичвэл буцаах боломжгүй."},
     // ui/main_window.cpp
     {L"Search for files", L"Файл хайх"},
-    {L"Quick view: preview in the other panel", L"Шуурхай харах: нөгөө самбарт урьдчилан харуулах"},
+    {L"Preview: show the file in the other panel", L"Урьдчилан харах: файлыг нөгөө самбарт харуулах"},
     {L"Rename multiple files", L"Олон файлын нэр солих"},
     {L"Compare and synchronize the two folders", L"Хоёр хавтсыг харьцуулж синхрончлох"},
     {L"Compare the text of two files", L"Хоёр файлын текстийг харьцуулах"},
@@ -334,7 +334,7 @@ const Translation kMongolian[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0} сонгосон, {1} ({2} хавтсыг оруулаагүй)"},
     {L"{0} selected, {1}", L"{0} сонгосон, {1}"},
     {L"Find files and folders", L"Файл, хавтас хайх"},
-    {L"Quick view (other panel)", L"Шуурхай харах (нөгөө самбар)"},
+    {L"Preview (other panel)", L"Урьдчилан харах (нөгөө самбар)"},
     {L"Four panels", L"Дөрвөн самбар"},
     {L"Theme", L"Загвар"},
     {L"Follow the Windows language", L"Windows-ийн хэлийг дагах"},

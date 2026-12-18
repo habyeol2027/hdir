@@ -251,7 +251,7 @@ const Translation kRussian[] = {
     {L"Overwriting a file on a server cannot be undone.", L"Замену файла на сервере нельзя отменить."},
     // ui/main_window.cpp
     {L"Search for files", L"Поиск файлов"},
-    {L"Quick view: preview in the other panel", L"Быстрый просмотр на другой панели"},
+    {L"Preview: show the file in the other panel", L"Предпросмотр: показать файл на другой панели"},
     {L"Rename multiple files", L"Переименовать несколько файлов"},
     {L"Compare and synchronize the two folders", L"Сравнить и синхронизировать две папки"},
     {L"Compare the text of two files", L"Сравнить текст двух файлов"},
@@ -334,7 +334,7 @@ const Translation kRussian[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"Выбрано: {0}, {1} (без {2} {2:папки|папок|папок})"},
     {L"{0} selected, {1}", L"Выбрано: {0}, {1}"},
     {L"Find files and folders", L"Поиск файлов и папок"},
-    {L"Quick view (other panel)", L"Быстрый просмотр (другая панель)"},
+    {L"Preview (other panel)", L"Предпросмотр (другая панель)"},
     {L"Four panels", L"Четыре панели"},
     {L"Theme", L"Тема"},
     {L"Follow the Windows language", L"Как в Windows"},

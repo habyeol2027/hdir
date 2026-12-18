@@ -251,7 +251,7 @@ const Translation kGerman[] = {
     {L"Overwriting a file on a server cannot be undone.", L"Das Überschreiben einer Datei auf einem Server kann nicht rückgängig gemacht werden."},
     // ui/main_window.cpp
     {L"Search for files", L"Dateien suchen"},
-    {L"Quick view: preview in the other panel", L"Schnellansicht: Vorschau im anderen Fensterbereich"},
+    {L"Preview: show the file in the other panel", L"Vorschau: Datei im anderen Bereich anzeigen"},
     {L"Rename multiple files", L"Mehrere Dateien umbenennen"},
     {L"Compare and synchronize the two folders", L"Die beiden Ordner vergleichen und synchronisieren"},
     {L"Compare the text of two files", L"Den Text zweier Dateien vergleichen"},
@@ -334,7 +334,7 @@ const Translation kGerman[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0} ausgewählt, {1} (ohne {2} Ordner)"},
     {L"{0} selected, {1}", L"{0} ausgewählt, {1}"},
     {L"Find files and folders", L"Dateien und Ordner suchen"},
-    {L"Quick view (other panel)", L"Schnellansicht (anderer Bereich)"},
+    {L"Preview (other panel)", L"Vorschau (anderer Bereich)"},
     {L"Four panels", L"Vier Bereiche"},
     {L"Theme", L"Design"},
     {L"Follow the Windows language", L"Windows-Sprache verwenden"},
