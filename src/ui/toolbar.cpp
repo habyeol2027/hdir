@@ -350,13 +350,13 @@ void Toolbar::Menu(POINT p, const RECT* button) {
         const wchar_t* group = nullptr;
         for (size_t k = 0; k < offers.size(); ++k) {
             const Offer& o = offers[k];
-            if (std::any_of(items.begin(), items.end(), [&](auto& t) { return OfferOf(t) == &o; })) continue;
+            bool on = std::any_of(items.begin(), items.end(), [&](auto& t) { return OfferOf(t) == &o; });
             if (!group || group != o.group.key) {
                 if (n) AppendMenuW(add, MF_SEPARATOR, 0, nullptr);
                 if (!o.group.empty()) AppendMenuW(add, MF_STRING | MF_GRAYED, 0, Tr(o.group));
                 group = o.group.key;
             }
-            AppendMenuW(add, MF_STRING, OFFER + k, (o.keys.empty() ? std::wstring(Tr(o.title)) : Keyed(Tr(o.title), Tr(o.keys))).c_str());
+            AppendMenuW(add, MF_STRING | (on ? MF_CHECKED : 0), OFFER + k, (o.keys.empty() ? std::wstring(Tr(o.title)) : Keyed(Tr(o.title), Tr(o.keys))).c_str());
             ++n;
         }
         AppendKeyed(m, MF_POPUP | (n ? 0 : MF_GRAYED), (UINT_PTR)add, Tr(L"Add a command"), L'C');
@@ -399,6 +399,7 @@ void Toolbar::Menu(POINT p, const RECT* button) {
             ToolItem t;
             t.kind = ToolItem::Command;
             t.target = offers[(size_t)id - OFFER].name;
+            if (RemoveCommand(items, t.target)) break;  // it had a check mark
             return Insert(at, std::move(t));
         }
     }

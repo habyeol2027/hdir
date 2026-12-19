@@ -116,6 +116,17 @@ bool MoveTool(ToolItems& items, size_t from, size_t slot) {
     return true;
 }
 
+bool RemoveCommand(ToolItems& items, const std::wstring& name) {
+    bool any = false;
+    for (size_t i = 0; i < items.size();) {
+        if (items[i].kind != ToolItem::Command || items[i].target != name) { ++i; continue; }
+        RemoveTool(items, i);
+        any = true;
+        i = 0;  // separators may have gone along
+    }
+    return any;
+}
+
 void RemoveTool(ToolItems& items, size_t at) {
     if (at >= items.size()) return;
     items.erase(items.begin() + at);

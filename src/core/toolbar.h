@@ -35,6 +35,7 @@ ToolItem ToolFor(const std::wstring& path, bool folder);
 // slot: the gap it goes into, 0 being the one before the first item. false: it stays where it is.
 bool MoveTool(ToolItems& items, size_t from, size_t slot);
 void RemoveTool(ToolItems& items, size_t at);  // and a separator that is left with nothing to separate
+bool RemoveCommand(ToolItems& items, const std::wstring& name);  // false: it was not there
 
 // The command line after the program. The files go where {files} is, or else at the end.
 std::wstring ToolArguments(const ToolItem& t, const std::wstring& folder, const std::vector<std::wstring>& files);
