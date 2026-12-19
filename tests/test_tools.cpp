@@ -279,6 +279,46 @@ static void TestCompare() {
     CHECK(DefaultAction(Diff::Blocked, SyncMode::MirrorRight) == SyncAction::None && NextAction(blocked) == SyncAction::None);
 }
 
+// One line copied at a time, with the list staying as it is
+static void TestCheckAgain() {
+    for (auto d : {L"cl", L"cg", L"cl\\new", L"cl\\new\\sub"}) Dir(P(d));
+    Put(P(L"cl\\a"), "a"); Put(P(L"cl\\new\\n"), "n"); Put(P(L"cl\\new\\sub\\m"), "m");
+    Put(P(L"cl\\c"), "1"); Put(P(L"cg\\c"), "2");
+    Touch(P(L"cl\\c"), 50); Touch(P(L"cg\\c"), 50);
+    const wstring l = P(L"cl"), g = P(L"cg");
+    auto rows = CompareFolders(l, g, {true, true}, no).rows;
+    for (auto& r : rows) r.action = DefaultAction(r.diff, SyncMode::Both);
+    auto line = [&](const wchar_t* rel) { for (auto& x : CompareLines(rows, false, {})) if (x.rel == rel) return x; return CompareLine{}; };
+    auto copy = [&](const wchar_t* rel) {
+        const CompareLine x = line(rel);
+        Hooks h = Quiet();
+        Progress p;
+        SyncItems(PlanSync(RowsOf(rows, x), l, g), h, p);
+        for (int i : RowsTouched(rows, x)) CheckAgain(rows[i], l, g, true, no);
+    };
+    auto state = [&] { wstring s; for (auto& r : rows) s += r.rel + L"=" + L"0123456"[(int)r.diff] + (r.done ? L"! " : L" "); return s; };
+    CHECK(state() == L"a=1 c=5 new=1 new\\n=1 new\\sub=1 new\\sub\\m=1 ");
+    copy(L"new\\n");  // makes its folder too, and nothing else
+    CHECK(state() == L"a=1 c=5 new=0! new\\n=0! new\\sub=1 new\\sub\\m=1 " && Get(P(L"cg\\new\\n")) == "n" && !Stat(P(L"cg\\a")).exists());
+    // what is left in that folder is still reached through it
+    CHECK(line(L"new").folder && line(L"new").action == SyncAction::ToRight && line(L"new\\n").idle);
+    CycleAction(rows, line(L"new"), SyncMode::Both);
+    CHECK(line(L"new").action == SyncAction::None && !line(L"new").idle);
+    for (int i = 0; i < 3 && line(L"new").action != SyncAction::ToRight; ++i) CycleAction(rows, line(L"new"), SyncMode::Both);
+    copy(L"new");
+    CHECK(state() == L"a=1 c=5 new=0! new\\n=0! new\\sub=0! new\\sub\\m=0! " && Get(P(L"cg\\new\\sub\\m")) == "m");
+    // Same size and date: only the content tells whether it has been copied.
+    CheckAgain(rows[1], l, g, true, no);
+    CHECK(rows[1].diff == Diff::Differ && !rows[1].done);
+    rows[1].action = SyncAction::ToLeft;
+    copy(L"c");
+    CHECK(rows[1].diff == Diff::Same && rows[1].done && rows[1].action == SyncAction::None && Get(P(L"cl\\c")) == "2");
+    DeleteFileW(P(L"cl\\a").c_str());  // gone meanwhile
+    CheckAgain(rows[0], l, g, true, no);
+    CHECK(rows[0].diff == Diff::Same && PlanSync(rows, l, g).empty());
+    CHECK(CompareLines(rows, false, {}).size() == 6);  // all still in sight
+}
+
 static void TestCompareLines() {
     using A = SyncAction;
     std::vector<CompareRow> rows;
@@ -873,6 +913,7 @@ int wmain() {
     TestRename();
     TestCompare();
     TestCompareLines();
+    TestCheckAgain();
     TestZip();
     TestZipPassword();
     TestDeflate64();  // after it, for this one tells the program a password

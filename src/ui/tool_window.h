@@ -22,6 +22,7 @@ public:
     std::function<double(int row)> bar;               // optional; 0..1 drawn in the second column, below 0 for none
     std::function<void(int row)> onOpen;
     std::function<void(int row, int col)> onClick;
+    std::function<void(int row, int col)> onRight;    // a right click
     std::function<void(int col)> onHead;
     std::function<bool(int row, WPARAM key)> onKey;   // true: handled
     // With these two, several rows can be marked, by the same keys and clicks as in the file list.
@@ -39,6 +40,7 @@ public:
     int cursor() const { return rows_ ? cursor_ : -1; }
     std::vector<int> Selected() const;                // the marked rows, or else the one at the cursor
     bool AnyMarked() const;
+    bool twice() const { return twice_; }             // within onClick: the second click of a double click
     void MarkRange(int from, int to);                 // these and no others; from > to: none
     void Redraw() { InvalidateRect(hwnd_, nullptr, FALSE); }
 
@@ -56,6 +58,7 @@ private:
 
     HWND hwnd_ = nullptr;
     int rows_ = 0, cursor_ = 0, top_ = 0, wheel_ = 0, anchor_ = 0;
+    bool twice_ = false;
 };
 
 // Base of the search, rename and comparison windows. Deletes itself when it is closed.
@@ -80,6 +83,7 @@ protected:
     virtual void Layout(int w, int h) = 0;
     virtual void Command(int id) = 0;        // a button, IDOK for Enter, IDCANCEL for Esc
     virtual void Edited(int id) { (void)id; }
+    virtual bool Shortcut(WPARAM key) { (void)key; return false; }  // with Ctrl, wherever the keyboard is; true: handled
     virtual void Message(UINT m, WPARAM w, LPARAM l) { (void)m; (void)w; (void)l; }  // WM_APP.. and WM_TIMER
 
     HWND Label(core::Msg text);
