@@ -207,8 +207,8 @@ private:
         std::wstring pw = TextOf(password_);
         bool keep = IsOn(keep_);
         if (known.keyFile != s.keyFile || !pw.empty()) RemoteDisconnect(base);  // what is open was made with the old ones
-        if (!pw.empty() || (keep && !HasSavedPassword(base))) SetRemotePassword(base, pw, keep);
-        if (!keep || !pw.empty()) DeleteSavedPassword(base);  // a new one is written once the server has accepted it
+        if (!keep || !pw.empty()) DeleteSavedPassword(base);
+        if (!pw.empty() || (keep && !HasSavedPassword(base))) SetRemotePassword(base, pw, keep);  // written once the server has accepted it
         if (!pw.empty()) SecureZeroMemory(pw.data(), pw.size() * sizeof(wchar_t));
         grid_.SetRows((int)g.servers.size(), true);
         grid_.Select(row_);

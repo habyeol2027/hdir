@@ -628,7 +628,7 @@ const Translation kKorean[] = {
     {L"Reset the toolbar", L"기본값으로 되돌리기"},
     {L"Toolbar", L"툴바 기본값"},
     {L"Puts the toolbar back to its first state. Buttons you added and the order you chose are lost.\nThe folders and programs themselves stay as they are.", L"툴바를 처음 상태로 되돌립니다. 추가한 버튼과 바꾼 순서가 사라집니다.\n폴더와 프로그램 자체는 그대로 남습니다."},
-    {L"Reset", L"되돌리기"},
+    {L"Reset", L"초기화"},
     // ui/quick_menu.cpp
     {L"Quick menu", L"퀵 메뉴"},
     {L"Control Panel", L"제어판"},

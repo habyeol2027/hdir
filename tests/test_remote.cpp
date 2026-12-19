@@ -824,6 +824,34 @@ static void FtpTests(PCCERT_CONTEXT cert, PCCERT_CONTEXT other) {
         SetRemotePassword(b, L"secret", false);
         CHECK(!List(b).error && !HasSavedPassword(b));
     }
+    {  // saved passwords, in the Credential Manager: the address is one of this run only, and all is removed again
+        Ftp& f = *new Ftp;
+        f.disk.dir("/home");
+        wstring b = base(L"ftp", f.start());
+        CHECK(!HasSavedPassword(b));
+        SetRemotePassword(b, L"secret", true);
+        CHECK(!HasSavedPassword(b));  // not before the server has accepted it
+        CHECK(!List(b).error && HasSavedPassword(b));
+        DeleteSavedPassword(b);
+        CHECK(!HasSavedPassword(b));
+        RemoteDisconnect(b);
+        // Deleted before the server has accepted it: it must not be written afterwards.
+        SetRemotePassword(b, L"secret", true);
+        DeleteSavedPassword(b);
+        CHECK(!List(b).error && !HasSavedPassword(b));
+        DeleteSavedPassword(b);
+        RemoteDisconnect(b);
+    }
+    {  // the accepted keys of SSH servers
+        wstring before = KnownHostsFile();
+        SetKnownHostsFile(P(L"known"));
+        Put(P(L"known"), "host ssh-ed25519 AAAA\n");
+        Put(P(L"known.other"), "stays");
+        DeleteKnownHosts();
+        CHECK(GetFileAttributesW(P(L"known").c_str()) == INVALID_FILE_ATTRIBUTES && Get(P(L"known.other")) == "stays");
+        DeleteKnownHosts();  // nothing there: no harm
+        SetKnownHostsFile(before);
+    }
     {  // broken connections
         Ftp& f = *new Ftp;
         wstring b = base(L"ftp", f.start()), home = b + L"/home";

@@ -78,8 +78,8 @@ public:
     void RefreshTree(const std::vector<std::wstring>& changedDirs);
     void EditPath();
     void DriveMenu();
-    void FavouritesMenu();
-    void RecentMenu(const POINT* at = nullptr);  // on the screen; else at the top of the panel
+    void FavouritesMenu(const POINT* at = nullptr);  // on the screen; else at the top of the panel
+    void RecentMenu(const POINT* at = nullptr);
     void MeasureFolders(const std::vector<std::wstring>& names);  // sizes appear in the list as they are found
     void MeasureAllFolders();
     void ToggleFavourite(const std::wstring& path);
