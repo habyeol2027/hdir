@@ -36,6 +36,7 @@ struct App {
     std::vector<Favourite> favs;
     std::vector<std::wstring> recent;  // folders opened in any panel, the latest first
     std::vector<core::RemoteServer> servers;  // those that the user has saved
+    bool* listDone = nullptr;  // while a ListMenu is open: true ends it
 };
 extern App g;
 
@@ -51,6 +52,7 @@ bool CloseMenuFirst(HWND h);       // for WM_CLOSE. true: a menu was open, and W
 void ScaleWindow(HWND h, UINT oldDpi);  // resizes a window of its own after g.dpi changes
 void ApplyThemeTo(HWND control);   // scroll bars and common controls
 void ApplyTitleBar(HWND top);
+void RoundCorners(HWND popup);      // with a thin frame, from Windows 11 on
 
 int IconFor(const core::Entry& e);
 int StockIcon(SHSTOCKICONID id);

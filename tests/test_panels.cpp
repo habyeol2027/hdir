@@ -7,6 +7,7 @@
 
 #include "core/panel_grid.h"
 #include "core/path_util.h"
+#include "core/popup_place.h"
 #include "core/settings.h"
 #include "core/tab_widths.h"
 
@@ -20,6 +21,21 @@ static PanelGrid Grid(int active, bool quad = true, int closed = -1) {
     g.active = active;
     g.closed = closed;
     return g;
+}
+
+// A screen from 0 to 1000, the button somewhere on it.
+static void TestPopup() {
+    auto at = [](int want, int button, bool up, int top, int height) {
+        auto p = PlacePopup(want, button, button + 30, 0, 1000, up);
+        return p.top == top && p.height == height;
+    };
+    CHECK(at(300, 50, false, 80, 300) && at(300, 900, true, 600, 300));       // at the side it asks for
+    CHECK(at(300, 800, false, 500, 300) && at(300, 100, true, 130, 300));     // at the other one, where it fits
+    CHECK(at(2000, 50, false, 80, 920) && at(2000, 900, true, 0, 900));       // nowhere: to be scrolled
+    CHECK(at(2000, 700, false, 0, 700) && at(2000, 200, true, 230, 770));     // and then at the larger side
+    CHECK(at(920, 50, false, 80, 920) && at(921, 50, false, 80, 920));
+    auto out = PlacePopup(100, -50, -20, 0, 1000, false);                     // the button is beyond the edge
+    CHECK(out.top == -20 && out.height == 100 && PlacePopup(0, 5, 10, 0, 1000, true).height == 0);
 }
 
 static void TestTwo() {
@@ -143,6 +159,7 @@ static void TestTabs() {
 }
 
 int wmain() {
+    TestPopup();
     TestTwo();
     TestFour();
     TestThree();

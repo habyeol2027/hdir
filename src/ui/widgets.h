@@ -63,7 +63,7 @@ private:
 HBITMAP MenuPicture(int icon);
 
 // Shows the menu of a button below it, or above it or ending at its right edge with TPM_BOTTOMALIGN and TPM_RIGHTALIGN.
-// A click on the button closes the menu again. button: in the client area of at. Returns the id of the chosen item.
+// A click on the button closes the menu again. What is too long for the screen comes as a ListMenu, with a scroll bar. button: in the client area of at. Returns the id of the chosen item.
 int ButtonMenu(HMENU m, HWND owner, HWND at, RECT button, UINT align = 0);
 
 // An item of a menu chosen by a letter, the same one in every language, written as "File(F)", without an

@@ -853,9 +853,8 @@ void Panel::FavouritesMenu(const RECT* button) {
     if (!g.favs.empty()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
     AppendMenuW(m, MF_STRING, 1000, fav ? Tr(L"&Remove the open folder from the favorites") : Tr(L"&Add the open folder to the favorites"));
-    POINT p{S(5), HeadH()};
-    ClientToScreen(hwnd_, &p);
-    int id = button ? ButtonMenu(m, hwnd_, g.main, *button) : TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
+    const RECT head{S(5), HeadH() - S(2), S(5), HeadH() - S(2)};
+    int id = button ? ButtonMenu(m, hwnd_, g.main, *button) : ButtonMenu(m, hwnd_, hwnd_, head);
     DestroyMenu(m);
     SetFocus(list_.hwnd());
     if (id == 1000) ToggleFavourite(path());
@@ -873,9 +872,8 @@ void Panel::RecentMenu(const RECT* button) {
     if (!n) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, Tr(L"No other folders opened lately"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING, 1000, Tr(L"&Clear the recent folders"));
-    POINT p{S(5), HeadH()};
-    ClientToScreen(hwnd_, &p);
-    int id = button ? ButtonMenu(m, hwnd_, g.main, *button) : TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
+    const RECT head{S(5), HeadH() - S(2), S(5), HeadH() - S(2)};
+    int id = button ? ButtonMenu(m, hwnd_, g.main, *button) : ButtonMenu(m, hwnd_, hwnd_, head);
     DestroyMenu(m);
     SetFocus(list_.hwnd());
     if (id == 1000) {

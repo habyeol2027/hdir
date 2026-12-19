@@ -4,6 +4,8 @@
 
 #include <algorithm>
 
+#include "ui/list_menu.h"
+
 namespace ui {
 
 Painter::Painter(HWND h) : hwnd_(h) {
@@ -160,6 +162,7 @@ HBITMAP MenuPicture(int icon) {
 }
 
 int ButtonMenu(HMENU m, HWND owner, HWND at, RECT b, UINT align) {
+    if (NeedsList(m, at, b, align)) return ListMenu(m, owner, at, b, align);
     MapWindowPoints(at, nullptr, (POINT*)&b, 2);
     int id = TrackPopupMenu(m, TPM_RETURNCMD | align, align & TPM_RIGHTALIGN ? b.right : b.left,
                             align & TPM_BOTTOMALIGN ? b.top - S(2) : b.bottom + S(2), 0, owner, nullptr);
