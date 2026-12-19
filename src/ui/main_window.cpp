@@ -694,10 +694,7 @@ void MainWindow::MainMenu() {
     for (int id : kUngrouped) add(m, id);
     add(m, 0);
     add(m, C_ABOUT);
-    RECT r = btns_.Find(C_MENU)->rc;
-    POINT p{r.left, r.bottom + S(2)};
-    ClientToScreen(hwnd_, &p);
-    int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
+    int id = ButtonMenu(m, hwnd_, hwnd_, btns_.Find(C_MENU)->rc);
     DestroyMenu(m);
     if (id) Command(id);
 }
@@ -751,13 +748,9 @@ void MainWindow::Command(int id) {
         case C_SORT_SIZE: p.SortByColumn(SortBy::Size); break;
         case C_MENU: MainMenu(); break;
         case C_ABOUT: About(); break;
-        case C_QUICK_MENU: {
-            RECT r = btns_.Find(C_QUICK_MENU)->rc;
-            POINT q{r.right, r.top - S(2)};
-            ClientToScreen(hwnd_, &q);
-            if (QuickMenu(hwnd_, q, quickItems_, [this](const ToolItem& t) { OpenTool(t); })) Save();
+        case C_QUICK_MENU:
+            if (QuickMenu(hwnd_, btns_.Find(C_QUICK_MENU)->rc, quickItems_, [this](const ToolItem& t) { OpenTool(t); })) Save();
             break;
-        }
         case C_SWAP:
         case C_SWAP_ROWS: {
             int other = grid_.Across(id == C_SWAP_ROWS);
@@ -865,10 +858,8 @@ void MainWindow::InitToolbar() {
     toolbar_.onCommand = [this](int id) {
         RECT b = toolbar_.RectOf(id);
         if ((id != C_RECENT && id != C_FAVS) || IsRectEmpty(&b)) return Command(id);
-        POINT p{b.left, b.bottom + S(2)};  // their menus open below the button
-        ClientToScreen(hwnd_, &p);
-        if (id == C_FAVS) cur().FavouritesMenu(&p);
-        else cur().RecentMenu(&p);
+        if (id == C_FAVS) cur().FavouritesMenu(&b);  // their menus open below the button
+        else cur().RecentMenu(&b);
     };
     toolbar_.isOn = [this](int id) { return IsOn(id); };
     toolbar_.onOpen = [this](const ToolItem& t) { OpenTool(t); };

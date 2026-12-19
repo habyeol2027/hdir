@@ -440,8 +440,8 @@ int ToolWindow::PopupUnder(HWND b, const std::vector<std::wstring>& items, int c
     HMENU m = CreatePopupMenu();
     for (size_t i = 0; i < items.size(); ++i) AppendMenuW(m, MF_STRING | ((int)i == current ? MF_CHECKED : 0), i + 1, items[i].c_str());
     RECT r;
-    GetWindowRect(b, &r);
-    int id = TrackPopupMenu(m, TPM_RETURNCMD, r.left, r.bottom + S(2), 0, hwnd_, nullptr);
+    GetClientRect(b, &r);
+    int id = ButtonMenu(m, hwnd_, b, r);
     DestroyMenu(m);
     return id - 1;
 }

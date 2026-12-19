@@ -984,10 +984,7 @@ void Viewer::Command(int id) {
             HMENU m = CreatePopupMenu();
             const wchar_t* n[] = {L"UTF-8", L"UTF-16 LE", L"UTF-16 BE", Tr(L"Korean (CP949)")};
             for (int i = 0; i < 4; ++i) AppendMenuW(m, MF_STRING | ((int)file_.enc == i ? MF_CHECKED : 0), i + 1, n[i]);
-            RECT r = btns_.Find(V_ENC)->rc;
-            POINT p{r.left, r.bottom + S(2)};
-            ClientToScreen(hwnd_, &p);
-            int k = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
+            int k = ButtonMenu(m, hwnd_, hwnd_, btns_.Find(V_ENC)->rc);
             DestroyMenu(m);
             if (k) { file_.enc = (Encoding)(k - 1); selA_ = selB_ = 0; tintState_ = -1; top_ = file_.LineStart(top_); Layout(); }
             break;
