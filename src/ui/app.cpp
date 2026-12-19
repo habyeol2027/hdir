@@ -198,9 +198,20 @@ std::wstring FileTypes(std::initializer_list<std::pair<std::wstring, const wchar
     return s + L'\0';
 }
 
+void RoundCorners(HWND h) {
+    int corner = 3;  // DWMWCP_ROUNDSMALL
+    DwmSetWindowAttribute(h, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corner, sizeof corner);
+    DwmSetWindowAttribute(h, 34 /* DWMWA_BORDER_COLOR */, &g.th.border, sizeof g.th.border);
+}
+
 // A menu runs a message loop of its own, which does not end when its window is destroyed. The code that
 // opened the menu goes on after it as well, and must still find its window.
 bool CloseMenuFirst(HWND h) {
+    if (g.listDone) {
+        *g.listDone = true;
+        PostMessageW(h, WM_CLOSE, 0, 0);
+        return true;
+    }
     GUITHREADINFO i{};
     i.cbSize = sizeof i;
     if (!GetGUIThreadInfo(GetCurrentThreadId(), &i) || !(i.flags & GUI_INMENUMODE)) return false;

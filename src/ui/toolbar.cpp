@@ -9,6 +9,7 @@
 #include "core/icon_art.h"
 #include "core/path_util.h"
 #include "ui/dialog.h"
+#include "ui/list_menu.h"
 #include "ui/thumbs.h"
 
 namespace ui {
@@ -321,11 +322,11 @@ void Toolbar::PickProgram(size_t at) {
 }
 
 void Toolbar::Menu(POINT p, const RECT* button) {
-    enum { NAME = 1, SHOWNAME, PASS, ARGS, REMOVE, PROGRAM, SEPARATOR, RESET, VISIBLE, OFFER = 100 };
+    enum { NAME = 1, SHOWNAME, PASS, ARGS, REMOVE, COMMANDS, PROGRAM, SEPARATOR, RESET, VISIBLE };
     row_.MouseLeave();
     int i = visible ? ItemAt(p) : -1;
     size_t at = i < 0 ? items.size() : (size_t)i + 1;  // new ones go after the one clicked
-    HMENU m = CreatePopupMenu(), add = CreatePopupMenu();
+    HMENU m = CreatePopupMenu();
     // Each item has a key, the same in every language. Pressing it chooses the item.
     auto put = [&](int id, wchar_t key, const std::wstring& s, bool on = false) {
         AppendKeyed(m, MF_STRING | (on ? MF_CHECKED : 0), (UINT_PTR)id, s, key);
@@ -344,34 +345,18 @@ void Toolbar::Menu(POINT p, const RECT* button) {
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     }
     if (visible) {
-        // All at one level, under the names of their menus. In one column: with more, Windows draws the menu in its old style,
-        // light even in dark mode.
-        int n = 0;
-        const wchar_t* group = nullptr;
-        for (size_t k = 0; k < offers.size(); ++k) {
-            const Offer& o = offers[k];
-            bool on = std::any_of(items.begin(), items.end(), [&](auto& t) { return OfferOf(t) == &o; });
-            if (!group || group != o.group.key) {
-                if (n) AppendMenuW(add, MF_SEPARATOR, 0, nullptr);
-                if (!o.group.empty()) AppendMenuW(add, MF_STRING | MF_GRAYED, 0, Tr(o.group));
-                group = o.group.key;
-            }
-            AppendMenuW(add, MF_STRING | (on ? MF_CHECKED : 0), OFFER + k, (o.keys.empty() ? std::wstring(Tr(o.title)) : Keyed(Tr(o.title), Tr(o.keys))).c_str());
-            ++n;
-        }
-        AppendKeyed(m, MF_POPUP | (n ? 0 : MF_GRAYED), (UINT_PTR)add, Tr(L"Add a command"), L'C');
+        put(COMMANDS, L'C', std::wstring(Tr(L"Add a command")) + L"…");
         put(PROGRAM, L'P', std::wstring(Tr(L"Add a program")) + L"…");
         put(SEPARATOR, L'S', Tr(L"Add a separator"));
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         put(RESET, L'B', std::wstring(Tr(L"Reset the toolbar")) + L"…");
-    } else {
-        DestroyMenu(add);
     }
     put(VISIBLE, L'V', Tr(L"Show the toolbar"), visible);
     if (visible && i < 0 && !items.empty()) {
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         AppendKeyed(m, MF_STRING | MF_GRAYED, 0, Tr(L"To remove a button, right-click it"), 0);
     }
+    const POINT here = p;
     ClientToScreen(hwnd_, &p);
     int id = button ? ButtonMenu(m, hwnd_, hwnd_, *button) : TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
@@ -382,6 +367,7 @@ void Toolbar::Menu(POINT p, const RECT* button) {
         case SHOWNAME: items[(size_t)i].showName ^= true; break;
         case PASS: items[(size_t)i].pass ^= true; break;
         case REMOVE: RemoveTool(items, (size_t)i); break;
+        case COMMANDS: return ChooseCommands(at, button ? *button : RECT{here.x, here.y, here.x, here.y});
         case PROGRAM: return PickProgram(at);
         case SEPARATOR: return Insert(at, {});
         case RESET: {
@@ -395,15 +381,42 @@ void Toolbar::Menu(POINT p, const RECT* button) {
             break;
         }
         case VISIBLE: visible = !visible; break;
-        default: {
-            ToolItem t;
-            t.kind = ToolItem::Command;
-            t.target = offers[(size_t)id - OFFER].name;
-            if (RemoveCommand(items, t.target)) break;  // it had a check mark
-            return Insert(at, std::move(t));
-        }
     }
     onEdit();
+}
+
+// All at one level, under the names of their menus. The list stays open, to add and remove several at once.
+void Toolbar::ChooseCommands(size_t at, RECT button) {
+    const bool add = button.right > button.left;  // it belongs to the +, which moves with each change
+    HMENU m = CreatePopupMenu();
+    const wchar_t* group = nullptr;
+    for (size_t k = 0; k < offers.size(); ++k) {
+        const Offer& o = offers[k];
+        bool on = std::any_of(items.begin(), items.end(), [&](auto& t) { return OfferOf(t) == &o; });
+        if (!group || group != o.group.key) {
+            if (k) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+            if (!o.group.empty()) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, Tr(o.group));
+            group = o.group.key;
+        }
+        AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), k + 1, (o.keys.empty() ? std::wstring(Tr(o.title)) : Keyed(Tr(o.title), Tr(o.keys))).c_str());
+    }
+    ListMenu(m, hwnd_, hwnd_, button, 0, [&](int id) {
+        ToolItem t;
+        t.kind = ToolItem::Command;
+        t.target = offers[(size_t)id - 1].name;
+        auto there = [&] { return std::find_if(items.begin(), items.end(), [&](auto& i) { return i.kind == t.kind && i.target == t.target; }); };
+        const size_t was = items.size(), where = (size_t)(there() - items.begin());
+        if (RemoveCommand(items, t.target)) {
+            if (where < at) at -= std::min(at, was - items.size());
+            onEdit();
+        } else {
+            Insert(at, t);
+            if (items.size() > was) ++at;  // the next one goes after it
+        }
+        if (add) button = row_.Find(kAdd)->rc;
+        return there() != items.end();
+    });
+    DestroyMenu(m);
 }
 
 }  // namespace ui

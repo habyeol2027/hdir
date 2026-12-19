@@ -60,6 +60,7 @@ private:
     void Insert(size_t at, core::ToolItem t);
     void EditText(size_t i, bool args);
     void PickProgram(size_t at);
+    void ChooseCommands(size_t at, RECT button);
     void Redraw();
     HBITMAP Picture(const std::wstring& name);
 
