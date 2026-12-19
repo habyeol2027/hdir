@@ -401,7 +401,7 @@ void Toolbar::Menu(POINT p, const RECT* button, int fixedId) {
             d.defaultId = IDCANCEL;
             if (RunDialog(hwnd_, d) != IDOK) return;
             items = DefaultTools();
-            for (auto& f : fixed) f.shown = true;
+            for (auto& f : fixed) f.shown = f.standard;
             break;
         }
         case VISIBLE: visible = !visible; break;

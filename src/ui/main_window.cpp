@@ -134,9 +134,9 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
 };
 // At the left of the toolbar, where each can be shown or hidden. key: in the settings, 0 when it is hidden.
 static const Msg kMovesTitle = Mark(L"Navigation");
-static const struct { int id; Msg title, keys; const char* key; } kMoves[] = {
-    {C_BACK, Mark(L"Back"), L"Alt+←", "showBack"}, {C_FWD, Mark(L"Forward"), L"Alt+→", "showForward"},
-    {C_UP, Mark(L"Parent folder"), L"Alt+↑", "showUp"}, {C_REFRESH, Mark(L"Refresh"), L"Ctrl+R", "showRefresh"}};
+static const struct { int id; Msg title, keys; const char* key; bool standard; } kMoves[] = {
+    {C_BACK, Mark(L"Back"), L"Alt+←", "showBack", true}, {C_FWD, Mark(L"Forward"), L"Alt+→", "showForward", true},
+    {C_UP, Mark(L"Parent folder"), L"Alt+↑", "showUp", false}, {C_REFRESH, Mark(L"Refresh"), L"Ctrl+R", "showRefresh", false}};
 // The favorites of the first start, see Create. They change their names with the language, unless the user gave them others.
 static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
     {&FOLDERID_Desktop, Mark(L"Desktop")}, {&FOLDERID_Downloads, Mark(L"Downloads")}, {&FOLDERID_Documents, Mark(L"Documents")},
@@ -166,7 +166,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.git = set_.GetInt("git", 1) != 0;
     toolbar_.visible = set_.GetInt("toolbar", 1) != 0;
     toolbar_.items = LoadTools(set_);
-    for (auto& k : kMoves) toolbar_.fixed.push_back({k.id, k.title, k.keys, kMovesTitle, set_.GetInt(k.key, 1) != 0});
+    const bool saved = set_.Has("tools");  // by an earlier version, perhaps one that always showed them all
+    for (auto& k : kMoves) toolbar_.fixed.push_back({k.id, k.title, k.keys, kMovesTitle, k.standard, set_.GetInt(k.key, k.standard || saved) != 0});
     quickItems_ = LoadQuick(set_);
     int favs = set_.GetInt("favs", -1);
     for (int i = 0; i < std::min(favs, 200); ++i) {
