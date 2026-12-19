@@ -118,7 +118,7 @@ static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_COPY, C_MOVE, C_MULTI_RENAM
                               C_SEARCH, C_COMPARE, C_DIFF, C_USAGE, C_SERVERS, C_EDITOR, C_RESET, C_RECENT, C_FAVS};
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
 // core/icon_art.cpp has an icon for each.
-// Left out: what is always on screen at the left of it, and what has a button in every panel: the quick filter and the thumbnails.
+// Left out: those of kMoves, and what has a button in every panel: the quick filter and the thumbnails.
 static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_SEARCH, L"search"}, {C_QUICK, L"quickview"}, {C_MULTI_RENAME, L"multirename"},
     {C_COMPARE, L"compare"}, {C_DIFF, L"difftext"},
@@ -132,6 +132,11 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_SWAP, L"swap"}, {C_SWAP_ROWS, L"swaprows"}, {C_QUAD, L"quad"}, {C_HIDDEN, L"hidden"},
     {C_GIT, L"git"}, {C_SERVERS, L"server"},
 };
+// At the left of the toolbar, where each can be shown or hidden. key: in the settings, 0 when it is hidden.
+static const Msg kMovesTitle = Mark(L"Navigation");
+static const struct { int id; Msg title, keys; const char* key; } kMoves[] = {
+    {C_BACK, Mark(L"Back"), L"Alt+←", "showBack"}, {C_FWD, Mark(L"Forward"), L"Alt+→", "showForward"},
+    {C_UP, Mark(L"Parent folder"), L"Alt+↑", "showUp"}, {C_REFRESH, Mark(L"Refresh"), L"Ctrl+R", "showRefresh"}};
 // The favorites of the first start, see Create. They change their names with the language, unless the user gave them others.
 static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
     {&FOLDERID_Desktop, Mark(L"Desktop")}, {&FOLDERID_Downloads, Mark(L"Downloads")}, {&FOLDERID_Documents, Mark(L"Documents")},
@@ -161,6 +166,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.git = set_.GetInt("git", 1) != 0;
     toolbar_.visible = set_.GetInt("toolbar", 1) != 0;
     toolbar_.items = LoadTools(set_);
+    for (auto& k : kMoves) toolbar_.fixed.push_back({k.id, k.title, k.keys, kMovesTitle, set_.GetInt(k.key, 1) != 0});
     quickItems_ = LoadQuick(set_);
     int favs = set_.GetInt("favs", -1);
     for (int i = 0; i < std::min(favs, 200); ++i) {
@@ -207,7 +213,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     // If the window is gone, SendMessage fails and the answer stays no.
     SetRemoteAsker([main = hwnd_](RemoteAsk& a) { SendMessageW(main, WM_APP_REMOTE, 0, (LPARAM)&a); });
     btns_.Attach(hwnd_);
-    btns_.items = {{C_MENU, 0xE700, L"", L""},     {C_BACK, 0xE72B, L"", L""},     {C_FWD, 0xE72A, L"", L""},
+    btns_.items = {{C_MENU, 0xE700, L"", L""},     {C_BACK, 0xE72B, L"", L""},     {C_FWD, 0xE72A, L"", L""}, {C_UP, 0xE74A, L"", L""},
                    {C_REFRESH, 0xE72C, L"", L""},  {C_FIND, 0xE721, L"", L""},     {C_VIEW, 0xE890, L"F3", L""},
                    {C_EDIT, 0xE70F, L"F4", L""},   {C_COPY, 0xE8C8, L"F5", L""},   {C_MOVE, 0xE72A, L"F6", L""}, {C_NEWDIR, 0xE8F4, L"F7", L""},
                    {C_DELETE, 0xE74D, L"F8", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
@@ -288,13 +294,13 @@ void MainWindow::SetUpLower() {
 // Those of the copy and move buttons depend on the active panel: see UpdateButtons.
 void MainWindow::Tips() {
     const struct { int id; std::wstring tip; } tips[] = {
-        {C_BACK, Tip(Tr(L"Back"), L"Alt+←")},        {C_FWD, Tip(Tr(L"Forward"), L"Alt+→")},
-        {C_REFRESH, Tip(Tr(L"Refresh"), L"Ctrl+R")}, {C_MENU, Tip(Tr(L"Menu"), L"F10")},
+        {C_MENU, Tip(Tr(L"Menu"), L"F10")},
         {C_FIND, Tip(Tr(L"Find files and folders"), L"Ctrl+Shift+P")},
         {C_VIEW, Tip(Tr(L"View"), L"F3")},           {C_EDIT, Tip(Tr(L"Edit"), L"F4")},
         {C_NEWDIR, Tip(Tr(L"New folder"), L"F7")},   {C_DELETE, Tip(Tr(L"Delete"), L"F8")},
         {C_CANCEL_JOBS, Tr(L"Cancel the operation")}, {C_QUICK_MENU, Tr(L"Quick menu")}};
     for (auto& t : tips) btns_.Find(t.id)->tip = t.tip;
+    for (auto& k : kMoves) btns_.Find(k.id)->tip = Tip(Tr(k.title), Tr(k.keys));
 }
 
 // code: empty to follow Windows
@@ -365,6 +371,7 @@ void MainWindow::Save() {
     s.SetInt("git", g.git);
     s.SetInt("toolbar", toolbar_.visible);
     SaveTools(s, toolbar_.items);
+    for (size_t i = 0; i < std::size(kMoves); ++i) s.SetInt(kMoves[i].key, toolbar_.fixed[i].shown);
     if (!editor_.empty()) s.Set("editor", editor_);
     SaveLists(s);
     s.SetInt("recents", (int)g.recent.size());
@@ -505,6 +512,7 @@ void MainWindow::UpdateButtons() {
     if (cur().path().empty()) return;
     btns_.Find(C_BACK)->enabled = cur().CanBack();
     btns_.Find(C_FWD)->enabled = cur().CanForward();
+    btns_.Find(C_UP)->enabled = cur().CanUp();
     Button *m = btns_.Find(C_MOVE), *copy = btns_.Find(C_COPY);
     bool left = grid_.active & 1, none = !other();
     m->enabled = copy->enabled = !none;
@@ -557,10 +565,13 @@ void MainWindow::Layout() {
     GetClientRect(hwnd_, &c);
     int CW = c.right, CH = c.bottom;
     int y = S(8), h = S(32), x = S(10);
-    for (int id : {C_MENU, C_BACK, C_FWD, C_REFRESH}) {
-        btns_.Find(id)->rc = {x, y, x + S(34), y + h};
-        x += S(36);
-    }
+    auto put = [&](int id, bool shown) {
+        btns_.Find(id)->rc = shown ? RECT{x, y, x + S(34), y + h} : RECT{};
+        if (shown) x += S(36);
+    };
+    put(C_MENU, true);
+    for (auto& f : toolbar_.fixed) put(f.id, f.shown);
+    barLeft_ = x;
     int right = (int)CaptionButton(HTMINBUTTON).left - S(11);
     // Between the button to search and those of the window, some room always stays free to move the window by.
     int end = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, right - S(60) - S(43)) + S(9) : toolbar_.Layout(x, y, h, x);
@@ -619,7 +630,7 @@ void MainWindow::Paint() {
     btns_.Paint(p.dc);
     toolbar_.Paint(p.dc);
     auto line = [&](int x, const RECT& b) { Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border); };
-    if (toolbar_.visible) line(btns_.Find(C_REFRESH)->rc.right + S(5), btns_.Find(C_REFRESH)->rc);
+    if (toolbar_.visible) line(barLeft_ + S(3), btns_.Find(C_MENU)->rc);
     if (toolbar_.visible) line(btns_.Find(C_FIND)->rc.left - S(6), btns_.Find(C_FIND)->rc);
     for (int id : {C_COPY, C_DELETE}) line(btns_.Find(id)->rc.left - S(8), btns_.Find(id)->rc);
     for (int hit : {HTMINBUTTON, HTMAXBUTTON, HTCLOSE}) {
@@ -877,7 +888,7 @@ void MainWindow::InitToolbar() {
     toolbar_.onEdit = [this] { Layout(); Save(); };
     toolDrop_.link = [this](POINT p) {
         ScreenToClient(hwnd_, &p);
-        bool over = p.y >= 0 && p.y < TopH() && p.x > btns_.Find(C_REFRESH)->rc.right && p.x < CaptionButton(HTMINBUTTON).left && toolbar_.DragOver(p);
+        bool over = p.y >= 0 && p.y < TopH() && p.x > barLeft_ && p.x < CaptionButton(HTMINBUTTON).left && toolbar_.DragOver(p);
         if (!over) toolbar_.DragLeave();
         return over;
     };
@@ -2119,7 +2130,12 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_MOUSELEAVE: btns_.MouseLeave(); toolbar_.Leave(); return 0;
         case WM_LBUTTONUP: if (sizing_) ReleaseCapture(); else toolbar_.Up(pt); return 0;
         case WM_CAPTURECHANGED: sizing_ = 0; toolbar_.Cancel(); return 0;
-        case WM_RBUTTONUP: if (pt.y < TopH()) toolbar_.Menu(pt); return 0;
+        case WM_RBUTTONUP:
+            if (pt.y < TopH()) {
+                const Button* b = btns_.Hit(pt);
+                toolbar_.Menu(pt, nullptr, b ? b->id : 0);
+            }
+            return 0;
         case WM_LBUTTONDBLCLK:
             if (int s = OnSplitter(pt)) {  // the same size on both sides
                 if (s & 1) split_ = 500;

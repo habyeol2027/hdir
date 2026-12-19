@@ -121,6 +121,7 @@ private:
     ULONGLONG closedAt_ = 0;
     ButtonRow btns_;
     Toolbar toolbar_;
+    int barLeft_ = 0;  // where the buttons before it end
     core::ToolItems quickItems_;  // the user's own in the quick menu
     DropTarget toolDrop_;
     RECT status_{};

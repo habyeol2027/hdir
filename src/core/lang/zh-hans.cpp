@@ -324,6 +324,8 @@ const Translation kChineseSimplified[] = {
     {L"Music", L"音乐"},
     {L"Videos", L"视频"},
     {L"This is a temporary copy. Changes to it are not saved in the archive.", L"这是临时副本。对它的更改不会保存到压缩文件中。"},
+    {L"Navigation", L"导航"},
+    {L"Parent folder", L"上级文件夹"},
     {L"Back", L"后退"},
     {L"Forward", L"前进"},
     {L"Settings", L"设置"},

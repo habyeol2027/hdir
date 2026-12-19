@@ -324,6 +324,8 @@ const Translation kFrench[] = {
     {L"Music", L"Musique"},
     {L"Videos", L"Vidéos"},
     {L"This is a temporary copy. Changes to it are not saved in the archive.", L"Il s'agit d'une copie temporaire. Ses modifications ne sont pas enregistrées dans l'archive."},
+    {L"Navigation", L"Navigation"},
+    {L"Parent folder", L"Dossier parent"},
     {L"Back", L"Précédent"},
     {L"Forward", L"Suivant"},
     {L"Settings", L"Paramètres"},

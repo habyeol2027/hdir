@@ -324,6 +324,8 @@ const Translation kRussian[] = {
     {L"Music", L"Музыка"},
     {L"Videos", L"Видео"},
     {L"This is a temporary copy. Changes to it are not saved in the archive.", L"Это временная копия. Изменения в ней не сохраняются в архиве."},
+    {L"Navigation", L"Навигация"},
+    {L"Parent folder", L"Родительская папка"},
     {L"Back", L"Назад"},
     {L"Forward", L"Вперёд"},
     {L"Settings", L"Настройки"},

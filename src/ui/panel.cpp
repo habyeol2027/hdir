@@ -429,6 +429,7 @@ void Panel::Watch() {
 void Panel::Go(const std::wstring& p, const std::wstring& focus, Hist h) {
     if (!p.empty()) StartLoad(KnownPath(p, path()), focus, h, false);
 }
+bool Panel::CanUp() const { return !UpPath(path()).empty(); }
 void Panel::GoUp() {
     std::wstring up = UpPath(path());
     if (!up.empty()) Go(up, Breadcrumbs(path()).back().label);

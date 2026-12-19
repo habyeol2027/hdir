@@ -56,6 +56,7 @@ public:
     void Disconnected(const std::wstring& base);  // the user wants no more connection to that server
     bool CanBack() const { return !tab().back.empty(); }
     bool CanForward() const { return !tab().fwd.empty(); }
+    bool CanUp() const;
     const std::wstring& path() const { return tab().path; }
     // Inside an archive, path() continues into it: "C:\\a.zip\\folder".
     bool inArchive() const { return !archive_.empty(); }

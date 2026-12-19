@@ -324,6 +324,8 @@ const Translation kJapanese[] = {
     {L"Music", L"ミュージック"},
     {L"Videos", L"ビデオ"},
     {L"This is a temporary copy. Changes to it are not saved in the archive.", L"これは一時的なコピーです。変更してもアーカイブには保存されません。"},
+    {L"Navigation", L"ナビゲーション"},
+    {L"Parent folder", L"親フォルダー"},
     {L"Back", L"戻る"},
     {L"Forward", L"進む"},
     {L"Settings", L"設定"},

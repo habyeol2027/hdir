@@ -324,6 +324,8 @@ const Translation kChineseTraditional[] = {
     {L"Music", L"音樂"},
     {L"Videos", L"影片"},
     {L"This is a temporary copy. Changes to it are not saved in the archive.", L"這是暫存複本。對它的變更不會儲存到壓縮檔中。"},
+    {L"Navigation", L"導覽"},
+    {L"Parent folder", L"上層資料夾"},
     {L"Back", L"上一頁"},
     {L"Forward", L"下一頁"},
     {L"Settings", L"設定"},

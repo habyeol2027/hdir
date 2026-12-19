@@ -24,6 +24,12 @@ public:
         core::Msg group;  // the heading it is offered under; empty: none, after the others
     };
     std::vector<Offer> offers;
+    struct Fixed {  // a button of the main window before the bar, which can only be shown or hidden
+        int id;
+        core::Msg title, keys, group;
+        bool shown = true;
+    };
+    std::vector<Fixed> fixed;
     core::ToolItems items;
     bool visible = true;
     std::function<void(int id)> onCommand;
@@ -53,7 +59,7 @@ public:
     void DragLeave();
     void Drop(const Names& files);
 
-    void Menu(POINT p, const RECT* button = nullptr);  // button: the one it belongs to, instead of a point
+    void Menu(POINT p, const RECT* button = nullptr, int fixedId = 0);  // button: the one it belongs to, instead of a point
     std::wstring NameOf(const core::ToolItem& t) const;
     RECT RectOf(int id) const;  // of the button of a command; empty: it is not shown
 
