@@ -87,12 +87,13 @@ std::vector<int> Grid::Edges(int width) const {
     std::vector<int> x{0}, own;
     HDC dc = GetDC(hwnd_);
     for (auto& c : columns) {
-        own.push_back(c.width ? std::max(S(c.width), TextWidth(dc, Tr(c.title), g.font) + S(18)) : 0);
+        own.push_back(c.off ? 0 : c.width ? std::max(S(c.width), TextWidth(dc, Tr(c.title), g.font) + S(18)) : 0);
         fixed += own.back();
-        flex += !c.width;
+        flex += !c.width && !c.off;
     }
     ReleaseDC(hwnd_, dc);
-    for (int w : own) x.push_back(x.back() + (w ? w : std::max(S(60), (width - fixed) / std::max(1, flex))));
+    for (size_t i = 0; i < own.size(); ++i)
+        x.push_back(x.back() + (own[i] || columns[i].off ? own[i] : std::max(S(60), (width - fixed) / std::max(1, flex))));
     return x;
 }
 
@@ -104,7 +105,7 @@ void Grid::Paint() {
     auto cell = [&](int c, int y, int h) {
         return RECT{x[c] + S(8), y, x[c + 1] - S(6), y + h};
     };
-    for (size_t c = 0; c < columns.size(); ++c) Text(p.dc, Tr(columns[c].title), cell((int)c, 0, HeadH()), t.dim, g.font, columns[c].align);
+    for (size_t c = 0; c < columns.size(); ++c) if (!columns[c].off) Text(p.dc, Tr(columns[c].title), cell((int)c, 0, HeadH()), t.dim, g.font, columns[c].align);
     Fill(p.dc, {0, HeadH() - 1, p.rc.right, HeadH()}, t.border);
     if (!rows_) Text(p.dc, problem.empty() ? Tr(empty) : problem, {0, HeadH() + S(30), p.rc.right, HeadH() + S(60)}, t.dim, g.font, DT_CENTER);
     bool focused = GetFocus() == hwnd_;
@@ -113,13 +114,27 @@ void Grid::Paint() {
         bool on = marked && marked(r);
         COLORREF bg = on ? (focused ? t.accentBg : t.inactiveBg) : t.surface;
         if (mark && r == cursor_) Round(p.dc, {S(2), y, p.rc.right - S(2), y + RowH()}, bg, focused ? t.accent : t.border, 3);
+        else if (back) for (size_t c = 0; c < columns.size(); ++c) Fill(p.dc, {x[c], y, c + 1 < columns.size() ? x[c + 1] : p.rc.right, y + RowH()}, back(r, (int)c));
         else if (mark ? on : r == cursor_) Fill(p.dc, {0, y, p.rc.right, y + RowH()}, focused ? t.accentBg : t.inactiveBg);
         for (size_t c = 0; c < columns.size(); ++c) {
+            if (columns[c].off) continue;
             RECT q = cell((int)c, y, RowH());
             if (!c && icon && g.icons) {
                 int iw = 16, ih = 16;
                 ImageList_GetIconSize(g.icons, &iw, &ih);
                 ImageList_Draw(g.icons, icon(r), p.dc, q.left, y + (RowH() - ih) / 2, ILD_TRANSPARENT);
+                q.left += iw + S(6);
+            }
+            if (Lead a = lead ? lead(r, (int)c) : Lead{}; a.icon >= 0 && g.icons) {
+                q.left += a.depth * S(16);
+                int save = SaveDC(p.dc);
+                IntersectClipRect(p.dc, x[c], y, x[c + 1], y + RowH());  // deep in a narrow column
+                if (a.fold) Text(p.dc, a.fold > 0 ? L"\xE70D" : L"\xE76C", {q.left - S(4), y, q.left + S(14), y + RowH()}, t.dim, g.caption, DT_CENTER);
+                q.left += S(16);
+                int iw = 16, ih = 16;
+                ImageList_GetIconSize(g.icons, &iw, &ih);
+                ImageList_Draw(g.icons, a.icon, p.dc, q.left, y + (RowH() - ih) / 2, ILD_TRANSPARENT);
+                RestoreDC(p.dc, save);
                 q.left += iw + S(6);
             }
             if (double v = c == 1 && bar ? bar(r) : -1; v >= 0) {
@@ -135,7 +150,10 @@ void Grid::Paint() {
             }
             Text(p.dc, text(r, (int)c), q, color ? color(r, (int)c) : c ? t.dim : on ? t.accent : t.text, g.font, columns[c].align);
         }
+        if (back && r == cursor_)
+            for (int at : {y, y + RowH() - 1}) Fill(p.dc, {0, at, p.rc.right, at + 1}, focused ? t.accent : t.border);
     }
+    for (size_t c = 0; c < columns.size() && rows_; ++c) if (columns[c].rule) Fill(p.dc, {x[c], 0, x[c] + 1, p.rc.bottom}, t.border);
 }
 
 LRESULT CALLBACK Grid::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {

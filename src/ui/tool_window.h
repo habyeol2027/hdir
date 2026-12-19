@@ -11,11 +11,14 @@ namespace ui {
 // A list with columns that asks for the text of visible rows only.
 class Grid {
 public:
-    struct Column { core::Msg title; int width; UINT align; };  // width in 96-DPI pixels, at least that of the title; 0 takes what is left
+    struct Column { core::Msg title; int width; UINT align; bool rule = false, off = false; };  // width in 96-DPI pixels, at least that of the title; 0 takes what is left; rule: a line before it; off: not shown
     std::vector<Column> columns;
     std::function<std::wstring(int row, int col)> text;
     std::function<COLORREF(int row, int col)> color;  // optional
     std::function<int(int row)> icon;                 // optional; drawn in the first column
+    struct Lead { int depth = 0, icon = -1, fold = 0; };  // of a tree; fold: 1 open, -1 closed, 0 nothing to open
+    std::function<Lead(int row, int col)> lead;       // optional, instead of icon, for any column; icon -1: nothing at all
+    std::function<COLORREF(int row, int col)> back;   // optional; the cursor is then a frame, to leave the colours visible
     std::function<double(int row)> bar;               // optional; 0..1 drawn in the second column, below 0 for none
     std::function<void(int row)> onOpen;
     std::function<void(int row, int col)> onClick;
