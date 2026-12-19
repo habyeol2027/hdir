@@ -846,7 +846,7 @@ static std::wstring ShortPath(const std::wstring& p) {
     return p.substr(0, 10) + L"…" + p.substr(cut == std::wstring::npos ? p.size() - 36 : cut);
 }
 
-void Panel::FavouritesMenu() {
+void Panel::FavouritesMenu(const POINT* at) {
     HMENU m = CreatePopupMenu();
     for (size_t i = 0; i < g.favs.size(); ++i)
         AppendMenuW(m, MF_STRING, i + 1, ((i < 9 ? L"&" + std::to_wstring(i + 1) + L"  " : L"    ") + MenuText(g.favs[i].label) + L"\t" + MenuText(ShortPath(g.favs[i].path))).c_str());
@@ -855,6 +855,7 @@ void Panel::FavouritesMenu() {
     AppendMenuW(m, MF_STRING, 1000, fav ? Tr(L"&Remove the open folder from the favorites") : Tr(L"&Add the open folder to the favorites"));
     POINT p{S(5), HeadH()};
     ClientToScreen(hwnd_, &p);
+    if (at) p = *at;
     int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
     SetFocus(list_.hwnd());

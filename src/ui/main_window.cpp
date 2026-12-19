@@ -861,10 +861,11 @@ void MainWindow::InitToolbar() {
     toolbar_.Attach(hwnd_);
     toolbar_.onCommand = [this](int id) {
         RECT b = toolbar_.RectOf(id);
-        if (id != C_RECENT || IsRectEmpty(&b)) return Command(id);
-        POINT p{b.left, b.bottom + S(2)};  // its menu opens below the button
+        if ((id != C_RECENT && id != C_FAVS) || IsRectEmpty(&b)) return Command(id);
+        POINT p{b.left, b.bottom + S(2)};  // their menus open below the button
         ClientToScreen(hwnd_, &p);
-        cur().RecentMenu(&p);
+        if (id == C_FAVS) cur().FavouritesMenu(&p);
+        else cur().RecentMenu(&p);
     };
     toolbar_.isOn = [this](int id) { return IsOn(id); };
     toolbar_.onOpen = [this](const ToolItem& t) { OpenTool(t); };
