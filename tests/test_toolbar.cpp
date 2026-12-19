@@ -158,6 +158,12 @@ static void TestMove() {
     CHECK(removed({Cmd(L"a"), sep, Cmd(L"b")}, 0) == L"b" && removed({Cmd(L"a"), sep, Cmd(L"b")}, 2) == L"a");
     CHECK(removed({Cmd(L"a"), sep, Cmd(L"b")}, 1) == L"ab" && removed({Cmd(L"a"), Cmd(L"b"), sep, Cmd(L"c")}, 1) == L"a|c");
     CHECK(removed({Cmd(L"a")}, 0).empty() && removed({Cmd(L"a")}, 3) == L"a");
+
+    auto without = [](ToolItems v, const wchar_t* name, bool there) { CHECK(RemoveCommand(v, name) == there); return Order(v); };
+    CHECK(without({Cmd(L"a"), Cmd(L"b"), Cmd(L"c")}, L"b", true) == L"ac" && without({Cmd(L"a"), Cmd(L"b")}, L"x", false) == L"ab");
+    CHECK(without({Cmd(L"a"), sep, Cmd(L"b"), sep, Cmd(L"a")}, L"a", true) == L"b" && without({}, L"a", false).empty());
+    ToolItem program = ToolFor(L"C:\\p.exe", false);
+    CHECK(without({program, Cmd(L"a")}, L"C:\\p.exe", false).size() == Order({program, Cmd(L"a")}).size());  // only commands
 }
 
 static void TestArguments() {
