@@ -279,6 +279,67 @@ static void TestCompare() {
     CHECK(DefaultAction(Diff::Blocked, SyncMode::MirrorRight) == SyncAction::None && NextAction(blocked) == SyncAction::None);
 }
 
+static void TestCompareLines() {
+    using A = SyncAction;
+    std::vector<CompareRow> rows;
+    auto add = [&](const wchar_t* rel, Diff d, bool dir = false) {
+        CompareRow r;
+        r.rel = rel;
+        r.diff = d;
+        const DWORD attr = dir ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+        if (d != Diff::RightOnly) r.left.attr = attr;
+        if (d != Diff::LeftOnly) r.right.attr = attr;
+        r.action = DefaultAction(d, SyncMode::Both);
+        rows.push_back(r);
+    };
+    add(L"a", Diff::LeftOnly); add(L"s", Diff::Same);
+    add(L"docs\\1", Diff::LeftNewer); add(L"docs\\2", Diff::RightOnly); add(L"docs\\3", Diff::Same);
+    add(L"docs\\deep\\er\\x", Diff::Differ);
+    add(L"docs2\\y", Diff::Same);
+    add(L"empty", Diff::LeftOnly, true);
+    add(L"new", Diff::LeftOnly, true); add(L"new\\n", Diff::LeftOnly); add(L"new\\sub", Diff::LeftOnly, true); add(L"new\\sub\\m", Diff::LeftOnly);
+    add(L"odd", Diff::Blocked, true);
+    auto show = [&](bool same, const std::set<wstring>& closed) {
+        wstring s;
+        for (auto& l : CompareLines(rows, same, closed))
+            s += std::to_wstring(l.depth) + l.rel + (l.row < 0 ? L"*" : L"") + (l.folder ? (l.open ? L"-" : L"+") + std::to_wstring(l.inside) : L"") + L" ";
+        return s;
+    };
+    const wstring tail = L"0empty 0new-3 1new\\n 1new\\sub-1 2new\\sub\\m 0odd ";
+    CHECK(show(false, {}) == L"0a 0docs*-3 1docs\\1 1docs\\2 1docs\\deep*-1 2docs\\deep\\er*-1 3docs\\deep\\er\\x " + tail);
+    CHECK(show(true, {}) == L"0a 0s 0docs*-4 1docs\\1 1docs\\2 1docs\\3 1docs\\deep*-1 2docs\\deep\\er*-1 3docs\\deep\\er\\x 0docs2*-1 1docs2\\y " + tail);
+    CHECK(show(false, {L"docs", L"docs\\deep", L"new\\sub"}) == L"0a 0docs*+3 0empty 0new-3 1new\\n 1new\\sub+1 0odd ");
+    CHECK(CompareLines({}, true, {}).empty());
+
+    auto line = [&](const wchar_t* rel) {
+        for (auto& l : CompareLines(rows, true, {})) if (l.rel == rel) return l;
+        return CompareLine{};
+    };
+    auto acts = [&](int from, int to) { wstring s; for (int i = from; i < to; ++i) s += L"-><LR"[(int)rows[i].action]; return s; };
+    CHECK(line(L"docs").mixed && line(L"docs").from == 2 && line(L"docs").to == 6);
+    CHECK(line(L"docs2").idle && line(L"odd").idle && !line(L"new").mixed && line(L"new").action == A::ToRight);
+    // a folder on both sides: to the right, to the left, nothing, and back; what is missing on a side is never deleted
+    const wstring others = acts(0, 2) + acts(6, (int)rows.size());
+    for (auto* s : {L">--> ", L"<<-< ", L"---- ", L"><-- "}) {
+        CycleAction(rows, line(L"docs"), SyncMode::Both);
+        CHECK(acts(2, 6) + L" " == s);
+    }
+    CHECK(others == acts(0, 2) + acts(6, (int)rows.size()));
+    rows[2].action = A::ToLeft;  // a choice of one's own: first back to the mode
+    CycleAction(rows, line(L"docs"), SyncMode::Both);
+    CHECK(acts(2, 6) == L"><--");
+    CycleAction(rows, line(L"docs\\deep"), SyncMode::Both);  // where the mode does nothing already
+    CHECK(acts(2, 6) == L"><->" && line(L"docs\\deep").action == A::ToRight);
+    // a folder on one side, as its own row
+    CycleAction(rows, line(L"new"), SyncMode::Both);
+    CHECK(acts(8, 12) == L"LLLL" && line(L"new").action == A::DeleteLeft);
+    CycleAction(rows, line(L"new\\n"), SyncMode::Both);
+    CHECK(acts(8, 12) == L"L-LL" && line(L"new").mixed && !line(L"new\\sub").mixed);
+    CycleAction(rows, line(L"docs2"), SyncMode::MirrorRight);
+    CycleAction(rows, line(L"odd"), SyncMode::MirrorRight);
+    CHECK(rows[6].action == A::None && rows[12].action == A::None);
+}
+
 static void Swap(std::string& s, const std::string& a, const std::string& b) {
     for (size_t i = 0; (i = s.find(a, i)) != std::string::npos; i += b.size()) s.replace(i, a.size(), b);
 }
@@ -811,6 +872,7 @@ int wmain() {
     TestSearch();
     TestRename();
     TestCompare();
+    TestCompareLines();
     TestZip();
     TestZipPassword();
     TestDeflate64();  // after it, for this one tells the program a password

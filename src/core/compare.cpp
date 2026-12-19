@@ -169,6 +169,85 @@ SyncAction NextAction(const CompareRow& r) {
     }
 }
 
+static bool Within(const std::wstring& rel, const std::wstring& folder) {
+    return rel.size() > folder.size() && rel[folder.size()] == L'\\' && rel.compare(0, folder.size(), folder) == 0;
+}
+static bool Settled(const CompareRow& r) { return r.diff == Diff::Same || r.diff == Diff::Blocked; }
+
+std::vector<CompareLine> CompareLines(const std::vector<CompareRow>& rows, bool same, const std::set<std::wstring>& closed) {
+    std::vector<CompareLine> v;
+    struct Level { std::wstring rel; int line; bool hides; };  // line: -1 when it is not shown itself
+    std::vector<Level> levels;
+    auto leave = [&](int row) {
+        if (levels.back().line >= 0) v[levels.back().line].to = row;
+        levels.pop_back();
+    };
+    auto add = [&](const std::wstring& rel, int row, int from, bool isFolder) {
+        int at = -1;
+        const bool open = !isFolder || !closed.count(rel), hidden = !levels.empty() && levels.back().hides;
+        if (!hidden) {
+            at = (int)v.size();
+            CompareLine l;
+            l.rel = rel;
+            l.row = row;
+            l.depth = (int)levels.size();
+            l.open = open;
+            l.from = l.to = from;
+            v.push_back(std::move(l));
+        }
+        if (isFolder) levels.push_back({rel, at, hidden || !open});
+    };
+    for (int i = 0; i < (int)rows.size(); ++i) {
+        const CompareRow& r = rows[i];
+        while (!levels.empty() && !Within(r.rel, levels.back().rel)) leave(i);
+        if (r.diff == Diff::Same && !same) continue;
+        for (size_t p = levels.empty() ? 0 : levels.back().rel.size() + 1; (p = r.rel.find(L'\\', p)) != std::wstring::npos; ++p)
+            add(r.rel.substr(0, p), -1, i, true);
+        for (auto& l : levels)
+            if (l.line >= 0) { v[l.line].folder = true; ++v[l.line].inside; }
+        add(r.rel, i, i + 1, r.isDir());
+    }
+    while (!levels.empty()) leave((int)rows.size());
+    MarkLines(rows, v);
+    return v;
+}
+
+void MarkLines(const std::vector<CompareRow>& rows, std::vector<CompareLine>& lines) {
+    for (auto& l : lines) {
+        l.mixed = false;
+        l.idle = l.row < 0 || Settled(rows[l.row]);
+        l.action = l.row < 0 ? SyncAction::None : rows[l.row].action;
+        for (int i = l.from; i < l.to && !l.mixed; ++i) {
+            if (Settled(rows[i])) continue;
+            if (l.idle) l.action = rows[i].action;
+            else l.mixed = l.action != rows[i].action;
+            l.idle = false;
+        }
+    }
+}
+
+void CycleAction(std::vector<CompareRow>& rows, const CompareLine& line, SyncMode mode) {
+    if (line.row >= 0) {
+        const SyncAction a = rows[line.row].action = NextAction(rows[line.row]);
+        for (int i = line.from; i < line.to; ++i) if (!Settled(rows[i])) rows[i].action = a;
+        return;
+    }
+    auto want = [&](const CompareRow& r, int step) {
+        if (Settled(r) || step == 3) return SyncAction::None;
+        if (!step) return DefaultAction(r.diff, mode);
+        return step == 1 ? r.left.exists() ? SyncAction::ToRight : SyncAction::None : r.right.exists() ? SyncAction::ToLeft : SyncAction::None;
+    };
+    auto is = [&](int step) {
+        for (int i = line.from; i < line.to; ++i) if (rows[i].action != want(rows[i], step)) return false;
+        return true;
+    };
+    int now = 0;
+    while (now < 4 && !is(now)) ++now;
+    int next = now == 4 ? 0 : (now + 1) % 4;  // a choice made file by file goes back to what the mode says
+    for (int n = 0; n < 3 && is(next); ++n) next = (next + 1) % 4;
+    for (int i = line.from; i < line.to; ++i) rows[i].action = want(rows[i], next);
+}
+
 std::vector<SyncOp> PlanSync(const std::vector<CompareRow>& rows, const std::wstring& left, const std::wstring& right) {
     std::vector<SyncOp> ops;
     auto deletes = [](SyncAction a) { return a == SyncAction::DeleteLeft || a == SyncAction::DeleteRight; };
