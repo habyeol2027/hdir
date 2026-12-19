@@ -823,7 +823,7 @@ private:
         Place(pickR_, x + each + S(12) + each - dots, y, dots, e);
         Place(go_, right - bw, y - 1, bw, S(28));
         y += S(36);
-        int pw = ButtonWidth(prev_, 86), nw = ButtonWidth(next_, 86), sw = ButtonWidth(swap_, 100), vw = ButtonWidth(save_, 86);
+        int pw = ButtonWidth(prev_, 86), nw = ButtonWidth(next_, 86), sw = ButtonWidth(swap_, 100), vw = ButtonWidth(save_, 86, {kSave[0], kSave[1], kSave[2], kSave[3]});
         Place(prev_, x, y, pw, S(27));
         Place(next_, x + pw + S(6), y, nw, S(27));
         Place(swap_, right - sw, y, sw, S(27));
@@ -950,10 +950,11 @@ private:
         view_.empty = Explain(view_.data());
     }
     void Dirty() {
-        const bool now = view_.edits().Changed(0) || view_.edits().Changed(1);
+        const int now = view_.edits().Changed(0) + 2 * view_.edits().Changed(1);
         if (now == dirty_) return;
         dirty_ = now;
-        EnableWindow(save_, now);
+        SetLabel(save_, kSave[now]);  // says which file will be written
+        EnableWindow(save_, now != 0);
         UpdateTitle();
     }
     bool Shortcut(WPARAM key) override {
@@ -1062,7 +1063,9 @@ private:
     Check only_, space_, case_, edit_;
     DiffView view_;
     DiffOptions opt_;
-    bool running_ = false, again_ = false, dirty_ = false;
+    bool running_ = false, again_ = false;
+    static constexpr Msg kSave[] = {Mark(L"Save"), Mark(L"Save left"), Mark(L"Save right"), Mark(L"Save both")};
+    int dirty_ = 0;  // 1: the left one is not saved, 2: the right one
     unsigned run_ = 0;
     int changed_ = 0, onlyL_ = 0, onlyR_ = 0;
     std::shared_ptr<std::atomic<bool>> stop_;
