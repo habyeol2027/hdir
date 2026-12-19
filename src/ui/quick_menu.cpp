@@ -77,7 +77,7 @@ static std::wstring Escaped(std::wstring s) {
     return s;
 }
 
-bool QuickMenu(HWND owner, POINT corner, ToolItems& own, const std::function<void(const ToolItem&)>& open) {
+bool QuickMenu(HWND owner, const RECT& button, ToolItems& own, const std::function<void(const ToolItem&)>& open) {
     enum { ADD = 1, BUILTIN = 100, OWN = 200, REMOVE = 300 };
     std::vector<HBITMAP> pictures;
     HMENU m = CreatePopupMenu(), away = CreatePopupMenu();
@@ -104,7 +104,7 @@ bool QuickMenu(HWND owner, POINT corner, ToolItems& own, const std::function<voi
     AppendMenuW(m, MF_STRING | (own.size() < kMaxQuick ? 0 : MF_GRAYED), ADD, (std::wstring(Tr(L"Add a program")) + L"…").c_str());
     if (own.empty()) DestroyMenu(away);
     else AppendMenuW(m, MF_POPUP, (UINT_PTR)away, Tr(L"Remove from the quick menu"));
-    size_t id = (size_t)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_BOTTOMALIGN, corner.x, corner.y, 0, owner, nullptr);
+    size_t id = (size_t)ButtonMenu(m, owner, owner, button, TPM_RIGHTALIGN | TPM_BOTTOMALIGN);
     DestroyMenu(m);
     for (HBITMAP b : pictures) DeleteObject(b);
 

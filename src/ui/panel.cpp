@@ -846,7 +846,7 @@ static std::wstring ShortPath(const std::wstring& p) {
     return p.substr(0, 10) + L"…" + p.substr(cut == std::wstring::npos ? p.size() - 36 : cut);
 }
 
-void Panel::FavouritesMenu(const POINT* at) {
+void Panel::FavouritesMenu(const RECT* button) {
     HMENU m = CreatePopupMenu();
     for (size_t i = 0; i < g.favs.size(); ++i)
         AppendMenuW(m, MF_STRING, i + 1, ((i < 9 ? L"&" + std::to_wstring(i + 1) + L"  " : L"    ") + MenuText(g.favs[i].label) + L"\t" + MenuText(ShortPath(g.favs[i].path))).c_str());
@@ -855,15 +855,14 @@ void Panel::FavouritesMenu(const POINT* at) {
     AppendMenuW(m, MF_STRING, 1000, fav ? Tr(L"&Remove the open folder from the favorites") : Tr(L"&Add the open folder to the favorites"));
     POINT p{S(5), HeadH()};
     ClientToScreen(hwnd_, &p);
-    if (at) p = *at;
-    int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
+    int id = button ? ButtonMenu(m, hwnd_, g.main, *button) : TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
     SetFocus(list_.hwnd());
     if (id == 1000) ToggleFavourite(path());
     else if (id) Go(std::wstring(g.favs[id - 1].path));
 }
 
-void Panel::RecentMenu(const POINT* at) {
+void Panel::RecentMenu(const RECT* button) {
     HMENU m = CreatePopupMenu();
     int n = 0;
     for (size_t i = 0; i < g.recent.size(); ++i) {
@@ -876,8 +875,7 @@ void Panel::RecentMenu(const POINT* at) {
     AppendMenuW(m, MF_STRING, 1000, Tr(L"&Clear the recent folders"));
     POINT p{S(5), HeadH()};
     ClientToScreen(hwnd_, &p);
-    if (at) p = *at;
-    int id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
+    int id = button ? ButtonMenu(m, hwnd_, g.main, *button) : TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
     SetFocus(list_.hwnd());
     if (id == 1000) {
@@ -992,10 +990,7 @@ void Panel::DriveMenu() {
     }
     add(CONNECT, Keyed(std::wstring(Tr(L"Connect to a server")) + L"…", L"Ctrl+Shift+F"), StockIcon(SIID_SERVER));
     if (remote() && !parked()) AppendMenuW(menu, MF_STRING, DISCONNECT, Tr(L"Disconnect from the server"));
-    RECT r = btns_.Find(ID_DRIVE)->rc;
-    POINT p{r.left, r.bottom + S(2)};
-    ClientToScreen(hwnd_, &p);
-    int id = TrackPopupMenu(menu, TPM_RETURNCMD, p.x, p.y, 0, hwnd_, nullptr);
+    int id = ButtonMenu(menu, hwnd_, hwnd_, btns_.Find(ID_DRIVE)->rc);
     DestroyMenu(menu);
     for (HBITMAP b : pictures) DeleteObject(b);
     SetFocus(list_.hwnd());

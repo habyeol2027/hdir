@@ -178,7 +178,7 @@ size_t Toolbar::SlotAt(int x) const {
 bool Toolbar::Down(POINT p) {
     const Button* b = row_.Hit(p);
     if (b && b->id == kMore) { Overflow(); return false; }
-    if (b && b->id == kAdd) { Menu({b->rc.left, b->rc.bottom + S(2)}); return false; }
+    if (b && b->id == kAdd) { const RECT r = b->rc; Menu({}, &r); return false; }
     pressed_ = ItemAt(p);
     start_ = p;
     return pressed_ >= 0;
@@ -234,9 +234,7 @@ void Toolbar::Overflow() {
         AppendMenuW(m, MF_STRING | (o && isOn(o->id) ? MF_CHECKED : 0), i + 1,
                     (o && !o->keys.empty() ? Keyed(Escaped(NameOf(items[i])), Tr(o->keys)) : Escaped(NameOf(items[i]))).c_str());
     }
-    POINT p{row_.Find(kMore)->rc.right, area_.bottom + S(2)};
-    ClientToScreen(hwnd_, &p);
-    int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTALIGN, p.x, p.y, 0, hwnd_, nullptr);
+    int id = ButtonMenu(m, hwnd_, hwnd_, row_.Find(kMore)->rc, TPM_RIGHTALIGN);
     DestroyMenu(m);
     if (id) Run((size_t)id - 1);
 }
@@ -322,7 +320,7 @@ void Toolbar::PickProgram(size_t at) {
     if (!file.empty()) Insert(at, ToolFor(file, false));
 }
 
-void Toolbar::Menu(POINT p) {
+void Toolbar::Menu(POINT p, const RECT* button) {
     enum { NAME = 1, SHOWNAME, PASS, ARGS, REMOVE, PROGRAM, SEPARATOR, RESET, VISIBLE, OFFER = 100 };
     row_.MouseLeave();
     int i = visible ? ItemAt(p) : -1;
@@ -375,7 +373,7 @@ void Toolbar::Menu(POINT p) {
         AppendKeyed(m, MF_STRING | MF_GRAYED, 0, Tr(L"To remove a button, right-click it"), 0);
     }
     ClientToScreen(hwnd_, &p);
-    int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
+    int id = button ? ButtonMenu(m, hwnd_, hwnd_, *button) : TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
     switch (id) {
         case 0: return;

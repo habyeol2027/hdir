@@ -159,6 +159,17 @@ HBITMAP MenuPicture(int icon) {
     return b;
 }
 
+int ButtonMenu(HMENU m, HWND owner, HWND at, RECT b, UINT align) {
+    MapWindowPoints(at, nullptr, (POINT*)&b, 2);
+    int id = TrackPopupMenu(m, TPM_RETURNCMD | align, align & TPM_RIGHTALIGN ? b.right : b.left,
+                            align & TPM_BOTTOMALIGN ? b.top - S(2) : b.bottom + S(2), 0, owner, nullptr);
+    // A click outside closes a menu, and still goes to what is there. On the button it would open the menu again.
+    MSG click;
+    if (!id && PeekMessageW(&click, nullptr, WM_LBUTTONDOWN, WM_LBUTTONDBLCLK, PM_NOREMOVE) && click.message != WM_LBUTTONUP && PtInRect(&b, click.pt))
+        PeekMessageW(&click, nullptr, click.message, click.message, PM_REMOVE);
+    return id;
+}
+
 constexpr ULONG_PTR kMenuKey = 0x48440000;  // in the data of the item, with the letter
 
 void AppendKeyed(HMENU m, UINT flags, UINT_PTR id, std::wstring text, wchar_t key) {

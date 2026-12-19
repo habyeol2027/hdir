@@ -47,7 +47,7 @@ public:
     void DragLeave();
     void Drop(const Names& files);
 
-    void Menu(POINT p);
+    void Menu(POINT p, const RECT* button = nullptr);  // button: the one it belongs to, instead of a point
     std::wstring NameOf(const core::ToolItem& t) const;
     RECT RectOf(int id) const;  // of the button of a command; empty: it is not shown
 
