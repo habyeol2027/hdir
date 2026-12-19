@@ -102,7 +102,6 @@ void ButtonRow::Paint(HDC dc) const {
     for (size_t i = 0; i < items.size(); ++i) {
         const Button& b = items[i];
         if (b.rc.right <= b.rc.left) continue;
-        COLORREF c = color(b);
         if (b.checked) Round(dc, b.rc, t.accentBg, t.accentBg);
         else if ((int)i == hot_ && b.enabled) Round(dc, b.rc, t.inactiveBg, t.inactiveBg);
         RECT r = b.rc;
@@ -114,10 +113,6 @@ void ButtonRow::Paint(HDC dc) const {
                 RECT q = r;
                 q.right = q.left + S(18);
                 icon(b, q, DT_LEFT | DT_NOCLIP);
-                if (b.bar) {
-                    int mid = (r.top + r.bottom) / 2, x = b.bar > 0 ? q.left + S(17) : q.left - S(2);
-                    Fill(dc, {x, mid - S(7), x + std::max(1, S(1)), mid + S(7)}, c);
-                }
                 r.left += b.picture ? b.size.cx + S(6) : S(23);
             }
             Text(dc, b.text, r, b.enabled && (!b.glyph || b.checked) ? t.text : t.dim, g.font);

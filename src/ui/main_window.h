@@ -125,6 +125,7 @@ private:
     core::ToolItems quickItems_;  // the user's own in the quick menu
     DropTarget toolDrop_;
     RECT status_{};
+    int target_ = -2;  // what the copy and move buttons show: 0 to the right, 1 to the left, -1 no panel there
     int captionHot_ = 0, captionDown_ = 0;  // the one of the caption buttons under the mouse, and the one pressed
     bool lit_ = true;                       // the window is the active one
     std::wstring message_, pattern_ = L"*.*";

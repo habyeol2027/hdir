@@ -215,9 +215,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     SetRemoteAsker([main = hwnd_](RemoteAsk& a) { SendMessageW(main, WM_APP_REMOTE, 0, (LPARAM)&a); });
     btns_.Attach(hwnd_);
     btns_.items = {{C_MENU, 0xE700, L"", L""},     {C_BACK, 0xE72B, L"", L""},     {C_FWD, 0xE72A, L"", L""}, {C_UP, 0xE74A, L"", L""},
-                   {C_REFRESH, 0xE72C, L"", L""},  {C_FIND, 0xE721, L"", L""},     {C_VIEW, 0xE890, L"F3", L""},
-                   {C_EDIT, 0xE70F, L"F4", L""},   {C_COPY, 0xE8C8, L"F5", L""},   {C_MOVE, 0xE72A, L"F6", L""}, {C_NEWDIR, 0xE8F4, L"F7", L""},
-                   {C_DELETE, 0xE74D, L"F8", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
+                   {C_REFRESH, 0xE72C, L"", L""},  {C_FIND, 0xE721, L"", L""},
+                   {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
     Tips();
     InitToolbar();
 
@@ -292,13 +291,10 @@ void MainWindow::SetUpLower() {
     }
 }
 
-// Those of the copy and move buttons depend on the active panel: see UpdateButtons.
 void MainWindow::Tips() {
     const struct { int id; std::wstring tip; } tips[] = {
         {C_MENU, Tip(Tr(L"Menu"), L"F10")},
         {C_FIND, Tip(Tr(L"Find files and folders"), L"Ctrl+Shift+P")},
-        {C_VIEW, Tip(Tr(L"View"), L"F3")},           {C_EDIT, Tip(Tr(L"Edit"), L"F4")},
-        {C_NEWDIR, Tip(Tr(L"New folder"), L"F7")},   {C_DELETE, Tip(Tr(L"Delete"), L"F8")},
         {C_CANCEL_JOBS, Tr(L"Cancel the operation")}, {C_QUICK_MENU, Tr(L"Quick menu")}};
     for (auto& t : tips) btns_.Find(t.id)->tip = t.tip;
     for (auto& k : kMoves) btns_.Find(k.id)->tip = Tip(Tr(k.title), Tr(k.keys));
@@ -514,16 +510,9 @@ void MainWindow::UpdateButtons() {
     btns_.Find(C_BACK)->enabled = cur().CanBack();
     btns_.Find(C_FWD)->enabled = cur().CanForward();
     btns_.Find(C_UP)->enabled = cur().CanUp();
-    Button *m = btns_.Find(C_MOVE), *copy = btns_.Find(C_COPY);
-    bool left = grid_.active & 1, none = !other();
-    m->enabled = copy->enabled = !none;
-    m->glyph = left ? 0xE72B : 0xE72A;
-    m->bar = left ? -1 : 1;
-    std::wstring tip = none ? Tr(L"There is no panel beside this one.") : Tip(left ? Tr(L"Move to the left") : Tr(L"Move to the right"), L"F6");
-    if (m->tip != tip) {
-        m->tip = tip;
-        copy->tip = none ? tip : Tip(left ? Tr(L"Copy to the left") : Tr(L"Copy to the right"), L"F5");
-        btns_.UpdateTips();
+    int target = !other() ? -1 : grid_.active & 1;
+    if (target != target_) {
+        target_ = target;
         toolbar_.UpdateLooks();
     }
     std::wstring title = LeafName(cur().path()) + L" - HDir";
@@ -579,14 +568,8 @@ void MainWindow::Layout() {
     btns_.Find(C_FIND)->rc = {end, y, end + S(34), y + h};
 
     int by = CH - BottomH() + S(3), bh = S(26);
-    x = S(10);
-    for (int id : {C_VIEW, C_EDIT, C_COPY, C_MOVE, C_NEWDIR, C_DELETE}) {
-        if (id == C_COPY || id == C_DELETE) x += S(13);  // room for a separator
-        btns_.Find(id)->rc = {x, by, x + S(56), by + bh};
-        x += S(58);
-    }
     btns_.Find(C_QUICK_MENU)->rc = {CW - S(42), by, CW - S(10), by + bh};
-    status_ = {x + S(12), by, CW - S(54), by + bh};
+    status_ = {S(14), by, CW - S(54), by + bh};
     btns_.Find(C_CANCEL_JOBS)->rc = {};
     if (jobs_.busy()) {
         btns_.Find(C_CANCEL_JOBS)->rc = {CW - S(78), by, CW - S(46), by + bh};
@@ -633,7 +616,6 @@ void MainWindow::Paint() {
     auto line = [&](int x, const RECT& b) { Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border); };
     if (toolbar_.visible) line(barLeft_ + S(3), btns_.Find(C_MENU)->rc);
     if (toolbar_.visible) line(btns_.Find(C_FIND)->rc.left - S(6), btns_.Find(C_FIND)->rc);
-    for (int id : {C_COPY, C_DELETE}) line(btns_.Find(id)->rc.left - S(8), btns_.Find(id)->rc);
     for (int hit : {HTMINBUTTON, HTMAXBUTTON, HTCLOSE}) {
         RECT b = CaptionButton(hit);
         bool hot = hit == captionHot_, red = hot && hit == HTCLOSE;
@@ -647,7 +629,7 @@ void MainWindow::Paint() {
         bar.right = bar.left + (int)((bar.right - bar.left) * jobs_.Fraction());
         Fill(p.dc, bar, t.accent);
     }
-    Text(p.dc, StatusText(), status_, message_.empty() ? t.dim : t.text, g.font, DT_RIGHT);
+    Text(p.dc, StatusText(), status_, message_.empty() ? t.dim : t.text, g.font);
 }
 
 void MainWindow::Restyle(UINT oldDpi) {
@@ -879,7 +861,7 @@ void MainWindow::InitToolbar() {
         else cur().RecentMenu(&b);
     };
     toolbar_.isOn = [this](int id) { return IsOn(id); };
-    toolbar_.look = [this](int id) -> Toolbar::Look {  // as the buttons of the bottom row
+    toolbar_.look = [this](int id) -> Toolbar::Look {  // copy and move show where to
         if (id != C_COPY && id != C_MOVE) return {};
         const bool left = grid_.active & 1;
         if (!other()) return {Tr(L"There is no panel beside this one."), left, true};
