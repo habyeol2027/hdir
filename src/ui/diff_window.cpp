@@ -342,7 +342,8 @@ private:
     }
     void Type(const std::wstring& s) { Change(std::min(caret_, mark_), std::max(caret_, mark_), s); }
     void Change(Pos from, Pos to, const std::wstring& s) {
-        if (!edit_ || !CanEdit(side_) || (from == to && s.empty())) return;
+        if (!edit_ || (from == to && s.empty())) return;
+        if (!CanEdit(side_)) { MessageBeep(MB_OK); return; }  // a document, for example
         if (to < from) std::swap(from, to);
         caret_ = mark_ = edits_.Replace(side_, from, to, s);
         for (int i = from.line; i <= caret_.line && i < (int)LinesOf(side_).size(); ++i) cells_ = std::max(cells_, Cells(LinesOf(side_)[i]));
@@ -855,7 +856,8 @@ private:
                 const bool on = IsOn(edit_);
                 view_.Fold(!on && IsOn(only_));  // what is out of sight is not to be changed
                 view_.SetEdit(on);
-                for (HWND h : {only_.box, only_.label}) EnableWindow(h, !on);
+                EnableWindow(only_.box, !on);
+                InvalidateRect(only_.label, nullptr, TRUE);
                 SetFocus(view_.hwnd());
                 break;
             }
@@ -870,7 +872,7 @@ private:
                 std::wstring a = TextOf(leftE_), b = TextOf(rightE_);
                 SetWindowTextW(leftE_, b.c_str());
                 SetWindowTextW(rightE_, a.c_str());
-                if (!a.empty() && !b.empty()) Compare();
+                if (!a.empty() && !b.empty()) Run(b, a);
                 break;
             }
         }
@@ -896,7 +898,9 @@ private:
     void Compare() {
         std::wstring l = TextOf(leftE_), r = TextOf(rightE_);
         if (l.empty() || r.empty()) return Status(Tr(L"Choose the two files to compare."), true);
-        if (!MayClose()) return;
+        if (MayClose()) Run(l, r);
+    }
+    void Run(const std::wstring& l, const std::wstring& r) {
         view_.Lock(true);
         left_ = NormalizePath(l, ParentPath(left_));
         right_ = NormalizePath(r, ParentPath(right_));
@@ -1006,10 +1010,7 @@ private:
         for (int i = 0; i < 2; ++i) if (view_.edits().Changed(i)) text += L"\n" + (i ? shownR_ : shownL_);
         const int a = Ask(text, Tr(L"Save"), Tr(L"Don't save"));
         if (a == IDOK) return Save();
-        if (a != IDNO) return false;
-        for (int i : {0, 1}) view_.edits().Saved(i);  // given up
-        Dirty();
-        return true;
+        return a == IDNO;  // they are still there as long as the window is
     }
 
     // What is shown instead of the lines, if anything.

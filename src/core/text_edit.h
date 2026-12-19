@@ -34,7 +34,7 @@ public:
 private:
     struct Line { std::wstring text; LineSource source; };
     struct Step {
-        unsigned id, group;
+        unsigned id;
         int side, at;
         std::vector<Line> before, after;
         Pos from, to;      // the caret before and after

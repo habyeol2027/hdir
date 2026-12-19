@@ -537,7 +537,9 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_CTLCOLORBTN:
         case WM_CTLCOLOREDIT: {
             COLORREF bg = m == WM_CTLCOLOREDIT ? t.surface : t.window;
-            SetTextColor((HDC)w, t.text);
+            const int id = GetDlgCtrlID((HWND)l);  // a label goes with its check box
+            HWND box = m == WM_CTLCOLORSTATIC && id >= 1000 && id < 3000 ? GetDlgItem(hwnd_, id - 1000) : nullptr;
+            SetTextColor((HDC)w, box && !IsWindowEnabled(box) ? t.dim : t.text);
             SetBkColor((HDC)w, bg);
             SetDCBrushColor((HDC)w, bg);
             return (LRESULT)GetStockObject(DC_BRUSH);
@@ -559,6 +561,7 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             if (!built_) return 0;
             if (id >= 1000 && id < 3000 && code == STN_CLICKED && l) {
                 HWND box = GetDlgItem(hwnd_, id - 1000);
+                if (box && !IsWindowEnabled(box)) return 0;
                 if (box) SendMessageW(box, BM_CLICK, 0, 0);
             } else if (code == EN_CHANGE && l) {
                 Edited(id);

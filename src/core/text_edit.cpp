@@ -92,7 +92,7 @@ void TextEdits::Do(Step s) {
 TextEdits::Pos TextEdits::Replace(int side, Pos from, Pos to, const std::wstring& text) {
     if (to < from) std::swap(from, to);
     TextSide& s = Side(side);
-    Step st{0, ++ids_, side, from.line, {}, {}, to, {}, false};
+    Step st{0, side, from.line, {}, {}, to, {}, false};
     if (!s.lines.empty()) st.before = Lines(side, from.line, to.line - from.line + 1);
     const std::wstring head = st.before.empty() ? L"" : st.before.front().text.substr(0, from.col),
                        tail = st.before.empty() ? L"" : st.before.back().text.substr(to.col);
@@ -121,41 +121,35 @@ TextEdits::Pos TextEdits::Replace(int side, Pos from, Pos to, const std::wstring
 
 bool TextEdits::CopyRows(int first, int last, bool toRight) {
     const int to = toRight;
-    const unsigned group = ++ids_;
-    bool any = false;
-    last = std::min(last, (int)c_.rows.size());
-    for (int b = last; b > first;) {  // from the bottom up, so that the rows above stay where they are
-        if (c_.rows[b - 1].same) { --b; continue; }
-        int a = b;
-        while (a > first && !c_.rows[a - 1].same) --a;
-        Step st{0, group, to, 0, {}, {}, {}, {}, false};
-        for (int i = a; i-- > 0;) if (int x = Of(c_.rows[i], to); x >= 0) { st.at = x + 1; break; }
-        for (int i = a; i < b; ++i) {
-            const int x = Of(c_.rows[i], !to), y = Of(c_.rows[i], to);
-            if (y >= 0) st.before.push_back(Lines(to, y, 1)[0]);
-            if (x < 0) continue;
-            Line l{Side(!to).lines[x], {}};
-            const LineEnd e = Side(!to).source[x].end;
-            l.source.end = y >= 0 ? Side(to).source[y].end : e == LineEnd::None || e == LineEnd::Piece ? e : Side(to).eol;
-            st.after.push_back(std::move(l));
-        }
-        st.from = st.to = {st.at, 0};
-        Do(std::move(st));
-        any = true;
-        b = a;
+    const auto& rows = c_.rows;
+    last = std::min(last, (int)rows.size());
+    while (first < last && rows[first].same) ++first;
+    while (last > first && rows[last - 1].same) --last;
+    if (first >= last) return false;
+    // One change for all of them, with the equal lines between: many single ones would take long.
+    Step st{0, to, 0, {}, {}, {}, {}, false};
+    for (int i = first; i-- > 0;) if (int x = to ? rows[i].right : rows[i].left; x >= 0) { st.at = x + 1; break; }
+    for (int i = first; i < last; ++i) {
+        const int x = toRight ? rows[i].left : rows[i].right, y = toRight ? rows[i].right : rows[i].left;
+        if (y >= 0) st.before.push_back({Side(to).lines[y], Side(to).source[y]});
+        if (rows[i].same) { st.after.push_back(st.before.back()); continue; }
+        if (x < 0) continue;
+        Line l{Side(!to).lines[x], {}};
+        const LineEnd e = Side(!to).source[x].end;
+        l.source.end = y >= 0 ? Side(to).source[y].end : e == LineEnd::None || e == LineEnd::Piece ? e : Side(to).eol;
+        st.after.push_back(std::move(l));
     }
-    return any;
+    st.from = st.to = {st.at, 0};
+    Do(std::move(st));
+    return true;
 }
 
 bool TextEdits::Walk(bool back, int& side, Pos& caret) {
     if (back ? !done_ : done_ == steps_.size()) return false;
-    const unsigned group = steps_[back ? done_ - 1 : done_].group;
-    while (back ? done_ > 0 && steps_[done_ - 1].group == group : done_ < steps_.size() && steps_[done_].group == group) {
-        const Step& s = steps_[back ? --done_ : done_++];
-        Put(s.side, s.at, (back ? s.after : s.before).size(), back ? s.before : s.after);
-        side = s.side;
-        caret = back ? s.from : s.to;
-    }
+    const Step& s = steps_[back ? --done_ : done_++];
+    Put(s.side, s.at, (back ? s.after : s.before).size(), back ? s.before : s.after);
+    side = s.side;
+    caret = back ? s.from : s.to;
     return true;
 }
 
