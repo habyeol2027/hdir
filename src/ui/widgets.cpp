@@ -25,6 +25,17 @@ Painter::~Painter() {
     EndPaint(hwnd_, &ps_);
 }
 
+COLORREF Mix(COLORREF a, COLORREF b, int percent) {
+    auto m = [&](int x, int y) { return x + (y - x) * percent / 100; };
+    return RGB(m(GetRValue(a), GetRValue(b)), m(GetGValue(a), GetGValue(b)), m(GetBValue(a), GetBValue(b)));
+}
+COLORREF SideTone(bool left, bool right) {
+    if (left && right) return g.th.accent;
+    if (left) return g.th.dark ? RGB(255, 100, 110) : RGB(220, 50, 47);
+    return g.th.dark ? RGB(80, 200, 120) : RGB(30, 150, 70);
+}
+COLORREF SideBack(COLORREF tone) { return Mix(g.th.surface, tone, g.th.dark ? 22 : 12); }
+
 void Fill(HDC dc, const RECT& r, COLORREF c) {
     SetDCBrushColor(dc, c);
     FillRect(dc, &r, (HBRUSH)GetStockObject(DC_BRUSH));

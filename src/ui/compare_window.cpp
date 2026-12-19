@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <thread>
 
 #include "core/dir_listing.h"
@@ -8,6 +9,7 @@
 #include "ui/dialog.h"
 #include "ui/tool_window.h"
 #include "ui/tools.h"
+#include "ui/widgets.h"
 
 namespace ui {
 using namespace core;
@@ -18,7 +20,10 @@ constexpr UINT WM_COMPARED = WM_APP + 1;
 enum { M_LEFT = 100, M_RIGHT, M_SUB, M_CONTENT, M_SAME, M_MODE, M_COMPARE, M_SYNC };
 const std::vector<Msg> kModes{Mark(L"Both ways: the newer files win"), Mark(L"Left → right: copy newer files only"), Mark(L"Left ← right: copy newer files only"),
                               Mark(L"Make the right like the left (deletes too)"), Mark(L"Make the left like the right (deletes too)")};
+constexpr int kAction = 3;  // the column between the two sides
 constexpr const wchar_t* kDrop = L"  ▾";
+
+std::wstring Leaf(const std::wstring& rel) { return rel.substr(rel.rfind(L'\\') + 1); }  // LeafName is for whole paths
 
 struct Live {
     std::atomic<bool> cancel{false};
@@ -36,7 +41,7 @@ public:
                   std::function<void(const std::vector<SyncOp>&, std::function<void()>)> run)
         : left_(l), right_(r), run_(std::move(run)) {
         all_.push_back(this);
-        Create(1060, 640);
+        Create(1160, 680);
         Compare();
     }
     ~CompareWindow() override {
@@ -60,45 +65,81 @@ private:
         same_ = AddCheck(M_SAME, Mark(L"Show equal files too"), false);
         syncB_ = Button(M_SYNC, Mark(L"Synchronize"));
         EnableWindow(syncB_, FALSE);
-        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT},       {Mark(L"Size left"), 80, DT_RIGHT}, {Mark(L"Date left"), 125, DT_LEFT},
-                         {Mark(L"Action"), 76, DT_CENTER},    {Mark(L"Size right"), 84, DT_RIGHT}, {Mark(L"Date right"), 125, DT_LEFT}};
-        grid_.text = [this](int i, int c) { return Cell(rows_[shown_[i]], c); };
+        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {Mark(L"Action"), 80, DT_CENTER, true},
+                         {Mark(L"Name"), 0, DT_LEFT, true}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}};
+        grid_.text = [this](int i, int c) { return c == kAction ? ActionText(lines_[i]) : Cell(lines_[i], c > kAction, c % (kAction + 1)); };
         grid_.color = [this](int i, int c) {
-            const CompareRow& r = rows_[shown_[i]];
-            const COLORREF red = g.th.dark ? RGB(255, 153, 164) : RGB(196, 43, 28);
-            if (c == 3) return r.action == SyncAction::DeleteLeft || r.action == SyncAction::DeleteRight ? red : g.th.accent;
+            const CompareLine& l = lines_[i];
+            if (c == kAction) {
+                if (l.idle || l.mixed) return g.th.dim;
+                return l.action == SyncAction::DeleteLeft || l.action == SyncAction::DeleteRight ? SideTone(true, false) : g.th.accent;
+            }
+            if (l.row < 0) return c % (kAction + 1) ? g.th.dim : g.th.text;
+            const CompareRow& r = rows_[l.row];
             if (r.diff == Diff::Same) return g.th.dim;
-            if ((c == 2 && r.diff == Diff::LeftNewer) || (c == 5 && r.diff == Diff::RightNewer)) return g.th.accent;
-            return c ? g.th.dim : g.th.text;
+            if ((c == 2 && r.diff == Diff::LeftNewer) || (c == 6 && r.diff == Diff::RightNewer)) return g.th.accent;
+            return c % (kAction + 1) ? g.th.dim : g.th.text;
         };
-        grid_.icon = [this](int i) {
-            const CompareRow& r = rows_[shown_[i]];
+        grid_.back = [this](int i, int c) {
+            const CompareLine& l = lines_[i];
+            if (c == kAction || l.row < 0) return g.th.surface;
+            const CompareRow& r = rows_[l.row];
+            if (!(c > kAction ? r.right : r.left).exists()) return g.th.window;
+            return r.diff == Diff::Same || r.diff == Diff::Blocked ? g.th.surface : SideBack(SideTone(r.left.exists(), r.right.exists()));
+        };
+        grid_.lead = [this](int i, int c) {
+            const CompareLine& l = lines_[i];
+            Grid::Lead a{l.depth, -1, !l.folder ? 0 : l.open ? 1 : -1};
+            if (c % (kAction + 1)) return a;
+            const FileInfo* f = l.row < 0 ? nullptr : c ? &rows_[l.row].right : &rows_[l.row].left;
+            if (f && !f->exists()) return a;
             Entry e;
-            e.name = LeafName(r.rel);
-            e.attr = r.isDir() ? FILE_ATTRIBUTE_DIRECTORY : 0;
-            return IconFor(e);
+            e.name = Leaf(l.rel);
+            e.attr = !f || f->isDir() ? FILE_ATTRIBUTE_DIRECTORY : 0;
+            a.icon = IconFor(e);
+            return a;
         };
-        grid_.onClick = [this](int i, int c) { if (c == 3) Cycle(i); };
+        // A double click on a folder comes as two clicks and an opening, and so changes it once.
+        grid_.onClick = [this](int i, int c) {
+            clicked_ = c;
+            if (c == kAction) Cycle(i);
+            else if (c % (kAction + 1) == 0) Fold(i, !lines_[i].open);
+        };
         grid_.onOpen = [this](int i) {
-            const CompareRow& r = rows_[shown_[i]];
+            const CompareLine l = lines_[i];
+            if (clicked_ == kAction) return;  // quick clicks to change it
+            if (l.folder) return Fold(i, !l.open);
+            if (l.row < 0) return;
+            const CompareRow& r = rows_[l.row];
             if (!r.left.exists() || !r.right.exists() || r.isDir()) return;
             OpenTextCompare(JoinPath(left_, r.rel), JoinPath(right_, r.rel));
         };
-        grid_.onKey = [this](int i, WPARAM k) { if (k == VK_SPACE) Cycle(i); return k == VK_SPACE; };
+        grid_.onKey = [this](int i, WPARAM k) {
+            clicked_ = -1;
+            const CompareLine l = lines_[i];
+            if (k == VK_SPACE) Cycle(i);
+            else if (k == VK_RIGHT) { if (l.folder) Fold(i, true); }
+            else if (k == VK_LEFT) {  // closes it, or goes to the folder it is in
+                if (l.folder && l.open) Fold(i, false);
+                else for (int p = i; l.depth && p-- > 0;) if (lines_[p].depth < l.depth) { grid_.Select(p); break; }
+            } else return false;
+            return true;
+        };
         grid_.Create(hwnd_);
     }
 
-    std::wstring Cell(const CompareRow& r, int c) {
-        switch (c) {
-            case 0: return r.rel;
-            case 1: return !r.left.exists() ? L"" : r.left.isDir() ? Tr(L"Folder") : FormatSize(r.left.size);
-            case 2: return r.left.exists() ? Date(r.left.mtime) : L"";
-            case 4: return !r.right.exists() ? L"" : r.right.isDir() ? Tr(L"Folder") : FormatSize(r.right.size);
-            case 5: return r.right.exists() ? Date(r.right.mtime) : L"";
-        }
-        if (r.diff == Diff::Same) return L"=";
-        if (r.diff == Diff::Blocked) return Tr(L"left out");
-        switch (r.action) {
+    std::wstring Cell(const CompareLine& l, bool right, int c) {
+        const FileInfo* f = l.row < 0 ? nullptr : right ? &rows_[l.row].right : &rows_[l.row].left;
+        if (f && !f->exists()) return L"";
+        if (c == 1) return !f || f->isDir() ? Tr(L"Folder") : FormatSize(f->size);
+        if (c == 2) return f ? Date(f->mtime) : L"";
+        return Leaf(l.rel) + (l.folder && !l.open ? L"  (" + std::to_wstring(l.inside) + L")" : L"");
+    }
+    std::wstring ActionText(const CompareLine& l) {
+        if (l.row >= 0 && rows_[l.row].diff == Diff::Blocked) return Tr(L"left out");
+        if (l.idle) return L"=";
+        if (l.mixed) return L"⋯";
+        switch (l.action) {
             case SyncAction::ToRight: return L"→";
             case SyncAction::ToLeft: return L"←";
             case SyncAction::DeleteLeft: return L"× " + std::wstring(Tr(L"left"));
@@ -124,6 +165,8 @@ private:
         cx = PlaceCheck(content_, cx, y);
         PlaceCheck(same_, cx, y);
         y += S(38);
+        for (int c : {2, kAction + 3}) grid_.columns[c].off = right - x < S(790);  // in a narrow window, the names matter more than the dates
+        grid_.Redraw();
         Place(grid_.hwnd(), x, y, right - x, h - y - S(40));
     }
 
@@ -151,6 +194,7 @@ private:
         if (busy_) return;
         if (live_) live_->cancel = true;
         std::wstring l = NormalizePath(TextOf(leftE_), left_), r = NormalizePath(TextOf(rightE_), right_);
+        if (!SamePath(l, left_) || !SamePath(r, right_)) closed_.clear();
         rows_.clear();
         grid_.empty = {};
         Show(false);
@@ -182,21 +226,21 @@ private:
     }
 
     void Show(bool keep) {
-        bool same = IsOn(same_);
-        shown_.clear();
-        for (size_t i = 0; i < rows_.size(); ++i) if (same || rows_[i].diff != Diff::Same) shown_.push_back(i);
-        grid_.SetRows((int)shown_.size(), keep);
+        lines_ = CompareLines(rows_, IsOn(same_), closed_);
+        grid_.SetRows((int)lines_.size(), keep);
         Summary();
     }
 
+    void Fold(int i, bool open) {
+        if (!lines_[i].folder || lines_[i].open == open) return;
+        if (open) closed_.erase(lines_[i].rel);
+        else closed_.insert(lines_[i].rel);
+        Show(true);
+    }
+
     void Cycle(int i) {
-        size_t k = shown_[i];
-        SyncAction a = rows_[k].action = NextAction(rows_[k]);
-        if (rows_[k].isDir()) {  // a folder decides for all that is in it
-            std::wstring prefix = rows_[k].rel + L"\\";
-            for (size_t j = k + 1; j < rows_.size() && rows_[j].rel.rfind(prefix, 0) == 0; ++j)
-                if (rows_[j].diff != Diff::Blocked) rows_[j].action = a;
-        }
+        CycleAction(rows_, lines_[i], (SyncMode)mode_);
+        MarkLines(rows_, lines_);
         grid_.Redraw();
         Summary();
     }
@@ -274,7 +318,9 @@ private:
     bool running_ = false, busy_ = false;
     unsigned gen_ = 0;
     std::vector<CompareRow> rows_;
-    std::vector<size_t> shown_;
+    std::vector<CompareLine> lines_;    // of the grid
+    std::set<std::wstring> closed_;     // folders
+    int clicked_ = -1;                  // the column
     std::shared_ptr<Live> live_;
 };
 

@@ -26,11 +26,6 @@ enum { D_LEFT = 100, D_RIGHT, D_PICK_L, D_PICK_R, D_GO, D_SWAP, D_PREV, D_NEXT, 
 
 struct Done { unsigned run; TextComparison c; int cells = 0; };
 
-COLORREF Mix(COLORREF a, COLORREF b, int percent) {  // percent of b
-    auto m = [&](int x, int y) { return x + (y - x) * percent / 100; };
-    return RGB(m(GetRValue(a), GetRValue(b)), m(GetGValue(a), GetGValue(b)), m(GetBValue(a), GetBValue(b)));
-}
-
 // Tabs reach to the next fourth column. at: where each character of s has gone, and the end.
 std::wstring Expand(const std::wstring& s, std::vector<int>& at) {
     std::wstring r;
@@ -285,8 +280,7 @@ private:
             Text(p.dc, empty, {S(20), S(30), p.rc.right - S(20), S(60)}, t.dim, g.font, DT_CENTER);
             return;
         }
-        const COLORREF red = t.dark ? RGB(255, 100, 110) : RGB(220, 50, 47), green = t.dark ? RGB(80, 200, 120) : RGB(30, 150, 70),
-                       blue = t.accent;
+        const COLORREF red = SideTone(true, false), green = SideTone(false, true), blue = SideTone(true, true);
         const bool focused = GetFocus() == hwnd_;
         const int a = std::min(anchor_, cursor_), b = std::max(anchor_, cursor_), here = current();
         for (int i = top_, y = 0; i < (int)shown_.size() && y < p.rc.bottom; ++i, y += rowH_) {
@@ -303,7 +297,7 @@ private:
                 RECT r{x, y, x + half, y + rowH_};
                 COLORREF tone = both ? blue : side ? green : red;
                 const bool sel = i >= a && i <= b && side == side_ && a != b;
-                COLORREF bg = n < 0 ? t.window : d.same ? t.surface : Mix(t.surface, tone, t.dark ? 22 : 12);
+                COLORREF bg = n < 0 ? t.window : d.same ? t.surface : SideBack(tone);
                 if (sel) bg = focused ? t.accentBg : t.inactiveBg;
                 Fill(p.dc, r, bg);
                 if (n < 0) continue;

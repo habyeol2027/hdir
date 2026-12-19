@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,25 @@ CompareResult CompareFolders(const std::wstring& left, const std::wstring& right
 enum class SyncMode { Both, UpdateRight, UpdateLeft, MirrorRight, MirrorLeft };
 SyncAction DefaultAction(Diff d, SyncMode m);
 SyncAction NextAction(const CompareRow& r);  // what a click on the action changes it to
+
+// The rows as a tree to show: each folder is a line of its own, also one that both sides have, with what is in it below.
+struct CompareLine {
+    std::wstring rel;
+    int row = -1;             // -1: a folder that both sides have, for which there is no row
+    int depth = 0;
+    bool folder = false;      // with something to show in it, so that it can be closed
+    bool open = true;
+    int from = 0, to = 0;     // of a folder: the rows of what is in it
+    int inside = 0;           // and how many of them are shown when it and all in it are open
+    bool mixed = false, idle = false;        // their actions are not all the same; there is nothing to do for any of them
+    SyncAction action = SyncAction::None;    // what all of them have, or that of the file
+};
+// closed: the rel of folders whose content is left out.
+std::vector<CompareLine> CompareLines(const std::vector<CompareRow>& rows, bool same, const std::set<std::wstring>& closed);
+void MarkLines(const std::vector<CompareRow>& rows, std::vector<CompareLine>& lines);  // after actions have changed
+// What a click on the action of a line does. A folder decides for all that is in it. One that both sides have goes from
+// the actions of the mode to copying to the right, to the left, and to nothing; by that nothing is ever deleted.
+void CycleAction(std::vector<CompareRow>& rows, const CompareLine& line, SyncMode mode);
 
 std::vector<SyncOp> PlanSync(const std::vector<CompareRow>& rows, const std::wstring& left, const std::wstring& right);
 

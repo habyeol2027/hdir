@@ -24,6 +24,10 @@ private:
     HGDIOBJ old_;
 };
 
+COLORREF Mix(COLORREF a, COLORREF b, int percent);  // percent of b
+// In the comparisons: what only the left or only the right has, and what both have but not the same.
+COLORREF SideTone(bool left, bool right);
+COLORREF SideBack(COLORREF tone);  // behind text
 void Fill(HDC dc, const RECT& r, COLORREF c);
 void Round(HDC dc, const RECT& r, COLORREF fill, COLORREF line, int radius = 4);
 void Text(HDC dc, const std::wstring& s, RECT r, COLORREF c, HFONT f, UINT fmt = DT_LEFT);
