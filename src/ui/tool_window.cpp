@@ -318,6 +318,12 @@ void ToolWindow::RestyleAll(UINT oldDpi) {
     }
 }
 
+bool ToolWindow::MayCloseAll() {
+    for (HWND h : std::vector<HWND>(Open()))
+        if (!((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->MayClose()) return false;
+    return true;
+}
+
 void ToolWindow::RelabelAll() {
     for (HWND h : Open()) {
         auto* w = (ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA);
@@ -531,7 +537,9 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_CTLCOLORBTN:
         case WM_CTLCOLOREDIT: {
             COLORREF bg = m == WM_CTLCOLOREDIT ? t.surface : t.window;
-            SetTextColor((HDC)w, t.text);
+            const int id = GetDlgCtrlID((HWND)l);  // a label goes with its check box
+            HWND box = m == WM_CTLCOLORSTATIC && id >= 1000 && id < 3000 ? GetDlgItem(hwnd_, id - 1000) : nullptr;
+            SetTextColor((HDC)w, box && !IsWindowEnabled(box) ? t.dim : t.text);
             SetBkColor((HDC)w, bg);
             SetDCBrushColor((HDC)w, bg);
             return (LRESULT)GetStockObject(DC_BRUSH);
@@ -553,6 +561,7 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             if (!built_) return 0;
             if (id >= 1000 && id < 3000 && code == STN_CLICKED && l) {
                 HWND box = GetDlgItem(hwnd_, id - 1000);
+                if (box && !IsWindowEnabled(box)) return 0;
                 if (box) SendMessageW(box, BM_CLICK, 0, 0);
             } else if (code == EN_CHANGE && l) {
                 Edited(id);
@@ -562,7 +571,8 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_TIMER: Message(m, w, l); return 0;
-        case WM_CLOSE: if (!CloseMenuFirst(hwnd_)) DestroyWindow(hwnd_); return 0;
+        case WM_CLOSE: if (!CloseMenuFirst(hwnd_) && MayClose()) DestroyWindow(hwnd_); return 0;
+        case WM_QUERYENDSESSION: return MayClose();
     }
     if (m >= WM_APP && m < 0xC000) { Message(m, w, l); return 0; }
     return DefWindowProcW(hwnd_, m, w, l);
