@@ -198,7 +198,7 @@ static void TestIcons() {
     const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"quickview", L"multirename", L"compare", L"difftext",
         L"diskusage", L"pack", L"unpack", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
         L"clipcopy", L"clipcut", L"paste", L"delete", L"undo", L"recent", L"favourites", L"swap",
-        L"hidden", L"git", L"quad", L"server", L"swaprows", L"newfolder", L"view", L"edit", L"copy", L"move"};
+        L"hidden", L"git", L"quad", L"server", L"swaprows", L"newfolder", L"view", L"edit", L"copy", L"move", L"copy-left", L"move-left"};
     for (auto* n : names)
         for (int px : {20, 25, 30, 40, 60}) {
             auto v = DrawIcon(n, px);
@@ -213,6 +213,13 @@ static void TestIcons() {
             CHECK(ok && solid && clear);
             if (px == 20) CHECK(all.insert(v).second);  // no two alike
         }
+    for (auto* side : {L"copy", L"move"}) {  // the mirror image, whatever the size
+        auto r = DrawIcon(side, 25), l = DrawIcon(std::wstring(side) + L"-left", 25);
+        bool same = r.size() == l.size();
+        for (size_t y = 0; y < 25 && same; ++y) for (size_t x = 0; x < 25; ++x) same = same && r[y * 25 + x] == l[y * 25 + 24 - x];
+        CHECK(same);
+    }
+    CHECK(DrawIcon(L"delete-left", 20).empty() && DrawIcon(L"copy-left", 0).empty());
     CHECK(DrawIcon(L"from-a-newer-version", 20).empty() && DrawIcon(L"search", 0).empty());
 }
 

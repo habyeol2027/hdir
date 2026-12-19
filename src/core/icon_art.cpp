@@ -183,6 +183,12 @@ float Distance(const Shape& s, float x, float y) {
 }  // namespace
 
 std::vector<uint32_t> DrawIcon(const std::wstring& name, int px) {
+    for (auto* side : {L"copy", L"move"})  // drawn to the right
+        if (name == std::wstring(side) + L"-left") {
+            auto v = DrawIcon(side, px);
+            for (size_t row = 0; row < v.size(); row += (size_t)px) std::reverse(v.begin() + (ptrdiff_t)row, v.begin() + (ptrdiff_t)row + px);
+            return v;
+        }
     Shapes shapes = ShapesOf(name);
     if (shapes.empty() || px <= 0 || px > 1024) return {};
     std::vector<uint32_t> out((size_t)px * px);

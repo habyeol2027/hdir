@@ -84,7 +84,7 @@ void ButtonRow::Paint(HDC dc) const {
         HDC mem = CreateCompatibleDC(dc);
         HGDIOBJ old = SelectObject(mem, b.picture);
         int x = fmt == DT_CENTER ? (r.left + r.right - b.size.cx) / 2 : r.left, y = (r.top + r.bottom - b.size.cy) / 2;
-        AlphaBlend(dc, x, y, b.size.cx, b.size.cy, mem, 0, 0, b.size.cx, b.size.cy, {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA});
+        AlphaBlend(dc, x, y, b.size.cx, b.size.cy, mem, 0, 0, b.size.cx, b.size.cy, {AC_SRC_OVER, 0, (BYTE)(b.enabled ? 255 : 80), AC_SRC_ALPHA});
         SelectObject(mem, old);
         DeleteDC(mem);
     };
