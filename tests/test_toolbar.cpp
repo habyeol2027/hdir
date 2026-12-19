@@ -115,6 +115,11 @@ static void TestSettings() {
     bad.Set("tool7", L"command:sidebar");
     bad.Set("tool8", L"command:newtab");
     CHECK(Order(LoadTools(bad)) == L"recentsearch");
+
+    // What every panel has a button for goes from a saved toolbar of any version, and the rest stays in its order.
+    Settings panel;
+    SaveTools(panel, {Cmd(L"search"), Cmd(L"filter"), Cmd(L"hidden"), Cmd(L"thumbnails"), Cmd(L"terminal")});
+    CHECK(Order(LoadTools(panel)) == L"searchhiddenterminal");
 }
 
 static void TestQuick() {
@@ -192,7 +197,7 @@ static void TestIcons() {
     std::set<std::vector<uint32_t>> all;
     const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"quickview", L"multirename", L"compare", L"difftext",
         L"diskusage", L"pack", L"unpack", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
-        L"clipcopy", L"clipcut", L"paste", L"delete", L"undo", L"recent", L"favourites", L"filter", L"thumbnails", L"swap",
+        L"clipcopy", L"clipcut", L"paste", L"delete", L"undo", L"recent", L"favourites", L"swap",
         L"hidden", L"git", L"quad", L"server", L"swaprows"};
     for (auto* n : names)
         for (int px : {20, 25, 30, 40, 60}) {

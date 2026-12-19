@@ -115,6 +115,7 @@ static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_MULTI_RENAME, C_PACK, C_UNP
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
 // core/icon_art.cpp has an icon for each.
 // Left out: what is always on screen, at the left of it or in the bar at the bottom. Except Delete, looked for next to Cut and Paste.
+// And what has a button in every panel: the quick filter and the thumbnails.
 static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_SEARCH, L"search"}, {C_QUICK, L"quickview"}, {C_MULTI_RENAME, L"multirename"},
     {C_COMPARE, L"compare"}, {C_DIFF, L"difftext"},
@@ -124,7 +125,6 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_DIR_SIZES, L"foldersizes"}, {C_COPY_PATH, L"copypath"},
     {C_CLIP_COPY, L"clipcopy"}, {C_CLIP_CUT, L"clipcut"}, {C_PASTE, L"paste"}, {C_DELETE, L"delete"},
     {C_UNDO, L"undo"}, {C_RECENT, L"recent"}, {C_FAVS, L"favourites"},
-    {C_FILTER, L"filter"}, {C_THUMBS, L"thumbnails"},
     {C_SWAP, L"swap"}, {C_SWAP_ROWS, L"swaprows"}, {C_QUAD, L"quad"}, {C_HIDDEN, L"hidden"},
     {C_GIT, L"git"}, {C_SERVERS, L"server"},
 };
