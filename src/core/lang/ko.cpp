@@ -262,6 +262,7 @@ const Translation kKorean[] = {
     {L"View", L"보기"},
     {L"Edit", L"편집"},
     {L"Copy to the other panel", L"반대쪽으로 복사"},
+    {L"Move to the other panel", L"반대쪽으로 이동"},
     {L"Create a new file", L"새 파일 만들기"},
     {L"Select by pattern", L"패턴으로 선택"},
     {L"Num +", L"숫자패드 +"},

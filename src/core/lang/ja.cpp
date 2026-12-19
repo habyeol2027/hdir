@@ -262,6 +262,7 @@ const Translation kJapanese[] = {
     {L"View", L"表示"},
     {L"Edit", L"編集"},
     {L"Copy to the other panel", L"反対側のパネルへコピー"},
+    {L"Move to the other panel", L"反対側のパネルへ移動"},
     {L"Create a new file", L"新しいファイルの作成"},
     {L"Select by pattern", L"パターンで選択"},
     {L"Num +", L"Num +"},

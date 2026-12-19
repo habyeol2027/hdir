@@ -262,6 +262,7 @@ const Translation kMongolian[] = {
     {L"View", L"Харах"},
     {L"Edit", L"Засах"},
     {L"Copy to the other panel", L"Нөгөө самбар руу хуулах"},
+    {L"Move to the other panel", L"Нөгөө самбар руу зөөх"},
     {L"Create a new file", L"Шинэ файл үүсгэх"},
     {L"Select by pattern", L"Загвараар сонгох"},
     {L"Num +", L"Num +"},

@@ -262,6 +262,7 @@ const Translation kGerman[] = {
     {L"View", L"Anzeigen"},
     {L"Edit", L"Bearbeiten"},
     {L"Copy to the other panel", L"In den anderen Bereich kopieren"},
+    {L"Move to the other panel", L"In den anderen Bereich verschieben"},
     {L"Create a new file", L"Neue Datei erstellen"},
     {L"Select by pattern", L"Nach Muster auswählen"},
     {L"Num +", L"Num +"},

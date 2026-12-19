@@ -262,6 +262,7 @@ const Translation kRussian[] = {
     {L"View", L"Просмотр"},
     {L"Edit", L"Правка"},
     {L"Copy to the other panel", L"Копировать на другую панель"},
+    {L"Move to the other panel", L"Переместить на другую панель"},
     {L"Create a new file", L"Создать файл"},
     {L"Select by pattern", L"Выделить по маске"},
     {L"Num +", L"Num +"},

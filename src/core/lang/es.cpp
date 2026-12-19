@@ -262,6 +262,7 @@ const Translation kSpanish[] = {
     {L"View", L"Ver"},
     {L"Edit", L"Editar"},
     {L"Copy to the other panel", L"Copiar al otro panel"},
+    {L"Move to the other panel", L"Mover al otro panel"},
     {L"Create a new file", L"Crear un archivo nuevo"},
     {L"Select by pattern", L"Seleccionar por patrón"},
     {L"Num +", L"Num +"},
