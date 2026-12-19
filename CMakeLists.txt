@@ -45,7 +45,7 @@ add_executable(hdir WIN32
   src/ui/diff_window.cpp src/ui/servers_window.cpp src/ui/palette.cpp src/ui/quick_menu.cpp src/ui/toolbar.cpp src/ui/scrollbars.cpp src/ui/list_menu.cpp src/ui/pdf.cpp res/hdir.rc)
 target_link_libraries(hdir PRIVATE hdir_core
   comctl32 uxtheme dwmapi shell32 shlwapi ole32 gdi32 user32 advapi32 psapi
-  msimg32 windowscodecs comdlg32)
+  msimg32 windowscodecs comdlg32 imm32)
 
 # For "About HDir". A new version also has to go into res/hdir.rc.
 set_source_files_properties(src/ui/main_window.cpp PROPERTIES COMPILE_DEFINITIONS "HDIR_VERSION=L\"${PROJECT_VERSION}\"")

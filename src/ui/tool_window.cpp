@@ -318,6 +318,12 @@ void ToolWindow::RestyleAll(UINT oldDpi) {
     }
 }
 
+bool ToolWindow::MayCloseAll() {
+    for (HWND h : std::vector<HWND>(Open()))
+        if (!((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->MayClose()) return false;
+    return true;
+}
+
 void ToolWindow::RelabelAll() {
     for (HWND h : Open()) {
         auto* w = (ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA);
@@ -562,7 +568,8 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_TIMER: Message(m, w, l); return 0;
-        case WM_CLOSE: if (!CloseMenuFirst(hwnd_)) DestroyWindow(hwnd_); return 0;
+        case WM_CLOSE: if (!CloseMenuFirst(hwnd_) && MayClose()) DestroyWindow(hwnd_); return 0;
+        case WM_QUERYENDSESSION: return MayClose();
     }
     if (m >= WM_APP && m < 0xC000) { Message(m, w, l); return 0; }
     return DefWindowProcW(hwnd_, m, w, l);

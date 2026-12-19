@@ -71,6 +71,7 @@ public:
     // Tab, Enter and Esc for all tool windows. true: the message has been dealt with.
     static bool Translate(MSG* m);
     static void RestyleAll(UINT oldDpi);  // the theme or g.dpi changed
+    static bool MayCloseAll();            // asks about what has not been saved; false: the user wants to stay
     static void RelabelAll();             // the language changed
 
 protected:
@@ -82,6 +83,7 @@ protected:
     virtual HWND Body() const { return grid_.hwnd(); }  // the framed part, which gets the keyboard at first
     virtual void Layout(int w, int h) = 0;
     virtual void Command(int id) = 0;        // a button, IDOK for Enter, IDCANCEL for Esc
+    virtual bool MayClose() { return true; }
     virtual void Edited(int id) { (void)id; }
     virtual bool Shortcut(WPARAM key) { (void)key; return false; }  // with Ctrl, wherever the keyboard is; true: handled
     virtual void Message(UINT m, WPARAM w, LPARAM l) { (void)m; (void)w; (void)l; }  // WM_APP.. and WM_TIMER

@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <commdlg.h>
+#include <imm.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -10,6 +11,8 @@
 
 #include "core/path_util.h"
 #include "core/text_diff.h"
+#include "core/text_edit.h"
+#include "ui/dialog.h"
 #include "ui/shell.h"
 #include "ui/scrollbars.h"
 #include "ui/tool_window.h"
@@ -22,7 +25,7 @@ using namespace core;
 namespace {
 
 constexpr UINT WM_DIFFED = WM_APP + 1;
-enum { D_LEFT = 100, D_RIGHT, D_PICK_L, D_PICK_R, D_GO, D_SWAP, D_PREV, D_NEXT, D_SPACE, D_CASE, D_ONLY };
+enum { D_LEFT = 100, D_RIGHT, D_PICK_L, D_PICK_R, D_GO, D_SWAP, D_PREV, D_NEXT, D_SPACE, D_CASE, D_ONLY, D_EDIT, D_SAVE };
 
 struct Done { unsigned run; TextComparison c; int cells = 0; };
 
@@ -44,9 +47,24 @@ int Cells(const std::wstring& s) {
     return n;
 }
 
-// The two texts side by side, scrolled together.
+std::wstring ClipboardText(HWND owner) {
+    std::wstring s;
+    if (!OpenClipboard(owner)) return s;
+    if (HANDLE m = GetClipboardData(CF_UNICODETEXT))
+        if (auto* p = (const wchar_t*)GlobalLock(m)) {
+            s.assign(p, wcsnlen(p, GlobalSize(m) / sizeof(wchar_t)));
+            GlobalUnlock(m);
+        }
+    CloseClipboard();
+    return s;
+}
+
+// The two texts side by side, scrolled together, with arrows between them that copy a line to the other side.
 class DiffView {
+    using Pos = TextEdits::Pos;
+
 public:
+    std::function<void()> onEdit;    // the text has changed
     std::function<void()> onMove;    // the cursor is at another place
     std::function<void(bool)> onStep;  // F3: the next difference; true: the one before
     std::wstring empty;
@@ -75,7 +93,28 @@ public:
         c_ = std::move(c);
         cells_ = cells;
         opt_ = o;
+        edits_.Reset(o);
+        caret_ = mark_ = {};
         Fold(only_, false);
+    }
+    TextEdits& edits() { return edits_; }
+    TextSide& side(int i) { return i ? c_.right : c_.left; }
+    void SetOptions(DiffOptions o) {  // without reading the files again
+        opt_ = o;
+        edits_.SetOptions(o);
+        Fold(only_);
+        if (edit_) Follow();
+    }
+    void Lock(bool on) { locked_ = on; }  // while other texts are on their way
+    void SetEdit(bool on) {
+        edit_ = on;
+        wantX_ = -1;
+        if (on) {
+            if (cursor_ < (int)shown_.size() && shown_[cursor_] >= 0) caret_ = mark_ = {Near(shown_[cursor_]), 0};
+            Follow();
+        }
+        if (GetFocus() == hwnd_) Caret(on);
+        Redraw();
     }
     const TextComparison& data() const { return c_; }
 
@@ -130,6 +169,7 @@ public:
         cursor_ = anchor_ = to;
         Aside();
         Reveal(true);
+        ToCursor();
         return true;
     }
     void First() {
@@ -137,16 +177,23 @@ public:
         cursor_ = anchor_ = blocks_[0].from;
         Aside();
         Reveal(true);
+        ToCursor();
     }
     int top() const { return top_; }
     void Place(int cursor, int top) {
         cursor_ = anchor_ = std::clamp(cursor, 0, std::max(0, (int)shown_.size() - 1));
         ScrollTo(top);
+        ToCursor();
         if (onMove) onMove();
     }
     int cursor() const { return cursor_; }
     void Redraw() { InvalidateRect(hwnd_, nullptr, FALSE); }
-    void Restyle() { Fonts(); Bars(); Redraw(); }
+    void Restyle() {
+        Fonts();
+        Bars();
+        Redraw();
+        if (hasCaret_) { Caret(false); Caret(true); }  // of another size
+    }
 
 private:
     static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -181,7 +228,9 @@ private:
 
     RECT Client() const { RECT r; GetClientRect(hwnd_, &r); return r; }
     int MapW() const { return S(12); }
-    int Half() const { return std::max(1, (int)(Client().right - MapW()) / 2); }
+    int MidW() const { return S(46); }  // for the arrows
+    int Half() const { return std::max(1, (int)(Client().right - MapW() - MidW()) / 2); }
+    int LeftOf(int side) const { return side ? Half() + MidW() : 0; }
     int Visible() const { return std::max(1, (int)Client().bottom / rowH_); }
     int TextW() const { return std::max(1, Half() - gutter_ - S(6)); }
 
@@ -194,8 +243,8 @@ private:
         SCROLLINFO h{sizeof h, SIF_ALL | SIF_DISABLENOSCROLL, 0, std::max(0, all - 1), (UINT)TextW(), left_, 0};
         SetBar(hwnd_, SB_HORZ, h);
     }
-    void ScrollTo(int top) { top_ = top; Bars(); Redraw(); }
-    void ScrollSide(int left) { left_ = left; Bars(); Redraw(); }
+    void ScrollTo(int top) { top_ = top; Bars(); Redraw(); PlaceCaret(); }
+    void ScrollSide(int left) { left_ = left; Bars(); Redraw(); PlaceCaret(); }
     void Reveal(bool middle) {
         if (cursor_ < top_ || cursor_ >= top_ + Visible() - (middle ? 2 : 0)) top_ = middle ? cursor_ - Visible() / 3 : cursor_ < top_ ? cursor_ : cursor_ - Visible() + 1;
         ScrollTo(top_);
@@ -239,6 +288,198 @@ private:
         Reveal(false);
     }
 
+    // ---- Changing the text ----
+
+    bool CanEdit(int side) const { return c_.compared && !locked_ && TextEdits::CanEdit(side ? c_.right : c_.left); }
+    const std::vector<std::wstring>& LinesOf(int side) const { return (side ? c_.right : c_.left).lines; }
+    int LineAt(int row) const { return side_ ? c_.rows[row].right : c_.rows[row].left; }
+    int Near(int row) const {  // the line of this side in a row, or else the one before
+        while (row > 0 && LineAt(row) < 0) --row;
+        return row < (int)c_.rows.size() ? std::max(0, LineAt(row)) : 0;
+    }
+    // After a change of the rows. top: what was the first one in sight.
+    void Renew(int top) {
+        Fold(only_);
+        top_ = top;
+        Bars();
+        if (edit_) Follow();
+        else if (!shown_.empty()) Reveal(false);
+        Redraw();
+        if (onEdit) onEdit();
+    }
+    // A click on the arrow in a row. to: the side that changes.
+    void Arrow(int at, int to) {
+        if (at >= (int)shown_.size() || shown_[at] < 0 || c_.rows[shown_[at]].same || !CanEdit(to)) return;
+        int a = std::min(anchor_, cursor_), b = std::max(anchor_, cursor_);
+        if (edit_ || a == b || at < a || at > b) a = b = cursor_ = anchor_ = at;  // or else all the lines marked
+        CopyShown(a, b, to);
+    }
+    void CopyShown(int a, int b, int to) {
+        while (a <= b && shown_[a] < 0) ++a;
+        while (b >= a && shown_[b] < 0) --b;
+        if (a > b || !CanEdit(to) || !edits_.CopyRows(shown_[a], shown_[b] + 1, to)) return;
+        const int top = top_;
+        anchor_ = cursor_;
+        if (edit_) {
+            side_ = to;
+            caret_ = mark_ = {c_.rows.empty() ? 0 : Near(std::min(shown_[a], (int)c_.rows.size() - 1)), 0};
+        }
+        Renew(top);
+    }
+    void Back(bool undo) {
+        if (locked_) return;
+        const int top = top_;
+        int side = 0;
+        Pos at;
+        if (!(undo ? edits_.Undo(side, at) : edits_.Redo(side, at))) return;
+        side_ = side;
+        if (edit_) caret_ = mark_ = at;
+        else {  // to the place of it
+            Fold(only_);
+            for (size_t i = 0; i < shown_.size(); ++i) if (shown_[i] >= 0 && LineAt(shown_[i]) >= at.line) { cursor_ = anchor_ = (int)i; break; }
+        }
+        Renew(top);
+    }
+    void Type(const std::wstring& s) { Change(std::min(caret_, mark_), std::max(caret_, mark_), s); }
+    void Change(Pos from, Pos to, const std::wstring& s) {
+        if (!edit_ || !CanEdit(side_) || (from == to && s.empty())) return;
+        if (to < from) std::swap(from, to);
+        caret_ = mark_ = edits_.Replace(side_, from, to, s);
+        for (int i = from.line; i <= caret_.line && i < (int)LinesOf(side_).size(); ++i) cells_ = std::max(cells_, Cells(LinesOf(side_)[i]));
+        wantX_ = -1;
+        Renew(top_);
+    }
+    std::wstring Selected() const {
+        const Pos a = std::min(caret_, mark_), b = std::max(caret_, mark_);
+        const auto& v = LinesOf(side_);
+        if (a == b || b.line >= (int)v.size()) return L"";
+        if (a.line == b.line) return v[a.line].substr(a.col, b.col - a.col);
+        std::wstring s = v[a.line].substr(a.col) + L"\r\n";
+        for (int i = a.line + 1; i < b.line; ++i) s += v[i] + L"\r\n";
+        return s + v[b.line].substr(0, b.col);
+    }
+    void Caret(bool on) {
+        if (on == hasCaret_) return;
+        hasCaret_ = on;
+        if (!on) { DestroyCaret(); return; }
+        CreateCaret(hwnd_, nullptr, std::max(1, S(1)), rowH_ - S(2));
+        PlaceCaret();
+        ShowCaret(hwnd_);
+    }
+    int CaretX() {
+        const auto& v = LinesOf(side_);
+        if (caret_.line >= (int)v.size()) return 0;
+        HDC dc = GetDC(hwnd_);
+        int save = SaveDC(dc), x = Width(dc, v[caret_.line], caret_.col);
+        RestoreDC(dc, save);
+        ReleaseDC(hwnd_, dc);
+        return x;
+    }
+    void PlaceCaret() {
+        if (!hasCaret_) return;
+        const int x = CaretX() - left_, y = (cursor_ - top_) * rowH_ + S(1);
+        const bool out = x < 0 || x > TextW() || y < 0;
+        SetCaretPos(out ? -S(100) : LeftOf(side_) + gutter_ + x, out ? -S(100) : y);
+    }
+    // Keeps the caret within the text, and in sight
+    void Follow() {
+        const auto& v = LinesOf(side_);
+        for (Pos* p : {&caret_, &mark_}) {
+            p->line = std::clamp(p->line, 0, std::max(0, (int)v.size() - 1));
+            p->col = v.empty() ? 0 : std::clamp(p->col, 0, (int)v[p->line].size());
+        }
+        cursor_ = std::clamp(cursor_, 0, std::max(0, (int)shown_.size() - 1));
+        for (size_t i = 0; i < shown_.size(); ++i) if (shown_[i] >= 0 && LineAt(shown_[i]) == caret_.line) { cursor_ = (int)i; break; }
+        anchor_ = cursor_;
+        const int x = CaretX();
+        if (x < left_ || x > left_ + TextW() - charW_ * 2) left_ = x < TextW() - charW_ * 2 ? 0 : x - TextW() * 2 / 3;
+        Reveal(false);
+    }
+    void ToCursor() {  // the other way round: after a step to a difference
+        if (!edit_ || cursor_ >= (int)shown_.size() || shown_[cursor_] < 0) return;
+        caret_ = mark_ = {Near(shown_[cursor_]), 0};
+        PlaceCaret();
+    }
+    void Go(Pos p, bool extend, bool keepX = false) {
+        caret_ = p;
+        if (!extend) mark_ = p;
+        if (!keepX) wantX_ = -1;
+        Follow();
+    }
+    int ColAt(int line, int x) {
+        const auto& v = LinesOf(side_);
+        if (line >= (int)v.size()) return 0;
+        const std::wstring& s = v[line];
+        HDC dc = GetDC(hwnd_);
+        int save = SaveDC(dc), lo = 0, hi = (int)s.size();
+        while (lo < hi) {  // the first character whose middle is beyond x
+            int mid = (lo + hi) / 2;
+            if ((Width(dc, s, mid) + Width(dc, s, mid + 1)) / 2 > x) hi = mid;
+            else lo = mid + 1;
+        }
+        RestoreDC(dc, save);
+        ReleaseDC(hwnd_, dc);
+        if (lo > 0 && lo < (int)s.size() && IS_LOW_SURROGATE(s[lo])) --lo;
+        return lo;
+    }
+    Pos PosAt(int x, int y) {
+        if (shown_.empty() || LinesOf(side_).empty()) return {};
+        const int row = shown_[std::clamp(top_ + (y < 0 ? -1 : y / rowH_), 0, (int)shown_.size() - 1)], line = Near(row);
+        return {line, LineAt(row) < 0 ? (int)LinesOf(side_)[line].size() : ColAt(line, x - LeftOf(side_) - gutter_ + left_)};
+    }
+    Pos Beside(Pos p, int step, bool word) const {
+        const auto& v = LinesOf(side_);
+        if (v.empty()) return {};
+        const std::wstring& s = v[p.line];
+        if (step < 0 ? p.col == 0 : p.col == (int)s.size()) {
+            if (step < 0 ? p.line == 0 : p.line + 1 == (int)v.size()) return p;
+            return step < 0 ? Pos{p.line - 1, (int)v[p.line - 1].size()} : Pos{p.line + 1, 0};
+        }
+        auto kind = [&](int i) { return iswspace(s[i]) ? 0 : iswalnum(s[i]) || s[i] == L'_' ? 1 : 2; };
+        int c = p.col;
+        if (!word) c += step;
+        else if (step > 0) {
+            for (int k = kind(c); c < (int)s.size() && kind(c) == k;) ++c;
+            while (c < (int)s.size() && !kind(c)) ++c;
+        } else {
+            while (c > 0 && !kind(c - 1)) --c;
+            if (c > 0) for (int k = kind(c - 1); c > 0 && kind(c - 1) == k;) --c;
+        }
+        if (c > 0 && c < (int)s.size() && IS_LOW_SURROGATE(s[c])) c += step;
+        return {p.line, c};
+    }
+    // true: done
+    bool EditKey(WPARAM w, bool ctrl, bool shift) {
+        const auto& v = LinesOf(side_);
+        const int last = std::max(0, (int)v.size() - 1);
+        const bool some = !(caret_ == mark_);
+        auto vertical = [&](int n) {
+            if (wantX_ < 0) wantX_ = CaretX();
+            const int line = std::clamp(caret_.line + n, 0, last);
+            Go({line, ColAt(line, wantX_)}, shift, true);
+        };
+        switch (w) {
+            case VK_UP: vertical(-1); return true;
+            case VK_DOWN: vertical(1); return true;
+            case VK_PRIOR: vertical(1 - Visible()); return true;
+            case VK_NEXT: vertical(Visible() - 1); return true;
+            case VK_LEFT: Go(some && !shift && !ctrl ? std::min(caret_, mark_) : Beside(caret_, -1, ctrl), shift); return true;
+            case VK_RIGHT: Go(some && !shift && !ctrl ? std::max(caret_, mark_) : Beside(caret_, 1, ctrl), shift); return true;
+            case VK_HOME: Go({ctrl ? 0 : caret_.line, 0}, shift); return true;
+            case VK_END: { const int l = ctrl ? last : caret_.line; Go({l, v.empty() ? 0 : (int)v[l].size()}, shift); return true; }
+            case VK_BACK: if (some) Type(L""); else Change(Beside(caret_, -1, ctrl), caret_, L""); return true;
+            case VK_DELETE: if (some) Type(L""); else Change(caret_, Beside(caret_, 1, ctrl), L""); return true;
+            case VK_RETURN: if (!ctrl) Type(L"\n"); return true;
+            case VK_TAB: if (!ctrl) Type(L"\t"); return true;
+            case VK_ESCAPE: PostMessageW(GetParent(hwnd_), WM_COMMAND, IDCANCEL, 0); return true;
+            case 'C':
+            case 'X': if (!ctrl) break; if (some && CopyText(hwnd_, Selected()) && w == 'X') Type(L""); return true;
+            case 'V': if (!ctrl) break; if (auto s = ClipboardText(hwnd_); !s.empty()) Type(s); return true;
+            case 'A': if (!ctrl) break; mark_ = {}; caret_ = {last, v.empty() ? 0 : (int)v[last].size()}; Redraw(); PlaceCaret(); return true;
+        }
+        return false;
+    }
+
     const std::pair<std::vector<Span>, std::vector<Span>>& WordsOf(int row) {
         auto it = words_.find(row);
         if (it != words_.end()) return it->second;
@@ -248,7 +489,7 @@ private:
         return w;
     }
 
-    void Line(HDC dc, const std::wstring& s, const std::vector<Span>* marks, COLORREF markBg, RECT r) {
+    void Line(HDC dc, const std::wstring& s, const std::vector<Span>* marks, COLORREF markBg, Span sel, RECT r) {
         int save = SaveDC(dc);
         IntersectClipRect(dc, r.left, r.top, r.right, r.bottom);
         SetBkMode(dc, TRANSPARENT);
@@ -257,17 +498,20 @@ private:
         std::wstring t = Expand(s, at);
         std::vector<char> on(t.size(), 0);
         if (marks) for (auto& m : *marks) std::fill(on.begin() + at[m.from], on.begin() + at[m.to], 1);
+        for (int i = at[std::min<size_t>(sel.from, s.size())], n = at[std::min<size_t>(sel.to, s.size())]; i < n; ++i) on[i] = 2;
+        const COLORREF selBg = Mix(g.th.surface, g.th.text, 30);
         int x = r.left - left_;
         for (size_t i = 0; i < t.size() && x < r.right;) {
             size_t j;
             SIZE z = Run(dc, t, i, j, &on);
             if (x + z.cx > r.left) {
-                if (on[i]) Fill(dc, {x, r.top, x + z.cx, r.bottom}, markBg);
+                if (on[i]) Fill(dc, {x, r.top, x + z.cx, r.bottom}, on[i] == 2 ? selBg : markBg);
                 TextOutW(dc, x, r.top + (rowH_ - z.cy) / 2, t.c_str() + i, (int)(j - i));
             }
             x += z.cx;
             i = j;
         }
+        if (sel.to > (int)s.size()) Fill(dc, {x, r.top, x + charW_, r.bottom}, selBg);  // the line end
         RestoreDC(dc, save);
     }
 
@@ -275,7 +519,8 @@ private:
         Painter p(hwnd_);
         const Theme& t = g.th;
         Fill(p.dc, p.rc, t.surface);
-        const int half = Half();
+        const int half = Half(), mid = MidW(), wide = half * 2 + mid;
+        const Pos from = std::min(caret_, mark_), to = std::max(caret_, mark_);
         if (shown_.empty()) {
             Text(p.dc, empty, {S(20), S(30), p.rc.right - S(20), S(60)}, t.dim, g.font, DT_CENTER);
             return;
@@ -285,7 +530,7 @@ private:
         const int a = std::min(anchor_, cursor_), b = std::max(anchor_, cursor_), here = current();
         for (int i = top_, y = 0; i < (int)shown_.size() && y < p.rc.bottom; ++i, y += rowH_) {
             if (shown_[i] < 0) {
-                RECT r{0, y, half * 2, y + rowH_};
+                RECT r{0, y, wide, y + rowH_};
                 Fill(p.dc, r, t.window);
                 Text(p.dc, L"⋯  " + Tr(L"{0} equal {0:line|lines}", -shown_[i]) + L"  ⋯", r, i >= a && i <= b ? t.accent : t.dim, g.font, DT_CENTER);
                 continue;
@@ -293,7 +538,7 @@ private:
             const DiffRow& d = c_.rows[shown_[i]];
             const bool both = d.left >= 0 && d.right >= 0;
             for (int side = 0; side < 2; ++side) {
-                const int x = side * half, n = side ? d.right : d.left;
+                const int x = LeftOf(side), n = side ? d.right : d.left;
                 RECT r{x, y, x + half, y + rowH_};
                 COLORREF tone = both ? blue : side ? green : red;
                 const bool sel = i >= a && i <= b && side == side_ && a != b;
@@ -307,15 +552,25 @@ private:
                 Text(p.dc, sign, {x + gutter_ - charW_ * 2, y, x + gutter_, y + rowH_}, tone, wide_, DT_LEFT);
                 const std::vector<Span>* marks = nullptr;
                 if (!d.same && both) marks = side ? &WordsOf(shown_[i]).second : &WordsOf(shown_[i]).first;
-                Line(p.dc, (side ? c_.right : c_.left).lines[n], marks, Mix(t.surface, blue, t.dark ? 55 : 35), {x + gutter_, y, x + half - S(4), y + rowH_});
+                Line(p.dc, (side ? c_.right : c_.left).lines[n], marks, Mix(t.surface, blue, t.dark ? 55 : 35),
+                     edit_ && side == side_ && n >= from.line && n <= to.line ? Span{n == from.line ? from.col : 0, n == to.line ? to.col : INT_MAX} : Span{0, 0},
+                     {x + gutter_, y, x + half - S(4), y + rowH_});
+            }
+            // To the left: copies to it, or takes away the line that only it has. And the same to the right.
+            for (int k = 0; k < 2 && !d.same; ++k) {
+                if (!CanEdit(k)) continue;
+                RECT r{half + k * (mid / 2), y, k ? half + mid : half + mid / 2, y + rowH_};
+                const bool gone = (k ? d.left : d.right) < 0;
+                if (hot_ == i && hotTo_ == k) Fill(p.dc, r, t.inactiveBg);
+                Text(p.dc, gone ? L"×" : k ? L"→" : L"←", r, gone ? red : t.accent, g.font, DT_CENTER);
             }
             if (i == cursor_) {
-                Fill(p.dc, {0, y, half * 2, y + 1}, focused ? t.accent : t.border);
-                Fill(p.dc, {0, y + rowH_ - 1, half * 2, y + rowH_}, focused ? t.accent : t.border);
+                Fill(p.dc, {0, y, wide, y + 1}, focused ? t.accent : t.border);
+                Fill(p.dc, {0, y + rowH_ - 1, wide, y + rowH_}, focused ? t.accent : t.border);
             }
             if (here >= 0 && i >= blocks_[here].from && i < blocks_[here].to) Fill(p.dc, {0, y, S(3), y + rowH_}, t.accent);
         }
-        Fill(p.dc, {half, 0, half + 1, p.rc.bottom}, t.border);
+        for (int x : {half, half + mid - 1}) Fill(p.dc, {x, 0, x + 1, p.rc.bottom}, t.border);
         // Where in the file the differences are
         RECT m{p.rc.right - MapW(), 0, p.rc.right, p.rc.bottom};
         Fill(p.dc, m, t.window);
@@ -353,26 +608,76 @@ private:
             case WM_ERASEBKGND: return 1;
             case WM_SIZE: Bars(); Redraw(); return 0;
             case WM_SETFOCUS:
-            case WM_KILLFOCUS: Redraw(); return 0;
-            case WM_GETDLGCODE: return DLGC_WANTARROWS;
+            case WM_KILLFOCUS: Caret(m == WM_SETFOCUS && edit_); Redraw(); return 0;
+            case WM_GETDLGCODE: return edit_ ? DLGC_WANTALLKEYS : DLGC_WANTARROWS;
+            case WM_CHAR:
+                if (edit_ && w >= 32 && w != 127) Type(std::wstring(1, (wchar_t)w));
+                return 0;
+            case WM_IME_STARTCOMPOSITION:  // what is being put together shows at the caret
+                if (HIMC ime = edit_ ? ImmGetContext(hwnd_) : nullptr) {
+                    POINT at;
+                    GetCaretPos(&at);
+                    COMPOSITIONFORM f{CFS_POINT, at, {}};
+                    LOGFONTW font;
+                    GetObjectW(wide_, sizeof font, &font);
+                    ImmSetCompositionWindow(ime, &f);
+                    ImmSetCompositionFontW(ime, &font);
+                    ImmReleaseContext(hwnd_, ime);
+                }
+                break;
+            case WM_MOUSELEAVE: if (hot_ >= 0) { hot_ = -1; Redraw(); } return 0;
+            case WM_SETCURSOR: {
+                POINT at;
+                GetCursorPos(&at);
+                ScreenToClient(hwnd_, &at);
+                const int x = at.x - (at.x >= LeftOf(1) ? LeftOf(1) : 0);
+                if (!edit_ || LOWORD(l) != HTCLIENT || x < gutter_ || x >= Half()) break;
+                SetCursor(LoadCursorW(nullptr, IDC_IBEAM));
+                return TRUE;
+            }
             case WM_LBUTTONDOWN: {
                 SetFocus(hwnd_);
                 int x = GET_X_LPARAM(l), y = GET_Y_LPARAM(l);
+                if (const int to = ArrowSide(x); to >= 0) {
+                    // Not twice by a double click: another line may have moved up to this place.
+                    const LONG now = GetMessageTime();
+                    const bool twice = (DWORD)(now - clicked_) < GetDoubleClickTime() && std::abs(x - clickedAt_.x) < S(4) && std::abs(y - clickedAt_.y) < S(4);
+                    clicked_ = now;
+                    clickedAt_ = {x, y};
+                    if (!twice) Arrow(top_ + y / rowH_, to);
+                    return 0;
+                }
+                if (edit_ && x < Client().right - MapW()) {
+                    side_ = x >= LeftOf(1);
+                    onMap_ = false;
+                    SetCapture(hwnd_);
+                    Go(PosAt(x, y), (w & MK_SHIFT) != 0);
+                    return 0;
+                }
                 if (shown_.empty()) return 0;
                 SetCapture(hwnd_);
                 onMap_ = x >= Client().right - MapW();
                 if (!onMap_) {
-                    side_ = x >= Half();
+                    side_ = x >= LeftOf(1);
                     MoveTo(top_ + y / rowH_);
                     return 0;
                 }
                 [[fallthrough]];
             }
             case WM_MOUSEMOVE: {
-                if (GetCapture() != hwnd_ || shown_.empty()) return 0;
                 int y = GET_Y_LPARAM(l);
+                if (GetCapture() != hwnd_) {
+                    const int to = ArrowSide(GET_X_LPARAM(l)), i = to < 0 ? -1 : top_ + y / rowH_;
+                    if (i != hot_ || to != hotTo_) { hot_ = i; hotTo_ = to; Redraw(); }
+                    TRACKMOUSEEVENT tm{sizeof tm, TME_LEAVE, hwnd_, 0};
+                    TrackMouseEvent(&tm);
+                    return 0;
+                }
+                if (shown_.empty()) return 0;
                 if (onMap_) {
                     ScrollTo((int)((double)y / std::max(1, (int)Client().bottom) * (double)std::max<size_t>(shown_.size(), Visible())) - Visible() / 2);
+                } else if (edit_) {
+                    if (Pos p = PosAt(GET_X_LPARAM(l), y); !(p == caret_)) Go(p, true);
                 } else {
                     int i = std::clamp(top_ + (y < 0 ? -1 : y / rowH_), 0, (int)shown_.size() - 1);
                     if (i != cursor_) { cursor_ = i; Reveal(false); }
@@ -381,11 +686,19 @@ private:
             }
             case WM_LBUTTONUP: if (GetCapture() == hwnd_) ReleaseCapture(); return 0;
             case WM_SYSKEYDOWN:
+                if (w == VK_LEFT || w == VK_RIGHT) {  // the marked lines, or else the difference at the cursor
+                    const int a = std::min(anchor_, cursor_), b = std::max(anchor_, cursor_), here = current();
+                    if (a != b) CopyShown(a, b, w == VK_RIGHT);
+                    else if (here >= 0) CopyShown(blocks_[here].from, blocks_[here].to - 1, w == VK_RIGHT);
+                    return 0;
+                }
                 if (w != VK_UP && w != VK_DOWN) break;
                 if (onStep) onStep(w == VK_UP);
                 return 0;
             case WM_KEYDOWN: {
-                bool ctrl = GetKeyState(VK_CONTROL) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+                bool ctrl = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0, shift = GetKeyState(VK_SHIFT) < 0;  // AltGr is both
+                if (ctrl && (w == 'Z' || w == 'Y')) { Back(w == 'Z' && !shift); return 0; }
+                if (edit_ && EditKey(w, ctrl, shift)) return 0;
                 switch (w) {
                     case VK_UP: MoveTo(cursor_ - 1); return 0;
                     case VK_DOWN: MoveTo(cursor_ + 1); return 0;
@@ -437,12 +750,21 @@ private:
         return DefWindowProcW(hwnd_, m, w, l);
     }
 
+    int ArrowSide(int x) const { return x < Half() || x >= LeftOf(1) ? -1 : x >= Half() + MidW() / 2; }
+
     HWND hwnd_ = nullptr;
     HFONT mono_ = nullptr, wide_ = nullptr;
     UINT dpi_ = 0;
     int rowH_ = 16, charW_ = 8, gutter_ = 40, cells_ = 0;
     TextComparison c_;
+    TextEdits edits_{c_};
     DiffOptions opt_;
+    bool edit_ = false, locked_ = false, hasCaret_ = false;
+    Pos caret_, mark_;           // on side_; what is between them is marked
+    int wantX_ = -1;             // while going up and down
+    int hot_ = -1, hotTo_ = -1;  // the arrow under the mouse
+    LONG clicked_ = 0;
+    POINT clickedAt_{-99, -99};
     std::vector<int> shown_;    // rows; below 0: that many are left out
     std::vector<Span> blocks_;  // the differences, as ranges of shown_
     std::map<int, std::pair<std::vector<Span>, std::vector<Span>>> words_;
@@ -462,7 +784,7 @@ public:
 private:
     HWND Body() const override { return view_.hwnd(); }
     std::wstring Title() const override {
-        return shownL_.empty() && !running_ ? std::wstring(Tr(L"Compare text")) : LeafName(left_) + L" ↔ " + LeafName(right_);
+        return (dirty_ ? L"* " : L"") + (shownL_.empty() && !running_ ? std::wstring(Tr(L"Compare text")) : LeafName(left_) + L" ↔ " + LeafName(right_));
     }
     void Relabel() override {
         if (running_) return;
@@ -483,7 +805,11 @@ private:
         only_ = AddCheck(D_ONLY, Mark(L"Only differences"), false);
         space_ = AddCheck(D_SPACE, Mark(L"Ignore spaces"), false);
         case_ = AddCheck(D_CASE, Mark(L"Ignore case"), false);
+        edit_ = AddCheck(D_EDIT, Mark(L"Edit"), false);
+        save_ = Button(D_SAVE, Mark(L"Save"));
+        EnableWindow(save_, FALSE);
         view_.onMove = [this] { Summary(); };
+        view_.onEdit = [this] { Count(); Dirty(); Summary(); };
         view_.onStep = [this](bool back) { Step(back); };
         view_.Create(hwnd_);
     }
@@ -496,15 +822,17 @@ private:
         Place(pickR_, x + each + S(12) + each - dots, y, dots, e);
         Place(go_, right - bw, y - 1, bw, S(28));
         y += S(36);
-        int pw = ButtonWidth(prev_, 86), nw = ButtonWidth(next_, 86), sw = ButtonWidth(swap_, 100);
+        int pw = ButtonWidth(prev_, 86), nw = ButtonWidth(next_, 86), sw = ButtonWidth(swap_, 100), vw = ButtonWidth(save_, 86);
         Place(prev_, x, y, pw, S(27));
         Place(next_, x + pw + S(6), y, nw, S(27));
         Place(swap_, right - sw, y, sw, S(27));
+        Place(save_, right - sw - S(6) - vw, y, vw, S(27));
         int cx = x + pw + nw + S(24);
-        if (cx + CheckW(only_) + CheckW(space_) + CheckW(case_) > right - sw) { cx = x; y += S(32); }  // a line of their own
+        if (cx + CheckW(only_) + CheckW(space_) + CheckW(case_) + CheckW(edit_) > right - sw - S(6) - vw) { cx = x; y += S(32); }  // a line of their own
         cx = PlaceCheck(only_, cx, y);
         cx = PlaceCheck(space_, cx, y);
-        PlaceCheck(case_, cx, y);
+        cx = PlaceCheck(case_, cx, y);
+        PlaceCheck(edit_, cx, y);
         y += S(38);
         Place(view_.hwnd(), x, y, right - x, h - y - S(40));
         view_.Restyle();
@@ -515,13 +843,30 @@ private:
             case IDCANCEL: running_ ? (void)(*stop_ = true) : (void)PostMessageW(hwnd_, WM_CLOSE, 0, 0); break;
             case D_GO: running_ ? (void)(*stop_ = true) : Compare(); break;
             case D_SPACE:
-            case D_CASE: if (!shownL_.empty()) Compare(); break;
+            case D_CASE:
+                if (shownL_.empty()) break;
+                if (running_ || !view_.edits().Touched()) { Compare(); break; }
+                opt_ = {IsOn(space_), IsOn(case_)};  // the text as it is now, not that of the files
+                view_.SetOptions(opt_);
+                Count();
+                Summary();
+                break;
+            case D_EDIT: {
+                const bool on = IsOn(edit_);
+                view_.Fold(!on && IsOn(only_));  // what is out of sight is not to be changed
+                view_.SetEdit(on);
+                for (HWND h : {only_.box, only_.label}) EnableWindow(h, !on);
+                SetFocus(view_.hwnd());
+                break;
+            }
+            case D_SAVE: Save(); break;
             case D_ONLY: view_.Fold(IsOn(only_)); break;
             case D_PREV: Step(true); break;
             case D_NEXT: Step(false); break;
             case D_PICK_L: Pick(leftE_); break;
             case D_PICK_R: Pick(rightE_); break;
             case D_SWAP: {
+                if (!MayClose()) break;
                 std::wstring a = TextOf(leftE_), b = TextOf(rightE_);
                 SetWindowTextW(leftE_, b.c_str());
                 SetWindowTextW(rightE_, a.c_str());
@@ -551,6 +896,8 @@ private:
     void Compare() {
         std::wstring l = TextOf(leftE_), r = TextOf(rightE_);
         if (l.empty() || r.empty()) return Status(Tr(L"Choose the two files to compare."), true);
+        if (!MayClose()) return;
+        view_.Lock(true);
         left_ = NormalizePath(l, ParentPath(left_));
         right_ = NormalizePath(r, ParentPath(right_));
         if (stop_) *stop_ = true;
@@ -576,20 +923,93 @@ private:
         std::unique_ptr<Done> d((Done*)l);
         if (d->run != run_) return;
         running_ = false;
+        view_.Lock(false);
         SetLabel(go_, Mark(L"Compare"));
         if (*stop_) return Status(Tr(L"Stopped"));
         const TextComparison& c = d->c;
         view_.empty = Explain(c);
-        changed_ = onlyL_ = onlyR_ = 0;
-        for (auto& q : c.rows) if (!q.same) ++(q.left < 0 ? onlyR_ : q.right < 0 ? onlyL_ : changed_);
         int cursor = view_.cursor(), top = view_.top();
         view_.Set(std::move(d->c), d->cells, opt_);
+        Count();
+        Dirty();
         shownL_ = left_;
         shownR_ = right_;
         if (again_) view_.Place(cursor, top);
         else view_.First();
         Summary();
         SetFocus(view_.hwnd());
+    }
+
+    void Count() {
+        changed_ = onlyL_ = onlyR_ = 0;
+        for (auto& q : view_.data().rows) if (!q.same) ++(q.left < 0 ? onlyR_ : q.right < 0 ? onlyL_ : changed_);
+        view_.empty = Explain(view_.data());
+    }
+    void Dirty() {
+        const bool now = view_.edits().Changed(0) || view_.edits().Changed(1);
+        if (now == dirty_) return;
+        dirty_ = now;
+        EnableWindow(save_, now);
+        UpdateTitle();
+    }
+    bool Shortcut(WPARAM key) override {
+        if (key != 'S') return false;
+        if (dirty_) Save();
+        return true;
+    }
+    int Ask(const std::wstring& text, const std::wstring& yes, const std::wstring& no = L"") {
+        Dialog d;
+        d.title = Tr(L"Compare text");
+        d.text = text;
+        if (!yes.empty()) d.buttons.push_back({IDOK, yes});
+        if (!no.empty()) d.buttons.push_back({IDNO, no});
+        d.buttons.push_back({IDCANCEL, yes.empty() ? Tr(L"Close") : Tr(L"Cancel")});
+        d.defaultId = no.empty() ? IDCANCEL : IDOK;
+        return RunDialog(hwnd_, d);
+    }
+    // false: something is still not saved.
+    bool Save() {
+        if (running_) return false;
+        static const wchar_t* enc[] = {L"UTF-8", L"UTF-16 LE", L"UTF-16 BE", L"CP949"};
+        for (int i = 0; i < 2; ++i) {
+            if (!view_.edits().Changed(i)) continue;
+            const std::wstring& path = i ? shownR_ : shownL_;
+            TextSide& s = view_.side(i);
+            const Encoding was = s.enc;
+            SaveResult r = SaveText(path, s, false);
+            for (bool force = false; !r.ok();) {
+                if (r.error) {
+                    Ask(Tr(L"The file could not be saved: {0}", path) + L"\n" + ErrorText(r.error), L"");
+                    break;
+                }
+                if (r.lost >= 0) {
+                    const std::wstring why = Tr(L"The encoding {0} does not have all characters of the text, the first in line {1}. Save the file as UTF-8 instead?", enc[(int)s.enc], r.lost + 1);
+                    if (Ask(path + L"\n\n" + why, Tr(L"Save as UTF-8")) != IDOK) break;
+                    s.enc = Encoding::Utf8;
+                } else {
+                    if (Ask(path + L"\n\n" + Tr(L"Another program has changed this file in the meantime. Overwrite it?"), Tr(L"Overwrite")) != IDOK) break;
+                    force = true;
+                }
+                r = SaveText(path, s, force);
+            }
+            if (!r.ok()) { s.enc = was; Dirty(); Summary(); return false; }
+            view_.edits().Saved(i);
+        }
+        Dirty();
+        Status(Tr(L"Saved."));
+        return true;
+    }
+    bool MayClose() override {
+        if (!dirty_) return true;
+        Front();
+        std::wstring text = Tr(L"Save the changes?") + std::wstring(L"\n");
+        for (int i = 0; i < 2; ++i) if (view_.edits().Changed(i)) text += L"\n" + (i ? shownR_ : shownL_);
+        const int a = Ask(text, Tr(L"Save"), Tr(L"Don't save"));
+        if (a == IDOK) return Save();
+        if (a != IDNO) return false;
+        for (int i : {0, 1}) view_.edits().Saved(i);  // given up
+        Dirty();
+        return true;
     }
 
     // What is shown instead of the lines, if anything.
@@ -617,7 +1037,8 @@ private:
         static const wchar_t* enc[] = {L"UTF-8", L"UTF-16 LE", L"UTF-16 BE", L"CP949"};
         std::wstring s;
         if (!some) {
-            s = c.bytes == 1 ? Tr(L"The two files are exactly the same.")
+            s = view_.edits().Touched() ? Tr(L"There are no differences.")
+                : c.bytes == 1 ? Tr(L"The two files are exactly the same.")
                 : opt_.ignoreSpace || opt_.ignoreCase ? Tr(L"The files are the same, but for the differences ignored.")
                 : c.left.hwp || c.right.hwp ? Tr(L"The text is the same. The files themselves differ, in formatting or pictures for example.")
                                             : Tr(L"The text is the same, but the encoding or the line breaks differ.");
@@ -630,16 +1051,17 @@ private:
         s += c.left.hwp ? Tr(L"HWP document") : enc[(int)c.left.enc];
         s += L" / ";
         s += c.right.hwp ? Tr(L"HWP document") : enc[(int)c.right.enc];
-        if (some) s += std::wstring(L"   ·   ") + Tr(L"F3: next, Shift+F3: previous, Ctrl+C: copy the selected lines");
+        if (some) s += std::wstring(L"   ·   ") + Tr(L"Click ← →: copy the line, ×: remove it, Alt+← / Alt+→: the whole difference, Ctrl+Z: undo, F3: next");
+        if (dirty_) s = Tr(L"Not saved yet") + std::wstring(L"   ·   ") + s;
         Status(s);
     }
 
     std::wstring left_, right_, shownL_, shownR_;
-    HWND leftE_, rightE_, pickL_, pickR_, go_, prev_, next_, swap_;
-    Check only_, space_, case_;
+    HWND leftE_, rightE_, pickL_, pickR_, go_, prev_, next_, swap_, save_;
+    Check only_, space_, case_, edit_;
     DiffView view_;
     DiffOptions opt_;
-    bool running_ = false, again_ = false;
+    bool running_ = false, again_ = false, dirty_ = false;
     unsigned run_ = 0;
     int changed_ = 0, onlyL_ = 0, onlyR_ = 0;
     std::shared_ptr<std::atomic<bool>> stop_;

@@ -2152,6 +2152,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
                 jobs_.CancelAll();
                 if (jobs_.busy()) return 0;  // Finished() closes the window once the worker has stopped
             }
+            if (!ToolWindow::MayCloseAll()) { closing_ = false; return 0; }
             Save();
             DestroyWindow(hwnd_);
             return 0;
