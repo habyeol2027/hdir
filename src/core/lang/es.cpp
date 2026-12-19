@@ -324,6 +324,8 @@ const Translation kSpanish[] = {
     {L"Music", L"Música"},
     {L"Videos", L"Vídeos"},
     {L"This is a temporary copy. Changes to it are not saved in the archive.", L"Esta es una copia temporal. Los cambios no se guardan en el archivo comprimido."},
+    {L"Navigation", L"Navegación"},
+    {L"Parent folder", L"Carpeta superior"},
     {L"Back", L"Atrás"},
     {L"Forward", L"Adelante"},
     {L"Settings", L"Configuración"},

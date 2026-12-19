@@ -337,8 +337,8 @@ void Toolbar::PickProgram(size_t at) {
     if (!file.empty()) Insert(at, ToolFor(file, false));
 }
 
-void Toolbar::Menu(POINT p, const RECT* button) {
-    enum { NAME = 1, SHOWNAME, PASS, ARGS, REMOVE, COMMANDS, PROGRAM, SEPARATOR, RESET, VISIBLE };
+void Toolbar::Menu(POINT p, const RECT* button, int fixedId) {
+    enum { NAME = 1, SHOWNAME, PASS, ARGS, REMOVE, HIDE, COMMANDS, PROGRAM, SEPARATOR, RESET, VISIBLE };
     row_.MouseLeave();
     int i = visible ? ItemAt(p) : -1;
     size_t at = i < 0 ? items.size() : (size_t)i + 1;  // new ones go after the one clicked
@@ -360,6 +360,12 @@ void Toolbar::Menu(POINT p, const RECT* button) {
         put(REMOVE, L'D', t.kind == ToolItem::Separator ? Tr(L"Remove the separator") : Tr(L"Remove from the toolbar"));
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     }
+    const auto own = std::find_if(fixed.begin(), fixed.end(), [&](auto& f) { return f.id == fixedId; });
+    if (own != fixed.end()) {
+        put(HIDE, L'D', Tr(L"Remove from the toolbar"));
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        at = 0;  // beside it
+    }
     if (visible) {
         put(COMMANDS, L'C', std::wstring(Tr(L"Add a command")) + L"…");
         put(PROGRAM, L'P', std::wstring(Tr(L"Add a program")) + L"…");
@@ -368,7 +374,7 @@ void Toolbar::Menu(POINT p, const RECT* button) {
         put(RESET, L'B', std::wstring(Tr(L"Reset the toolbar")) + L"…");
     }
     put(VISIBLE, L'V', Tr(L"Show the toolbar"), visible);
-    if (visible && i < 0 && !items.empty()) {
+    if (visible && i < 0 && own == fixed.end() && !items.empty()) {
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         AppendKeyed(m, MF_STRING | MF_GRAYED, 0, Tr(L"To remove a button, right-click it"), 0);
     }
@@ -383,6 +389,7 @@ void Toolbar::Menu(POINT p, const RECT* button) {
         case SHOWNAME: items[(size_t)i].showName ^= true; break;
         case PASS: items[(size_t)i].pass ^= true; break;
         case REMOVE: RemoveTool(items, (size_t)i); break;
+        case HIDE: own->shown = false; break;
         case COMMANDS: return ChooseCommands(at, button ? *button : RECT{here.x, here.y, here.x, here.y});
         case PROGRAM: return PickProgram(at);
         case SEPARATOR: return Insert(at, {});
@@ -394,6 +401,7 @@ void Toolbar::Menu(POINT p, const RECT* button) {
             d.defaultId = IDCANCEL;
             if (RunDialog(hwnd_, d) != IDOK) return;
             items = DefaultTools();
+            for (auto& f : fixed) f.shown = true;
             break;
         }
         case VISIBLE: visible = !visible; break;
@@ -406,17 +414,31 @@ void Toolbar::ChooseCommands(size_t at, RECT button) {
     const bool add = button.right > button.left;  // it belongs to the +, which moves with each change
     HMENU m = CreatePopupMenu();
     const wchar_t* group = nullptr;
+    constexpr int kFixed = 10000;  // the ids of those, after the others
+    auto text = [](Msg title, Msg keys) { return keys.empty() ? std::wstring(Tr(title)) : Keyed(Tr(title), Tr(keys)); };
+    for (size_t k = 0; k < fixed.size(); ++k) {
+        const Fixed& f = fixed[k];
+        if (!k) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, Tr(f.group));
+        AppendMenuW(m, MF_STRING | (f.shown ? MF_CHECKED : 0), kFixed + k, text(f.title, f.keys).c_str());
+    }
     for (size_t k = 0; k < offers.size(); ++k) {
         const Offer& o = offers[k];
         bool on = std::any_of(items.begin(), items.end(), [&](auto& t) { return OfferOf(t) == &o; });
         if (!group || group != o.group.key) {
-            if (k) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+            if (k || !fixed.empty()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
             if (!o.group.empty()) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, Tr(o.group));
             group = o.group.key;
         }
-        AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), k + 1, (o.keys.empty() ? std::wstring(Tr(o.title)) : Keyed(Tr(o.title), Tr(o.keys))).c_str());
+        AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), k + 1, text(o.title, o.keys).c_str());
     }
     ListMenu(m, hwnd_, hwnd_, button, 0, [&](int id) {
+        if (id >= kFixed) {
+            bool& shown = fixed[(size_t)(id - kFixed)].shown;
+            shown = !shown;
+            onEdit();
+            if (add) button = row_.Find(kAdd)->rc;
+            return shown;
+        }
         ToolItem t;
         t.kind = ToolItem::Command;
         t.target = offers[(size_t)id - 1].name;

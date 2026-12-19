@@ -324,6 +324,8 @@ const Translation kKorean[] = {
     {L"Music", L"음악"},
     {L"Videos", L"동영상"},
     {L"This is a temporary copy. Changes to it are not saved in the archive.", L"임시 복사본을 열었습니다. 고쳐도 압축 파일에는 저장되지 않습니다."},
+    {L"Navigation", L"탐색"},
+    {L"Parent folder", L"상위 폴더"},
     {L"Back", L"뒤로"},
     {L"Forward", L"앞으로"},
     {L"Settings", L"설정"},

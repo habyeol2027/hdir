@@ -324,6 +324,8 @@ const Translation kMongolian[] = {
     {L"Music", L"Хөгжим"},
     {L"Videos", L"Видео"},
     {L"This is a temporary copy. Changes to it are not saved in the archive.", L"Энэ бол түр хуулбар. Түүнд хийсэн өөрчлөлт архивт хадгалагдахгүй."},
+    {L"Navigation", L"Шилжилт"},
+    {L"Parent folder", L"Дээд хавтас"},
     {L"Back", L"Буцах"},
     {L"Forward", L"Урагшлах"},
     {L"Settings", L"Тохиргоо"},
