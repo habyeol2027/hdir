@@ -20,6 +20,7 @@ struct CompareRow {
     FileInfo left, right;
     Diff diff = Diff::Same;
     SyncAction action = SyncAction::None;
+    bool done = false;  // was different, and has been made the same since: stays in sight
     bool isDir() const { return left.isDir() || right.isDir(); }
 };
 struct CompareOptions {
@@ -32,6 +33,9 @@ struct CompareResult {
 };
 CompareResult CompareFolders(const std::wstring& left, const std::wstring& right, const CompareOptions& o,
                              const std::atomic<bool>& cancel, const std::function<void(const std::wstring&)>& visiting = nullptr);
+
+// Looks at the two items of a row again, after a copy.
+void CheckAgain(CompareRow& r, const std::wstring& left, const std::wstring& right, bool content, const std::atomic<bool>& cancel);
 
 enum class SyncMode { Both, UpdateRight, UpdateLeft, MirrorRight, MirrorLeft };
 SyncAction DefaultAction(Diff d, SyncMode m);
@@ -55,6 +59,9 @@ void MarkLines(const std::vector<CompareRow>& rows, std::vector<CompareLine>& li
 // What a click on the action of a line does. A folder decides for all that is in it. One that both sides have goes from
 // the actions of the mode to copying to the right, to the left, and to nothing; by that nothing is ever deleted.
 void CycleAction(std::vector<CompareRow>& rows, const CompareLine& line, SyncMode mode);
+
+std::vector<CompareRow> RowsOf(const std::vector<CompareRow>& rows, const CompareLine& line);  // it and all that is in it
+std::vector<int> RowsTouched(const std::vector<CompareRow>& rows, const CompareLine& line);     // these, and the folders it is in
 
 std::vector<SyncOp> PlanSync(const std::vector<CompareRow>& rows, const std::wstring& left, const std::wstring& right);
 

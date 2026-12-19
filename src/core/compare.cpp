@@ -34,6 +34,33 @@ static int SameContent(const std::wstring& a, const std::wstring& b, const std::
     return r;
 }
 
+static Diff FileDiff(const FileInfo& l, const FileInfo& r, const std::wstring& a, const std::wstring& b, bool content, const std::atomic<bool>& cancel) {
+    long long d = Ticks(l.mtime) - Ticks(r.mtime);
+    bool sameTime = std::abs(d) <= 20000000;  // FAT drives store dates in steps of two seconds
+    bool same = l.size == r.size && sameTime;
+    if (content && l.size == r.size) {
+        // Reading a file that is only online would download it.
+        const DWORD online = FILE_ATTRIBUTE_OFFLINE | 0x00040000 | 0x00400000;  // RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS
+        int c = (l.attr | r.attr) & online ? -1 : SameContent(a, b, cancel);
+        if (c < 0) return Diff::Blocked;
+        same = c != 0;
+    }
+    return same ? Diff::Same : sameTime ? Diff::Differ : d > 0 ? Diff::LeftNewer : Diff::RightNewer;
+}
+
+void CheckAgain(CompareRow& r, const std::wstring& left, const std::wstring& right, bool content, const std::atomic<bool>& cancel) {
+    if (r.diff == Diff::Blocked) return;
+    const std::wstring a = JoinPath(left, r.rel), b = JoinPath(right, r.rel);
+    r.left = Stat(a);
+    r.right = Stat(b);
+    const bool l = r.left.exists(), g = r.right.exists(), was = r.diff == Diff::Same;
+    if (l && g && r.left.isDir() != r.right.isDir()) r.diff = Diff::Blocked;
+    else if (l && g && !r.isDir()) r.diff = FileDiff(r.left, r.right, a, b, content, cancel);
+    else r.diff = l == g ? Diff::Same : l ? Diff::LeftOnly : Diff::RightOnly;
+    r.done = r.diff == Diff::Same && (r.done || !was);
+    if (r.diff == Diff::Same || r.diff == Diff::Blocked) r.action = SyncAction::None;
+}
+
 namespace {
 struct Walker {
     std::wstring left, right;
@@ -111,19 +138,7 @@ struct Walker {
             }
             if (!p->r.exists()) row.diff = Diff::LeftOnly;
             else if (!p->l.exists()) row.diff = Diff::RightOnly;
-            else {
-                long long d = Ticks(p->l.mtime) - Ticks(p->r.mtime);
-                bool sameTime = std::abs(d) <= 20000000;  // FAT drives store dates in steps of two seconds
-                bool same = p->l.size == p->r.size && sameTime;
-                if (o.content && p->l.size == p->r.size) {
-                    // Reading a file that is only online would download it.
-                    const DWORD online = FILE_ATTRIBUTE_OFFLINE | 0x00040000 | 0x00400000;  // RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS
-                    int c = (p->l.attr | p->r.attr) & online ? -1 : SameContent(JoinPath(left, row.rel), JoinPath(right, row.rel), cancel);
-                    if (c < 0) row.diff = Diff::Blocked;
-                    same = c != 0;
-                }
-                if (!same) row.diff = sameTime ? Diff::Differ : d > 0 ? Diff::LeftNewer : Diff::RightNewer;
-            }
+            else row.diff = FileDiff(p->l, p->r, JoinPath(left, row.rel), JoinPath(right, row.rel), o.content, cancel);
             r.rows.push_back(std::move(row));
         }
     }
@@ -200,7 +215,7 @@ std::vector<CompareLine> CompareLines(const std::vector<CompareRow>& rows, bool 
     for (int i = 0; i < (int)rows.size(); ++i) {
         const CompareRow& r = rows[i];
         while (!levels.empty() && !Within(r.rel, levels.back().rel)) leave(i);
-        if (r.diff == Diff::Same && !same) continue;
+        if (r.diff == Diff::Same && !same && !r.done) continue;
         for (size_t p = levels.empty() ? 0 : levels.back().rel.size() + 1; (p = r.rel.find(L'\\', p)) != std::wstring::npos; ++p)
             add(r.rel.substr(0, p), -1, i, true);
         for (auto& l : levels)
@@ -227,7 +242,7 @@ void MarkLines(const std::vector<CompareRow>& rows, std::vector<CompareLine>& li
 }
 
 void CycleAction(std::vector<CompareRow>& rows, const CompareLine& line, SyncMode mode) {
-    if (line.row >= 0) {
+    if (line.row >= 0 && !(rows[line.row].isDir() && rows[line.row].diff == Diff::Same)) {  // not a folder that has been made since
         const SyncAction a = rows[line.row].action = NextAction(rows[line.row]);
         for (int i = line.from; i < line.to; ++i) if (!Settled(rows[i])) rows[i].action = a;
         return;
@@ -246,6 +261,21 @@ void CycleAction(std::vector<CompareRow>& rows, const CompareLine& line, SyncMod
     int next = now == 4 ? 0 : (now + 1) % 4;  // a choice made file by file goes back to what the mode says
     for (int n = 0; n < 3 && is(next); ++n) next = (next + 1) % 4;
     for (int i = line.from; i < line.to; ++i) rows[i].action = want(rows[i], next);
+}
+
+std::vector<CompareRow> RowsOf(const std::vector<CompareRow>& rows, const CompareLine& line) {
+    std::vector<CompareRow> v;
+    if (line.row >= 0) v.push_back(rows[line.row]);
+    v.insert(v.end(), rows.begin() + line.from, rows.begin() + line.to);
+    return v;
+}
+
+std::vector<int> RowsTouched(const std::vector<CompareRow>& rows, const CompareLine& line) {
+    std::vector<int> v;
+    const int first = line.row >= 0 ? line.row : line.from;
+    for (int i = 0; i < first; ++i) if (rows[i].isDir() && Within(line.rel, rows[i].rel)) v.push_back(i);
+    for (int i = first; i < std::max(first + (line.row >= 0), line.to); ++i) v.push_back(i);
+    return v;
 }
 
 std::vector<SyncOp> PlanSync(const std::vector<CompareRow>& rows, const std::wstring& left, const std::wstring& right) {

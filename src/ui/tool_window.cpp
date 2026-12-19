@@ -167,6 +167,7 @@ LRESULT CALLBACK Grid::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 
 LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_RBUTTONDBLCLK) m = WM_RBUTTONDOWN;
     switch (m) {
         case WM_PAINT: Paint(); return 0;
         case WM_ERASEBKGND: return 1;
@@ -178,7 +179,7 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             return DLGC_WANTARROWS | (k && k->message == WM_KEYDOWN && k->wParam == VK_RETURN ? DLGC_WANTMESSAGE : 0);
         }
         case WM_RBUTTONDOWN:
-            if (!onMenu) break;
+            if (!onMenu && !onRight) break;
             [[fallthrough]];
         case WM_LBUTTONDOWN:
         case WM_LBUTTONDBLCLK: {
@@ -208,7 +209,11 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
                 }
             }
             MoveTo(r);
-            if (m == WM_RBUTTONDOWN) return 0;
+            if (m == WM_RBUTTONDOWN) {
+                if (onRight) onRight(r, col);
+                return 0;
+            }
+            twice_ = m == WM_LBUTTONDBLCLK;
             if (onClick) onClick(r, col);
             if (m == WM_LBUTTONDBLCLK && onOpen) onOpen(r);
             return 0;
@@ -284,7 +289,11 @@ static std::vector<HWND>& Open() {
 
 bool ToolWindow::Translate(MSG* m) {
     for (HWND h : Open())
-        if (m->hwnd == h || IsChild(h, m->hwnd)) return IsDialogMessageW(h, m) != 0;
+        if (m->hwnd == h || IsChild(h, m->hwnd)) {
+            if (m->message == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_MENU) >= 0 &&
+                ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->Shortcut(m->wParam)) return true;
+            return IsDialogMessageW(h, m) != 0;
+        }
     return false;
 }
 
