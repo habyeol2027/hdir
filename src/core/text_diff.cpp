@@ -187,6 +187,7 @@ std::vector<Span> Words(const std::wstring& s) {
 }
 
 void Load(const std::wstring& path, TextSide& s, const std::atomic<bool>& cancel) {
+    s.stamp = Stat(path);
     TextFile f;
     if (DWORD e = f.Open(path)) {
         s.problem = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? Tr(L"The file was not found.") : Tr(L"The file cannot be read.");
@@ -203,10 +204,28 @@ void Load(const std::wstring& path, TextSide& s, const std::atomic<bool>& cancel
         return;
     }
     if (f.size() > kMaxDiffSize) { s.problem = Tr(L"Files above 64 MB are not compared line by line."); return; }
-    s.enc = f.enc;
+    s.enc = s.readAs = f.enc;
+    s.bom = (unsigned)f.begin();
+    if (!s.hwp) {
+        s.raw.resize((size_t)f.size());
+        for (size_t at = 0; at < s.raw.size() && !cancel;) {
+            size_t n = f.Read(at, s.raw.data() + at, std::min<size_t>(s.raw.size() - at, 1 << 16));
+            if (!n) { s.problem = Tr(L"The file cannot be read."); return; }
+            at += n;
+        }
+    }
+    const unsigned unit = f.enc == Encoding::Utf16LE || f.enc == Encoding::Utf16BE ? 2 : 1;
     for (unsigned long long at = f.begin(); at < f.size() && !cancel;) {
         TextLine l = f.Line(at);
         if (l.next <= at) break;
+        if (!s.hwp) {
+            LineSource q{(unsigned)at, l.at.back(), LineEnd::None};
+            const unsigned gap = (unsigned)(l.next - at) - q.size;
+            if (!gap) q.end = l.next < f.size() ? LineEnd::Piece : LineEnd::None;
+            else q.end = gap > unit ? LineEnd::CrLf : s.raw[(size_t)at + q.size] == '\n' || s.raw[(size_t)l.next - 1] == '\n' ? LineEnd::Lf : LineEnd::Cr;
+            if (gap && s.eol == LineEnd::None) s.eol = q.end;
+            s.source.push_back(q);
+        }
         s.lines.push_back(std::move(l.text));
         at = l.next;
     }
@@ -279,6 +298,9 @@ TextComparison CompareTexts(const std::wstring& left, const std::wstring& right,
     if (c.left.problem.empty() && c.right.problem.empty() && !cancel) {
         c.rows = DiffLines(c.left.lines, c.right.lines, o, cancel);
         c.compared = !cancel;
+        // A file without line ends takes over those of the other one.
+        if (c.left.eol == LineEnd::None) c.left.eol = c.right.eol == LineEnd::None ? LineEnd::CrLf : c.right.eol;
+        if (c.right.eol == LineEnd::None) c.right.eol = c.left.eol;
     }
     return c;
 }
