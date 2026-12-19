@@ -28,12 +28,18 @@ public:
     bool visible = true;
     std::function<void(int id)> onCommand;
     std::function<bool(int id)> isOn;                      // commands that are switched on
+    struct Look {
+        std::wstring tip;                  // empty: the name of the command
+        bool left = false, off = false;    // left: the icon points there; off: cannot be used now
+    };
+    std::function<Look(int id)> look;                      // of commands that depend on the active panel
     std::function<void(const core::ToolItem&)> onOpen;     // a folder or a program
     std::function<void()> onEdit;                          // to be laid out again and saved
 
     void Attach(HWND parent);
     int Layout(int x, int y, int h, int right);  // returns where it ends
     void Paint(HDC dc);
+    void UpdateLooks();  // after what look returns has changed
     void LoadIcons();  // of the programs, in the background; until then they have a plain one
 
     bool Down(POINT p);  // true: wants the mouse until Up or Cancel
@@ -56,6 +62,7 @@ private:
     size_t SlotAt(int x) const;
     int ItemAt(POINT p) const;
     void Run(size_t i);
+    void Dress(Button& b) const;
     void Overflow();
     void Insert(size_t at, core::ToolItem t);
     void EditText(size_t i, bool args);

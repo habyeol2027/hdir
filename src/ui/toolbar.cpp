@@ -44,6 +44,23 @@ std::wstring Toolbar::NameOf(const ToolItem& t) const {
 
 // ---- Appearance ----
 
+void Toolbar::Dress(Button& b) const {
+    const ToolItem& t = items[(size_t)b.id];
+    b.tip = NameOf(t);
+    const Offer* o = OfferOf(t);
+    if (!o) { b.tip += L" — " + t.target; return; }
+    const Look k = look(o->id);
+    b.enabled = !k.off;
+    if (!k.tip.empty() && (t.label.empty() || k.off)) b.tip = k.tip;  // a name given by the user stays
+    if (!o->keys.empty() && !k.off) b.tip = Tip(b.tip, Tr(o->keys));
+}
+
+void Toolbar::UpdateLooks() {
+    for (Button& b : row_.items) if (b.id != kMore && b.id != kAdd) Dress(b);
+    row_.UpdateTips();
+    Redraw();
+}
+
 int Toolbar::Layout(int x, int y, int h, int right) {
     row_.items.clear();
     rects_.assign(items.size(), RECT{});
@@ -75,11 +92,7 @@ int Toolbar::Layout(int x, int y, int h, int right) {
         x += w[i];
         if (t.kind == ToolItem::Separator) continue;
         Button b{(int)i, 0, t.showName ? NameOf(t) : L"", NameOf(t), rects_[i]};
-        if (const Offer* o = OfferOf(t)) {
-            if (!o->keys.empty()) b.tip = Tip(b.tip, Tr(o->keys));
-        } else {
-            b.tip += L" — " + t.target;
-        }
+        Dress(b);
         row_.items.push_back(std::move(b));
     }
     if (more) {
@@ -103,8 +116,9 @@ void Toolbar::Paint(HDC dc) {
         if (b.id == kAdd) b.tint = g.th.dim;  // to stand back behind the tools
         if (b.id == kMore || b.id == kAdd) continue;
         const ToolItem& t = items[(size_t)b.id];
-        if (const Offer* o = OfferOf(t)) b.checked = isOn(o->id);
-        b.picture = Picture(t.kind == ToolItem::Command ? t.target : t.kind == ToolItem::Folder ? L"folder" : t.pass ? L"program" : L"document");
+        const Offer* o = OfferOf(t);
+        if (o) b.checked = isOn(o->id);
+        b.picture = Picture(t.kind == ToolItem::Command ? t.target + (o && look(o->id).left ? L"-left" : L"") : t.kind == ToolItem::Folder ? L"folder" : t.pass ? L"program" : L"document");
         b.size = {S(kIcon), S(kIcon)};
         if (t.kind != ToolItem::Program || !icons_) continue;
         Entry e;
@@ -217,7 +231,9 @@ RECT Toolbar::RectOf(int id) const {
 
 void Toolbar::Run(size_t i) {
     const ToolItem t = items[i];  // a copy: what it opens may change the list
-    if (const Offer* o = OfferOf(t)) onCommand(o->id);
+    if (const Offer* o = OfferOf(t)) {
+        if (!look(o->id).off) onCommand(o->id);
+    }
     else if (t.kind == ToolItem::Folder || t.kind == ToolItem::Program) onOpen(t);
 }
 
@@ -232,7 +248,7 @@ void Toolbar::Overflow() {
             continue;
         }
         any = true;
-        AppendMenuW(m, MF_STRING | (o && isOn(o->id) ? MF_CHECKED : 0), i + 1,
+        AppendMenuW(m, MF_STRING | (o && isOn(o->id) ? MF_CHECKED : 0) | (o && look(o->id).off ? MF_GRAYED : 0), i + 1,
                     (o && !o->keys.empty() ? Keyed(Escaped(NameOf(items[i])), Tr(o->keys)) : Escaped(NameOf(items[i]))).c_str());
     }
     int id = ButtonMenu(m, hwnd_, hwnd_, row_.Find(kMore)->rc, TPM_RIGHTALIGN);

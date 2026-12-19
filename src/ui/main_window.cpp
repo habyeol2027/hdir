@@ -515,6 +515,7 @@ void MainWindow::UpdateButtons() {
         m->tip = tip;
         copy->tip = none ? tip : Tip(left ? Tr(L"Copy to the left") : Tr(L"Copy to the right"), L"F5");
         btns_.UpdateTips();
+        toolbar_.UpdateLooks();
     }
     std::wstring title = LeafName(cur().path()) + L" - HDir";
     wchar_t old[512];
@@ -661,7 +662,7 @@ void MainWindow::MainMenu() {
             }
             if (std::find(std::begin(kAsking), std::end(kAsking), id) != std::end(kAsking)) s += L"…";
             if (!c.keys.empty()) s = Keyed(s, Tr(c.keys));
-            bool off = (id == C_UNDO && undo_.empty()) || ((id == C_SWAP || id == C_SWAP_ROWS) && grid_.Across(id == C_SWAP_ROWS) < 0);
+            bool off = (id == C_UNDO && undo_.empty()) || ((id == C_SWAP || id == C_SWAP_ROWS) && grid_.Across(id == C_SWAP_ROWS) < 0) || ((id == C_COPY || id == C_MOVE) && !other());
             AppendKeyed(m, MF_STRING | (IsOn(id) ? MF_CHECKED : 0) | (off ? MF_GRAYED : 0), (UINT_PTR)id, s, 0);
         }
     };
@@ -866,6 +867,12 @@ void MainWindow::InitToolbar() {
         else cur().RecentMenu(&b);
     };
     toolbar_.isOn = [this](int id) { return IsOn(id); };
+    toolbar_.look = [this](int id) -> Toolbar::Look {  // as the buttons of the bottom row
+        if (id != C_COPY && id != C_MOVE) return {};
+        const bool left = grid_.active & 1;
+        if (!other()) return {Tr(L"There is no panel beside this one."), left, true};
+        return {id == C_COPY ? left ? Tr(L"Copy to the left") : Tr(L"Copy to the right") : left ? Tr(L"Move to the left") : Tr(L"Move to the right"), left, false};
+    };
     toolbar_.onOpen = [this](const ToolItem& t) { OpenTool(t); };
     toolbar_.onEdit = [this] { Layout(); Save(); };
     toolDrop_.link = [this](POINT p) {
