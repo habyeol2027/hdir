@@ -91,9 +91,10 @@ RemoteServer GetRemoteServer(const std::wstring& base);
 // in the Credential Manager of Windows, once the server has accepted them. An empty one: it will be asked for.
 void SetRemotePassword(const std::wstring& base, const std::wstring& password, bool save);
 bool HasSavedPassword(const std::wstring& base);
-void DeleteSavedPassword(const std::wstring& base);
+void DeleteSavedPassword(const std::wstring& base);    // also one that would be saved once accepted
 void RemoteDisconnect(const std::wstring& base);       // closes what is idle and forgets the password
 void SetKnownHostsFile(const std::wstring& file);      // where accepted keys of SSH servers go
+void DeleteKnownHosts();                               // that file, not the one of Windows itself
 
 // Finds an idle connection or makes a new one, and gives it back at the end.
 class RemoteLease {

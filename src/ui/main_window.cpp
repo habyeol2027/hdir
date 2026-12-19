@@ -401,7 +401,10 @@ void MainWindow::ResetSettings() {
         Save();  // all as before
         return ShowStatus(Tr(L"Could not run: {0}", exe));
     }
-    if (d.checked) for (auto& v : g.servers) DeleteSavedPassword(RemoteBase(v.url));
+    if (d.checked) {
+        for (auto& v : g.servers) DeleteSavedPassword(RemoteBase(v.url));
+        DeleteKnownHosts();
+    }
     reset_ = true;
     PostMessageW(hwnd_, WM_CLOSE, 0, 0);
 }

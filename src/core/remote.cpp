@@ -160,7 +160,14 @@ bool HasSavedPassword(const std::wstring& base) {
     Wipe(p);
     return yes;
 }
-void DeleteSavedPassword(const std::wstring& base) { CredDeleteW(CredName(base).c_str(), CRED_TYPE_GENERIC, 0); }
+void DeleteSavedPassword(const std::wstring& base) {
+    std::lock_guard<std::mutex> l(W().lock);
+    if (auto i = W().all.find(base); i != W().all.end()) i->second.save = false;  // nor may a connection being made write it again
+    CredDeleteW(CredName(base).c_str(), CRED_TYPE_GENERIC, 0);
+}
+void DeleteKnownHosts() {
+    if (std::wstring f = KnownHostsFile(); !f.empty()) DeleteFileW(f.c_str());
+}
 
 bool PasswordFor(const std::wstring& base, bool wrong, std::wstring& password) {
     if (!wrong) {
