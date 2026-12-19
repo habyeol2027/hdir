@@ -39,7 +39,6 @@ struct Button {
     std::wstring text, tip;
     RECT rc{};
     bool enabled = true, checked = false;
-    int bar = 0;            // -1 / 1: a line on the left / right of the glyph (move direction)
     HBITMAP picture = nullptr;  // drawn instead of the glyph: 32 bits, premultiplied alpha; not owned
     SIZE size{};
     COLORREF tint = CLR_INVALID;  // of the glyph, in place of that of the theme
