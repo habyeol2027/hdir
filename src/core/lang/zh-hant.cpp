@@ -262,6 +262,7 @@ const Translation kChineseTraditional[] = {
     {L"View", L"檢視"},
     {L"Edit", L"編輯"},
     {L"Copy to the other panel", L"複製到另一個面板"},
+    {L"Move to the other panel", L"移動到另一個面板"},
     {L"Create a new file", L"建立新檔案"},
     {L"Select by pattern", L"依模式選取"},
     {L"Num +", L"Num +"},

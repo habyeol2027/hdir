@@ -262,6 +262,7 @@ const Translation kChineseSimplified[] = {
     {L"View", L"查看"},
     {L"Edit", L"编辑"},
     {L"Copy to the other panel", L"复制到另一面板"},
+    {L"Move to the other panel", L"移动到另一面板"},
     {L"Create a new file", L"创建新文件"},
     {L"Select by pattern", L"按模式选择"},
     {L"Num +", L"Num +"},

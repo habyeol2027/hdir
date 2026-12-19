@@ -86,6 +86,16 @@ Shapes ShapesOf(const std::wstring& n) {
         return {{Box, kGray, {1, 2, 19, 18, 2}}, {Box, kInk, {2, 3, 18, 17, 1.2f}}, {Line, 0x5FD07A, {5, 7, 8, 10, 1.7f}}, {Line, 0x5FD07A, {8, 10, 5, 13, 1.7f}},
                 {Line, kWhite, {10, 13.5f, 14.5f, 13.5f, 1.7f}}};
     if (n == L"newfile") return Paper(2, 1, 15, 18) + Shapes{{Line, kSilver, {5, 5.5f, 12, 5.5f, 1.4f}}, {Line, kSilver, {5, 9, 10, 9, 1.4f}}} + Plus();
+    if (n == L"newfolder") return Folder() + Plus();
+    if (n == L"view")  // a page and an eye; the eye alone is for hidden files
+        return Paper(3, 1, 17, 15, kGray) + Shapes{{Line, kSilver, {6, 4.5f, 14, 4.5f, 1.4f}}, {Lens, kBlue, {10, 13.2f, 9.2f, 5.8f}}, {Lens, kWhite, {10, 13.2f, 7.2f, 4.2f}}, {Disc, kBlue, {10, 13.2f, 2.9f}}};
+    if (n == L"edit")  // a page and a pencil
+        return Paper(2, 1, 15, 18) + Shapes{{Line, kSilver, {5, 5, 11, 5, 1.4f}}, {Line, kSilver, {5, 8.5f, 9, 8.5f, 1.4f}}, {Line, kOrange, {17.2f, 5.2f, 10.2f, 12.8f, 3.6f}},
+                                            {Line, kRed, {17.2f, 5.2f, 16.6f, 5.8f, 3.6f}}, {Tri, kInk, {8.6f, 11.8f, 11.2f, 14.2f, 7.4f, 15.6f}}};
+    if (n == L"copy")  // from one side to the other, where a page stays
+        return Paper(1, 1, 10, 13) + Paper(10, 1, 19, 13) + Shapes{{Line, kGreen, {3, 15.5f, 13, 15.5f, 2.6f}}, {Tri, kGreen, {12.5f, 11, 19, 15.5f, 12.5f, 20}}};
+    if (n == L"move")  // and where it is gone
+        return Shapes{{Frame, kSilver, {1, 1, 10, 13, 1.5f, 1.2f}}} + Paper(10, 1, 19, 13) + Shapes{{Line, kOrange, {3, 15.5f, 13, 15.5f, 2.6f}}, {Tri, kOrange, {12.5f, 11, 19, 15.5f, 12.5f, 20}}};
     if (n == L"select") return Tick(2, true) + Tick(12, true);
     if (n == L"deselect") return Tick(2, false) + Tick(12, false);
     if (n == L"invert") return Tick(2, true) + Tick(12, false);

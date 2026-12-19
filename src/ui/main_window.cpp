@@ -69,6 +69,10 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_CLIP_COPY, Mark(L"Copy"), L"Ctrl+C"},
     {C_CLIP_CUT, Mark(L"Cut"), L"Ctrl+X"},
     {C_PASTE, Mark(L"Paste"), L"Ctrl+V"},
+    {C_VIEW, Mark(L"View"), L"F3"},
+    {C_EDIT, Mark(L"Edit"), L"F4"},
+    {C_COPY, Mark(L"Copy to the other panel"), L"F5"},
+    {C_MOVE, Mark(L"Move to the other panel"), L"F6"},
     {C_DELETE, Mark(L"Delete"), L"F8"},
     {C_FAVS, Mark(L"Favorites"), L"Ctrl+D"},
     {C_FILTER, Mark(L"Quick filter"), L"Ctrl+S"},
@@ -103,24 +107,24 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
 // The commands by subject. The main menu has all of them, and the toolbar offers its own in the same order and under the
 // same names, so that what is learned in one place holds in the other. key: opens the group from the keyboard. 0: a line.
 static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] = {
-    {Mark(L"File"), L'F', {C_NEWFILE, C_NEWDIR, 0, C_MULTI_RENAME, 0, C_PACK, C_UNPACK, 0, C_DELETE}},
+    {Mark(L"File"), L'F', {C_NEWFILE, C_NEWDIR, 0, C_VIEW, C_EDIT, 0, C_COPY, C_MOVE, C_MULTI_RENAME, 0, C_PACK, C_UNPACK, 0, C_DELETE}},
     {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
     {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS}},
     {Mark(L"Tools"), L'T', {C_SEARCH, C_COMPARE, C_DIFF, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
     {Mark(L"Settings"), L'S', {C_THEME_SYS, C_LANG_SYS, 0, C_TOOLBAR, C_EDITOR, 0, C_RESET}},
 };
 static const int kUngrouped[] = {C_RECENT, C_FAVS};  // below the groups
-static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_MULTI_RENAME, C_PACK, C_UNPACK, C_SELECT, C_DESELECT,  // open a window first
+static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_COPY, C_MOVE, C_MULTI_RENAME, C_PACK, C_UNPACK, C_SELECT, C_DESELECT,  // open a window first
                               C_SEARCH, C_COMPARE, C_DIFF, C_USAGE, C_SERVERS, C_EDITOR, C_RESET, C_RECENT, C_FAVS};
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
 // core/icon_art.cpp has an icon for each.
-// Left out: what is always on screen, at the left of it or in the bar at the bottom. Except Delete, looked for next to Cut and Paste.
-// And what has a button in every panel: the quick filter and the thumbnails.
+// Left out: what is always on screen at the left of it, and what has a button in every panel: the quick filter and the thumbnails.
 static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_SEARCH, L"search"}, {C_QUICK, L"quickview"}, {C_MULTI_RENAME, L"multirename"},
     {C_COMPARE, L"compare"}, {C_DIFF, L"difftext"},
     {C_USAGE, L"diskusage"}, {C_PACK, L"pack"}, {C_UNPACK, L"unpack"},
-    {C_TERMINAL, L"terminal"}, {C_NEWFILE, L"newfile"},
+    {C_TERMINAL, L"terminal"}, {C_NEWFILE, L"newfile"}, {C_NEWDIR, L"newfolder"},
+    {C_VIEW, L"view"}, {C_EDIT, L"edit"}, {C_COPY, L"copy"}, {C_MOVE, L"move"},
     {C_SELECT, L"select"}, {C_DESELECT, L"deselect"}, {C_INVERT, L"invert"},
     {C_DIR_SIZES, L"foldersizes"}, {C_COPY_PATH, L"copypath"},
     {C_CLIP_COPY, L"clipcopy"}, {C_CLIP_CUT, L"clipcut"}, {C_PASTE, L"paste"}, {C_DELETE, L"delete"},

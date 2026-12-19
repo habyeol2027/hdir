@@ -262,6 +262,7 @@ const Translation kFrench[] = {
     {L"View", L"Afficher"},
     {L"Edit", L"Modifier"},
     {L"Copy to the other panel", L"Copier vers l'autre panneau"},
+    {L"Move to the other panel", L"Déplacer vers l'autre panneau"},
     {L"Create a new file", L"Créer un fichier"},
     {L"Select by pattern", L"Sélectionner par motif"},
     {L"Num +", L"Num +"},
