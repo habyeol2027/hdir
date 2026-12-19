@@ -27,7 +27,7 @@ public:
     struct Fixed {  // a button of the main window before the bar, which can only be shown or hidden
         int id;
         core::Msg title, keys, group;
-        bool shown = true;
+        bool standard = true, shown = true;  // standard: at the first start
     };
     std::vector<Fixed> fixed;
     core::ToolItems items;
