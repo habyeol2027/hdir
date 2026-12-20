@@ -16,6 +16,7 @@ namespace {
 int RowH() { return S(24); }
 int LineH() { return S(9); }
 int Pad() { return S(4); }
+int IconW() { return S(28); }
 
 struct Row {
     std::wstring text, keys;
@@ -38,7 +39,7 @@ std::wstring Plain(const std::wstring& s, wchar_t& key) {
     return r;
 }
 
-std::vector<Row> RowsOf(HMENU m) {
+std::vector<Row> RowsOf(HMENU m, bool icons = false) {
     std::vector<Row> rows;
     int y = Pad();
     for (int i = 0; i < GetMenuItemCount(m); ++i) {
@@ -64,7 +65,7 @@ std::vector<Row> RowsOf(HMENU m) {
             r.strong = x.fState & MFS_DEFAULT;
         }
         r.y = y;
-        r.h = r.line ? LineH() : RowH();
+        r.h = r.line ? LineH() : icons ? S(26) : RowH();
         y += r.h;
         rows.push_back(std::move(r));
     }
@@ -84,7 +85,8 @@ RECT WorkArea(const RECT& b) {
 
 class List {
 public:
-    List(HMENU m, HWND at, const RECT& button, const std::function<bool(int)>& toggle) : menu_(m), at_(at), button_(button), toggle_(toggle), rows_(RowsOf(m)) {}
+    List(HMENU m, HWND at, const RECT& button, const std::function<bool(int)>& toggle, const std::function<ListIcon(int)>& icon)
+        : menu_(m), at_(at), button_(button), toggle_(toggle), icon_(icon), rows_(RowsOf(m, (bool)icon)) {}
 
     Row* Show(HWND owner, UINT align) {
         static ATOM cls = [] {
@@ -182,7 +184,7 @@ private:
             if (r.sub) keys = std::max(keys, S(28));
         }
         ReleaseDC(nullptr, dc);
-        return S(36) + text + keys + S(18);
+        return S(36) + (icon_ ? IconW() : 0) + text + keys + S(18);
     }
     int At(int y) const {
         y += pos_;
@@ -285,19 +287,29 @@ private:
                 continue;
             }
             if ((int)i == cursor_) Round(p.dc, b, t.accentBg, t.accentBg, 3);
-            if (r.picture) {
+            auto draw = [&](HBITMAP picture, int x) {
                 BITMAP k{};
-                GetObjectW(r.picture, sizeof k, &k);
+                GetObjectW(picture, sizeof k, &k);
                 HDC mem = CreateCompatibleDC(p.dc);
-                HGDIOBJ old = SelectObject(mem, r.picture);
-                AlphaBlend(p.dc, b.left + S(8), (b.top + b.bottom - k.bmHeight) / 2, k.bmWidth, k.bmHeight, mem, 0, 0, k.bmWidth, k.bmHeight, {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA});
+                HGDIOBJ old = SelectObject(mem, picture);
+                AlphaBlend(p.dc, x, (b.top + b.bottom - k.bmHeight) / 2, k.bmWidth, k.bmHeight, mem, 0, 0, k.bmWidth, k.bmHeight, {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA});
                 SelectObject(mem, old);
                 DeleteDC(mem);
+            };
+            if (r.picture) {
+                draw(r.picture, b.left + S(8));
             } else if (r.on) {
                 Text(p.dc, L"\xE73E", {b.left, b.top, b.left + S(32), b.bottom}, t.text, g.caption, DT_CENTER);
             }
+            int left = b.left + S(32);
+            if (icon_ && !r.off) {  // the headings begin where the icons do
+                const ListIcon i = icon_(r.id);
+                if (i.picture) draw(i.picture, left);
+                else if (i.glyph) Text(p.dc, std::wstring(1, i.glyph), {left, b.top, left + S(20), b.bottom}, t.text, g.glyph, DT_CENTER);
+                left += IconW();
+            }
             const std::wstring keys = r.sub ? L"›" : r.keys;
-            const int right = b.right - S(10), left = b.left + S(32), kw = keys.empty() ? 0 : std::min(TextWidth(p.dc, keys, g.font), (right - left) * 2 / 3);
+            const int right = b.right - S(10), kw = keys.empty() ? 0 : std::min(TextWidth(p.dc, keys, g.font), (right - left) * 2 / 3);
             Text(p.dc, r.text, {left, b.top, right - (kw ? kw + S(12) : 0), b.bottom}, r.off ? t.dim : t.text, r.strong ? g.bold : g.font);
             if (kw) Text(p.dc, keys, {right - kw, b.top, right, b.bottom}, r.off ? t.dim : t.text, g.font, DT_RIGHT);
         }
@@ -339,6 +351,7 @@ private:
     HWND at_, hwnd_ = nullptr;
     const RECT& button_;
     const std::function<bool(int)>& toggle_;
+    const std::function<ListIcon(int)>& icon_;
     std::vector<Row> rows_;
     Row* chosen_ = nullptr;
     int cursor_ = -1, pressed_ = -1, pos_ = 0, wheel_ = 0;
@@ -348,11 +361,12 @@ private:
 
 }  // namespace
 
-int ListMenu(HMENU m, HWND owner, HWND at, const RECT& button, UINT align, const std::function<bool(int id)>& toggle) {
-    List list(m, at, button, toggle);
+int ListMenu(HMENU m, HWND owner, HWND at, const RECT& button, UINT align, const std::function<bool(int id)>& toggle,
+             const std::function<ListIcon(int id)>& icon) {
+    List list(m, at, button, toggle, icon);
     Row* r = list.Show(owner, align);
     if (!r) return 0;
-    return r->sub ? ListMenu(r->sub, owner, at, button, align, toggle) : r->id;
+    return r->sub ? ListMenu(r->sub, owner, at, button, align, toggle, icon) : r->id;
 }
 
 bool NeedsList(HMENU m, HWND at, const RECT& button, UINT align) {

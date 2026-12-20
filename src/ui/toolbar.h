@@ -28,6 +28,7 @@ public:
         int id;
         core::Msg title, keys, group;
         bool standard = true, shown = true;  // standard: at the first start
+        wchar_t glyph = 0;
     };
     std::vector<Fixed> fixed;
     core::ToolItems items;
@@ -76,6 +77,7 @@ private:
     void ChooseCommands(size_t at, RECT button);
     void Redraw();
     HBITMAP Picture(const std::wstring& name);
+    HBITMAP Picture(const Offer& o) { return Picture(o.name + std::wstring(look(o.id).left ? L"-left" : L"")); }
 
     HWND hwnd_ = nullptr;
     ButtonRow row_;             // the ids are indexes into items, or kMore or kAdd
