@@ -294,7 +294,7 @@ void MainWindow::SetUpLower() {
 void MainWindow::Tips() {
     const struct { int id; std::wstring tip; } tips[] = {
         {C_MENU, Tip(Tr(L"Menu"), L"F10")},
-        {C_FIND, Tip(Tr(L"Find files and folders"), L"Ctrl+Shift+P")},
+        {C_FIND, Tip(Tr(L"Find files and folders"), L"Ctrl+E")},
         {C_CANCEL_JOBS, Tr(L"Cancel the operation")}, {C_QUICK_MENU, Tr(L"Quick menu")}};
     for (auto& t : tips) btns_.Find(t.id)->tip = t.tip;
     for (auto& k : kMoves) btns_.Find(k.id)->tip = Tip(Tr(k.title), Tr(k.keys));
@@ -1889,7 +1889,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_F1, 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP}, {VK_PRIOR, 1, C_UP},
         {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN}, {'G', 1, C_GIT},
-        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_SERVERS},
+        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'E', 1, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_SERVERS},
         {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE},
         // As in Explorer, beside the keys above.
