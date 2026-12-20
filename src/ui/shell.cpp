@@ -216,7 +216,7 @@ MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT p, const std
            : id == OWN_REFRESH ? MenuResult::Refresh : MenuResult::None;
 }
 
-bool CopyToClipboard(HWND hwnd, const std::wstring& dir, const Names& names, bool cut) {
+static bool RunVerb(HWND hwnd, const std::wstring& dir, const Names& names, const char* verb) {
     Com<IContextMenu> cm;
     if (FAILED(GetItems(hwnd, dir, names, IID_IContextMenu, cm.out()))) return false;
     HMENU menu = CreatePopupMenu();  // some handlers only work after QueryContextMenu
@@ -224,10 +224,17 @@ bool CopyToClipboard(HWND hwnd, const std::wstring& dir, const Names& names, boo
     CMINVOKECOMMANDINFO c{};
     c.cbSize = sizeof c;
     c.hwnd = hwnd;
-    c.lpVerb = cut ? "cut" : "copy";
+    c.lpVerb = verb;
+    c.nShow = SW_SHOWNORMAL;
     HRESULT hr = cm->InvokeCommand(&c);
     DestroyMenu(menu);
     return SUCCEEDED(hr);
+}
+
+bool CopyToClipboard(HWND hwnd, const std::wstring& dir, const Names& names, bool cut) { return RunVerb(hwnd, dir, names, cut ? "cut" : "copy"); }
+
+bool ShowProperties(HWND hwnd, const std::wstring& dir, const Names& names) {
+    return names.empty() ? SHObjectProperties(hwnd, SHOP_FILEPATH, dir.c_str(), nullptr) : RunVerb(hwnd, dir, names, "properties");
 }
 
 bool CopyText(HWND hwnd, const std::wstring& s) {

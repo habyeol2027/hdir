@@ -333,6 +333,7 @@ const Translation kMongolian[] = {
     {L"Menu", L"Цэс"},
     {L"New folder", L"Шинэ хавтас"},
     {L"Delete", L"Устгах"},
+    {L"Properties", L"Шинж чанар"},
     {L"Cancel the operation", L"Үйлдлийг цуцлах"},
     {L"Move to the left", L"Зүүн тийш зөөх"},
     {L"Move to the right", L"Баруун тийш зөөх"},

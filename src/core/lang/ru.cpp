@@ -333,6 +333,7 @@ const Translation kRussian[] = {
     {L"Menu", L"Меню"},
     {L"New folder", L"Новая папка"},
     {L"Delete", L"Удалить"},
+    {L"Properties", L"Свойства"},
     {L"Cancel the operation", L"Отменить операцию"},
     {L"Move to the left", L"Переместить налево"},
     {L"Move to the right", L"Переместить направо"},

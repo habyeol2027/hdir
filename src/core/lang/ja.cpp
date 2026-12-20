@@ -333,6 +333,7 @@ const Translation kJapanese[] = {
     {L"Menu", L"メニュー"},
     {L"New folder", L"新しいフォルダー"},
     {L"Delete", L"削除"},
+    {L"Properties", L"プロパティ"},
     {L"Cancel the operation", L"操作のキャンセル"},
     {L"Move to the left", L"左へ移動"},
     {L"Move to the right", L"右へ移動"},

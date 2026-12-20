@@ -333,6 +333,7 @@ const Translation kGerman[] = {
     {L"Menu", L"Menü"},
     {L"New folder", L"Neuer Ordner"},
     {L"Delete", L"Löschen"},
+    {L"Properties", L"Eigenschaften"},
     {L"Cancel the operation", L"Vorgang abbrechen"},
     {L"Move to the left", L"Nach links verschieben"},
     {L"Move to the right", L"Nach rechts verschieben"},
