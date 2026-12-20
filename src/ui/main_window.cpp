@@ -30,6 +30,7 @@ enum Cmd {
     C_BACK = 100, C_FWD, C_REFRESH, C_MENU, C_SEARCH,
     C_VIEW, C_EDIT, C_COPY, C_MOVE, C_NEWDIR, C_DELETE,
     C_SWITCH, C_UP, C_ROOT, C_PATH, C_SIDEBAR, C_SWAP, C_HIDDEN, C_ROWS, C_ROWS_LAST = C_ROWS + 2,  // in the order of g.density
+    C_MARGINS, C_MARGINS_NARROW,
     C_TAB_NEW, C_TAB_CLOSE, C_TAB_NEXT, C_TAB_PREV, C_DRIVE_L, C_DRIVE_R,
     C_SORT_NAME, C_SORT_EXT, C_SORT_DATE, C_SORT_SIZE,
     C_THEME_SYS, C_THEME_LAST = C_THEME_SYS + kThemes - 1,  // in the order of ThemeMode
@@ -95,6 +96,8 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_ROWS, Mark(L"Normal row spacing"), L""},
     {C_ROWS + 1, Mark(L"Dense row spacing"), L""},
     {C_ROWS + 2, Mark(L"Very dense row spacing"), L""},
+    {C_MARGINS, Mark(L"Normal margins"), L""},
+    {C_MARGINS_NARROW, Mark(L"Narrow margins"), L""},
     {C_THEME_SYS, Mark(L"Follow the Windows theme"), L""},
     {C_THEME_SYS + 1, Mark(L"Light theme"), L""},
     {C_THEME_SYS + 2, Mark(L"Dark theme"), L""},
@@ -110,7 +113,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
 static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] = {
     {Mark(L"File"), L'F', {C_NEWFILE, C_NEWDIR, 0, C_VIEW, C_EDIT, 0, C_COPY, C_MOVE, C_MULTI_RENAME, 0, C_PACK, C_UNPACK, 0, C_DELETE, 0, C_PROPERTIES}},
     {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
-    {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS}},
+    {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS, C_MARGINS}},
     {Mark(L"Tools"), L'T', {C_SEARCH, C_COMPARE, C_DIFF, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
     {Mark(L"Settings"), L'S', {C_THEME_SYS, C_LANG_SYS, 0, C_TOOLBAR, C_EDITOR, 0, C_RESET}},
 };
@@ -143,8 +146,8 @@ static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
     {&FOLDERID_Desktop, Mark(L"Desktop")}, {&FOLDERID_Downloads, Mark(L"Downloads")}, {&FOLDERID_Documents, Mark(L"Documents")},
     {&FOLDERID_Pictures, Mark(L"Pictures")}, {&FOLDERID_Music, Mark(L"Music")}, {&FOLDERID_Videos, Mark(L"Videos")}};
 
-static int TopH() { return S(48); }
-static int BottomH() { return S(32); }
+static int TopH() { return Margin(48, 42); }
+static int BottomH() { return Margin(32, 28); }
 static const char* const kPanelKeys[] = {"left.", "right.", "panel3.", "panel4."};  // in the settings file
 
 bool MainWindow::Create(const StartOptions& o, int show) {
@@ -155,6 +158,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.mode = (ThemeMode)std::clamp(set_.GetInt("theme", 0), 0, kThemes - 1);
     g.showHidden = set_.GetInt("showHidden", 0) != 0;
     g.density = std::clamp(set_.GetInt("compact", 0), 0, 2);
+    g.narrow = set_.GetInt("narrowMargins", 0) != 0;
     g.thumb = std::clamp(set_.GetInt("thumb", 128), 32, 256);
     split_ = std::clamp(set_.GetInt("split", 500), 150, 850);
     splitRows_ = std::clamp(set_.GetInt("splitRows", 500), 200, 800);
@@ -359,6 +363,7 @@ void MainWindow::Save() {
     if (!language_.empty()) s.Set("language", language_);
     s.SetInt("showHidden", g.showHidden);
     s.SetInt("compact", g.density);
+    s.SetInt("narrowMargins", g.narrow);
     s.SetInt("thumb", g.thumb);
     s.SetInt("split", split_);
     s.SetInt("splitRows", splitRows_);
@@ -554,7 +559,7 @@ void MainWindow::Layout() {
     RECT c;
     GetClientRect(hwnd_, &c);
     int CW = c.right, CH = c.bottom;
-    int y = S(8), h = S(32), x = S(10);
+    int y = Margin(8, 5), h = S(32), x = S(10);
     auto put = [&](int id, bool shown) {
         btns_.Find(id)->rc = shown ? RECT{x, y, x + S(34), y + h} : RECT{};
         if (shown) x += S(36);
@@ -567,7 +572,7 @@ void MainWindow::Layout() {
     int end = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, right - S(60) - S(43)) + S(9) : toolbar_.Layout(x, y, h, x);
     btns_.Find(C_FIND)->rc = {end, y, end + S(34), y + h};
 
-    int by = CH - BottomH() + S(3), bh = S(26);
+    int by = CH - BottomH() + Margin(3, 1), bh = S(26);
     btns_.Find(C_QUICK_MENU)->rc = {CW - S(42), by, CW - S(10), by + bh};
     status_ = {S(14), by, CW - S(54), by + bh};
     btns_.Find(C_CANCEL_JOBS)->rc = {};
@@ -675,6 +680,7 @@ void MainWindow::MainMenu() {
         HMENU sub = CreatePopupMenu();
         for (int id : group.ids) {
             if (id == C_ROWS) choice(sub, C_ROWS, C_ROWS_LAST, C_ROWS + g.density, Mark(L"Row spacing"));
+            else if (id == C_MARGINS) choice(sub, C_MARGINS, C_MARGINS_NARROW, g.narrow ? C_MARGINS_NARROW : C_MARGINS, Mark(L"Margins"));
             else if (id == C_THEME_SYS) choice(sub, C_THEME_SYS, C_THEME_LAST, C_THEME_SYS + (int)g.mode, Mark(L"Theme"));
             else if (id == C_LANG_SYS) {
                 HMENU langs = CreatePopupMenu();
@@ -774,6 +780,11 @@ void MainWindow::Command(int id) {
         case C_ROWS + 1:
         case C_ROWS_LAST:
             g.density = id - C_ROWS;
+            Restyle(g.dpi);
+            break;
+        case C_MARGINS:
+        case C_MARGINS_NARROW:
+            g.narrow = id == C_MARGINS_NARROW;
             Restyle(g.dpi);
             break;
         case C_TOOLBAR:
