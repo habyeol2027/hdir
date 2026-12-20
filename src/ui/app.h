@@ -32,6 +32,7 @@ struct App {
     int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
     bool showHidden = false, git = true;
     int density = 0;  // of the rows in all lists: 0 normal, 1 dense, 2 very dense
+    bool narrow = false;  // narrow margins around the bars: the toolbar, the tabs, the paths, the column heads and the status line
     HWND main = nullptr;
     std::vector<Favourite> favs;
     std::vector<std::wstring> recent;  // folders opened in any panel, the latest first
@@ -41,6 +42,8 @@ struct App {
 extern App g;
 
 inline int S(int px) { return MulDiv(px, (int)g.dpi, 96); }
+// A size that depends on the margins chosen in the View menu: the buttons in the bars keep their size.
+inline int Margin(int normal, int narrow) { return S(g.narrow ? narrow : normal); }
 // The height of a row. The closest one leaves one pixel above and below the icons.
 inline int RowHeight(int normal) { return S(g.density == 2 ? 18 : g.density ? 21 : normal); }
 

@@ -583,10 +583,10 @@ void Panel::LayoutTabs(int width) {
     ReleaseDC(hwnd_, dc);
     tabRects_.clear();
     for (int w : core::TabWidths(wish, width - S(6) - S(36) - keep, tab_, S(100))) {
-        tabRects_.push_back({x, S(5), x + w, TabsH()});
+        tabRects_.push_back({x, Margin(5, 2), x + w, TabsH()});
         x += w;
     }
-    btns_.Find(ID_NEWTAB)->rc = {x + S(4), S(5), x + S(30), S(29)};
+    btns_.Find(ID_NEWTAB)->rc = {x + S(4), Margin(5, 2), x + S(30), Margin(5, 2) + S(24)};
     hotTab_ = -1;
     AskTabIcons();
 }
@@ -700,7 +700,7 @@ void Panel::EditPath() {
     if (edit_) return;
     RECT c;
     GetClientRect(hwnd_, &c);
-    int x = (int)btns_.Find(ID_DRIVE)->rc.right + S(8), y = TabsH() + S(10);
+    int x = (int)btns_.Find(ID_DRIVE)->rc.right + S(8), y = TabsH() + Pad() + S(5);
     c.right = btns_.Find(ID_VIEW)->rc.left;
     edit_ = CreateWindowExW(0, L"EDIT", path().c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, x, y,
                             (int)c.right - x - S(8), S(19), hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
@@ -1004,7 +1004,7 @@ void Panel::LayoutCrumbs() {
     crumbs_.clear();
     RECT c;
     GetClientRect(hwnd_, &c);
-    int x0 = (int)btns_.Find(ID_DRIVE)->rc.right + S(6), right = (int)btns_.Find(ID_VIEW)->rc.left - S(6), y = TabsH() + S(5), h = S(28);
+    int x0 = (int)btns_.Find(ID_DRIVE)->rc.right + S(6), right = (int)btns_.Find(ID_VIEW)->rc.left - S(6), y = TabsH() + Pad(), h = S(28);
     HDC dc = GetDC(hwnd_);
     auto v = Breadcrumbs(path());
     std::vector<int> w;
@@ -1032,19 +1032,19 @@ void Panel::Layout() {
     GetClientRect(hwnd_, &c);
     int W = c.right, H = c.bottom, top = TabsH();
     Button *side = btns_.Find(ID_SIDE), *drive = btns_.Find(ID_DRIVE);
-    side->rc = {S(5), top + S(5), S(35), top + S(33)};
+    side->rc = {S(5), top + Pad(), S(35), top + Pad() + S(28)};
     side->checked = sidebar_;
     bool unc = path().rfind(L"\\\\", 0) == 0;
     std::wstring scheme = path().substr(0, path().find(L':'));
     CharUpperW(scheme.data());
     drive->text = (remote() ? scheme : unc ? std::wstring(L"UNC") : path().substr(0, 2)) + L"  ▾";
-    drive->rc = {S(39), top + S(5), S(91), top + S(33)};
+    drive->rc = {S(39), top + Pad(), S(91), top + Pad() + S(28)};
     Button *star = btns_.Find(ID_STAR), *filter = btns_.Find(ID_FILTER);
-    star->rc = {W - S(35), top + S(5), W - S(5), top + S(33)};
-    filter->rc = {W - S(67), top + S(5), W - S(37), top + S(33)};
+    star->rc = {W - S(35), top + Pad(), W - S(5), top + Pad() + S(28)};
+    filter->rc = {W - S(67), top + Pad(), W - S(37), top + Pad() + S(28)};
     filter->checked = filter_ != nullptr;
     Button* view = btns_.Find(ID_VIEW);
-    view->rc = {W - S(99), top + S(5), W - S(69), top + S(33)};
+    view->rc = {W - S(99), top + Pad(), W - S(69), top + Pad() + S(28)};
     view->checked = thumbs();
     bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
     star->glyph = fav ? 0xE735 : 0xE734;
@@ -1080,10 +1080,10 @@ void Panel::Paint() {
     PaintTabs(p.dc, p.rc.right);
     btns_.Paint(p.dc);
     // A field of its own for the path, as in the Explorer. While it is edited, it looks like one to type in.
-    RECT field{btns_.Find(ID_DRIVE)->rc.right + S(2), TabsH() + S(5), btns_.Find(ID_VIEW)->rc.left - S(4), TabsH() + S(33)};
+    RECT field{btns_.Find(ID_DRIVE)->rc.right + S(2), TabsH() + Pad(), btns_.Find(ID_VIEW)->rc.left - S(4), TabsH() + Pad() + S(28)};
     if (field.right > field.left + S(16)) Round(p.dc, field, edit_ ? t.surface : t.inactiveBg, edit_ ? t.accent : t.border);
     if (!edit_) {
-        int y = TabsH() + S(5), h = S(28);
+        int y = TabsH() + Pad(), h = S(28);
         if (elided_) {
             int x = (int)btns_.Find(ID_DRIVE)->rc.right + S(6);
             Text(p.dc, L"…", {x, y, x + S(18), y + h}, t.dim, g.font, DT_CENTER);
