@@ -71,8 +71,8 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_PASTE, Mark(L"Paste"), L"Ctrl+V"},
     {C_VIEW, Mark(L"View"), L"F3"},
     {C_EDIT, Mark(L"Edit"), L"F4"},
-    {C_COPY, Mark(L"Copy to the other panel"), L"F5"},
-    {C_MOVE, Mark(L"Move to the other panel"), L"F6"},
+    {C_COPY, Mark(L"Copy to the other panel"), L"F6"},
+    {C_MOVE, Mark(L"Move to the other panel"), L"Shift+F6"},
     {C_DELETE, Mark(L"Delete"), L"F8"},
     {C_PROPERTIES, Mark(L"Properties"), L"Alt+Enter"},
     {C_FAVS, Mark(L"Favorites"), L"Ctrl+D"},
@@ -137,7 +137,7 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
 static const Msg kMovesTitle = Mark(L"Navigation");
 static const struct { int id; Msg title, keys; const char* key; bool standard; wchar_t glyph; } kMoves[] = {
     {C_BACK, Mark(L"Back"), L"Alt+←", "showBack", true, 0xE72B}, {C_FWD, Mark(L"Forward"), L"Alt+→", "showForward", true, 0xE72A},
-    {C_UP, Mark(L"Parent folder"), L"Alt+↑", "showUp", false, 0xE74A}, {C_REFRESH, Mark(L"Refresh"), L"Ctrl+R", "showRefresh", false, 0xE72C}};
+    {C_UP, Mark(L"Parent folder"), L"Alt+↑", "showUp", false, 0xE74A}, {C_REFRESH, Mark(L"Refresh"), L"F5", "showRefresh", false, 0xE72C}};
 // The favorites of the first start, see Create. They change their names with the language, unless the user gave them others.
 static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
     {&FOLDERID_Desktop, Mark(L"Desktop")}, {&FOLDERID_Downloads, Mark(L"Downloads")}, {&FOLDERID_Documents, Mark(L"Documents")},
@@ -735,7 +735,10 @@ void MainWindow::Command(int id) {
         case C_SWITCH_BACK: if (grid_.quad) FocusPanel(grid_.Next(-1)); break;
         case C_QUAD: SetQuad(!IsOn(C_QUAD)); break;
         case C_TAB_NEW: p.NewTab(); break;
-        case C_TAB_CLOSE: p.CloseTab(p.activeTab()); break;
+        case C_TAB_CLOSE:  // the last one takes the program along, as in Explorer; its tabs come back with the next start
+            if (p.tabCount() < 2) PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+            else p.CloseTab(p.activeTab());
+            break;
         case C_TAB_OPEN: p.OpenInTab(p.list().cursor(), true); break;
         case C_TAB_NEXT: p.NextTab(1); break;
         case C_TAB_PREV: p.NextTab(-1); break;
@@ -1023,17 +1026,17 @@ void MainWindow::StartTransfer(bool move) {
     bool unpack = from->inArchive();
     if (unpack && move) { ReadOnly(*from); return; }
     if (move && (from->remote() || to->remote()))
-        return ShowStatus(Tr(L"Files cannot be moved from or to a server. Copy them with F5, then delete the originals."));
+        return ShowStatus(Tr(L"Files cannot be moved from or to a server. Copy them with F6, then delete the originals."));
     if (!unpack && !from->remote() && to->inArchive()) {
         if (Fixed(to->path())) return;
-        if (move) return ShowStatus(Tr(L"Files cannot be moved into a ZIP file. Add them with F5."));
+        if (move) return ShowStatus(Tr(L"Files cannot be moved into a ZIP file. Add them with F6."));
         return AddTo(to->path(), FullPaths(from->path(), names), from);
     }
     std::wstring verb = unpack ? Tr(L"Extract") : move ? Tr(L"Move") : Tr(L"Copy"), base = from->path();
     std::wstring dest = unpack ? ParentPath(from->archive()) : base;
     std::wstring question = unpack ? Tr(L"Extract {0} {0:item|items} to this folder:", names.size()) : TransferQuestion(move, names.size());
     if (!AskFolder(hwnd_, verb, question, names, dest)) return;
-    if (move && IsRemote(dest)) return ShowStatus(Tr(L"Files cannot be moved from or to a server. Copy them with F5, then delete the originals."));
+    if (move && IsRemote(dest)) return ShowStatus(Tr(L"Files cannot be moved from or to a server. Copy them with F6, then delete the originals."));
     if (unpack) {
         for (auto& n : names) n = from->Inner(n);
         return Extract(from->archive(), names, dest, from);
@@ -1160,7 +1163,7 @@ void MainWindow::ItemMenu(POINT pt, bool background) {
         if (!background) {
             AppendMenuW(m, MF_STRING, 1, Keyed(Tr(L"Open"), L"Enter").c_str());
             if (!p.list().items()[p.list().cursor()].isDir()) AppendMenuW(m, MF_STRING, C_VIEW, Keyed(Tr(L"View"), L"F3").c_str());
-            AppendMenuW(m, MF_STRING, C_COPY, Keyed(std::wstring(Tr(L"Extract the selected items")) + L"…", L"F5").c_str());
+            AppendMenuW(m, MF_STRING, C_COPY, Keyed(std::wstring(Tr(L"Extract the selected items")) + L"…", L"F6").c_str());
             if (!p.fixedArchive()) AppendMenuW(m, MF_STRING, C_DELETE, Keyed(std::wstring(Tr(L"Delete from ZIP")) + L"…", L"F8").c_str());
             AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
             AddItems(m, GetMenuItemCount(m), ListItems(false));
@@ -1385,12 +1388,12 @@ void MainWindow::StartUndo() {
 
 bool MainWindow::ReadOnly(const Panel& p, bool worksOnServer) {
     if (p.remote()) {
-        if (p.parked()) ShowStatus(Tr(L"Not connected. Ctrl+R connects to the server."));
-        else if (!worksOnServer) ShowStatus(Tr(L"This is not possible on a server. Copy the files to this computer with F5 first."));
+        if (p.parked()) ShowStatus(Tr(L"Not connected. F5 connects to the server."));
+        else if (!worksOnServer) ShowStatus(Tr(L"This is not possible on a server. Copy the files to this computer with F6 first."));
         return p.parked() || !worksOnServer;
     }
     if (p.networkPlace()) return Fixed(p.path());
-    if (p.inArchive()) ShowStatus(Tr(L"This is not possible inside an archive. Extract the files with F5 first."));
+    if (p.inArchive()) ShowStatus(Tr(L"This is not possible inside an archive. Extract the files with F6 first."));
     return p.inArchive();
 }
 
@@ -1430,7 +1433,7 @@ bool MainWindow::RunFound(HWND owner, FoundAction a, const std::vector<std::wstr
     if (transfer && (IsRemote(dest) || IsNetworkPlace(dest))) {
         Dialog d;
         d.title = verb;
-        d.text = Tr(L"Choose a folder of this computer. Files are copied to a server with F5.");
+        d.text = Tr(L"Choose a folder of this computer. Files are copied to a server with F6.");
         d.buttons = {{IDOK, Tr(L"OK")}};
         RunDialog(owner, d);
         return false;
@@ -1637,7 +1640,7 @@ void MainWindow::Pack() {
         return CheckName(LeafName(f));
     };
     if (RunDialog(hwnd_, d) != IDOK) return;
-    if (IsRemote(d.input)) return ShowStatus(Tr(L"Choose a folder of this computer. Files are copied to a server with F5."));
+    if (IsRemote(d.input)) return ShowStatus(Tr(L"Choose a folder of this computer. Files are copied to a server with F6."));
     std::wstring zip = d.input == proposed ? proposed : NormalizePath(d.input, base);
     if (!IsZipName(zip)) zip += L".zip";
     auto src = FullPaths(base, names);
@@ -1684,7 +1687,7 @@ void MainWindow::Unpack() {
 void MainWindow::Extract(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Panel* from) {
     std::wstring base = from->path();
     if (IsNetworkPlace(dest)) { Fixed(dest); return; }
-    if (IsRemote(dest)) return ShowStatus(Tr(L"Choose a folder of this computer. Files are copied to a server with F5."));
+    if (IsRemote(dest)) return ShowStatus(Tr(L"Choose a folder of this computer. Files are copied to a server with F6."));
     Enqueue({Tr(L"Extract"), [=](Hooks& h, Progress& q) { return ExtractItems(zip, items, dest, h, q); },
              [=, this](const OpResult& r) {
                  if (!r.skipped && !r.cancelled && SamePath(from->path(), base)) from->list().Unmark();
@@ -1782,7 +1785,7 @@ void MainWindow::RemoteMenu(POINT pt, bool background) {
             add(OPEN, Keyed(Tr(L"Open"), L"Enter"));
             if (dir) add(OPEN_TAB, Keyed(Tr(L"Open in a new tab"), L"Ctrl+Enter"));
             else add(C_VIEW, Keyed(Tr(L"View"), L"F3"));
-            if (!place) add(C_COPY, Keyed(std::wstring(Tr(L"Copy to the other panel")) + L"…", L"F5"));
+            if (!place) add(C_COPY, Keyed(std::wstring(Tr(L"Copy to the other panel")) + L"…", L"F6"));
             if (!place) add(C_RENAME, Keyed(Tr(L"Rename"), L"F2"));
             if (!place) add(C_DELETE, Keyed(std::wstring(Tr(L"Delete on the server")) + L"…", L"F8"));
             AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
@@ -1793,7 +1796,7 @@ void MainWindow::RemoteMenu(POINT pt, bool background) {
         if (!place) add(C_NEWDIR, Keyed(std::wstring(Tr(L"New folder")) + L"…", L"F7"));
         if (!place && !FilesFromClipboard(move).empty()) add(C_PASTE, Keyed(Tr(L"Paste"), L"Ctrl+V"));
     }
-    add(C_REFRESH, Keyed(Tr(L"Refresh"), L"Ctrl+R"));
+    add(C_REFRESH, Keyed(Tr(L"Refresh"), L"F5"));
     if (background) {
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         AddItems(m, GetMenuItemCount(m), ListItems(true));
@@ -1877,11 +1880,11 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_F10, 0, C_MENU}, {VK_TAB, 0, C_SWITCH}, {VK_TAB, 2, C_SWITCH_BACK}, {'Q', 3, C_QUAD},
         {'1', 1, C_PANEL}, {'2', 1, C_PANEL + 1}, {'3', 1, C_PANEL + 2}, {'4', 1, C_PANEL + 3},
         {VK_TAB, 1, C_TAB_NEXT}, {VK_TAB, 3, C_TAB_PREV},
-        {VK_F3, 0, C_VIEW}, {VK_F4, 0, C_EDIT}, {VK_F5, 0, C_COPY}, {VK_F6, 0, C_MOVE},
+        {VK_F3, 0, C_VIEW}, {VK_F4, 0, C_EDIT}, {VK_F5, 0, C_REFRESH}, {VK_F6, 0, C_COPY}, {VK_F6, 2, C_MOVE},
         {VK_F7, 0, C_NEWDIR}, {VK_F8, 0, C_DELETE}, {VK_DELETE, 0, C_DELETE}, {VK_F9, 0, C_SIDEBAR},
         {VK_ADD, 0, C_SELECT}, {VK_SUBTRACT, 0, C_DESELECT}, {VK_MULTIPLY, 0, C_INVERT}, {VK_RETURN, 6, C_DIR_SIZES},
         {VK_F4, 2, C_NEWFILE}, {'C', 3, C_COPY_PATH}, {'C', 6, C_COPY_NAME}, {VK_OEM_3, 1, C_TERMINAL}, {VK_DOWN, 4, C_RECENT},
-        {VK_F8, 2, C_DELETE_FOREVER}, {VK_DELETE, 2, C_DELETE_FOREVER}, {VK_F2, 0, C_RENAME}, {VK_F6, 2, C_RENAME},
+        {VK_F8, 2, C_DELETE_FOREVER}, {VK_DELETE, 2, C_DELETE_FOREVER}, {VK_F2, 0, C_RENAME},
         {'Z', 1, C_UNDO}, {'D', 1, C_FAVS}, {'S', 1, C_FILTER}, {'C', 1, C_CLIP_COPY}, {'X', 1, C_CLIP_CUT}, {'V', 1, C_PASTE},
         {VK_F1, 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP}, {VK_PRIOR, 1, C_UP},
@@ -1895,6 +1898,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
     int mod = down(VK_CONTROL) | down(VK_SHIFT) << 1 | down(VK_MENU) << 2;
     for (auto& k : keys)
         if (k.vk == m.wParam && k.mod == mod) {
+            if (k.cmd == C_TAB_CLOSE && m.lParam & 1 << 30) return true;  // held down it would close everything
             Command(k.cmd);
             return true;
         }

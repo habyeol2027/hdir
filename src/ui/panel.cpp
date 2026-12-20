@@ -301,7 +301,7 @@ void Panel::NoComputers() {
 }
 
 void Panel::OpenTab() {
-    if (tab().parked) Park(Tr(L"Not connected. Ctrl+R connects to the server."));
+    if (tab().parked) Park(Tr(L"Not connected. F5 connects to the server."));
     else StartLoad(tab().path, tab().focus, Hist::None, false);
 }
 
@@ -323,7 +323,7 @@ void Panel::Park(const std::wstring& why) {
 
 // After another folder could not be opened, for a tab that has nothing to show.
 void Panel::Restore(const std::wstring& why) {
-    if (remote()) Park((why.empty() ? L"" : why + L"\n\n") + Tr(L"Not connected. Ctrl+R connects to the server."));
+    if (remote()) Park((why.empty() ? L"" : why + L"\n\n") + Tr(L"Not connected. F5 connects to the server."));
     else OpenTab();
 }
 

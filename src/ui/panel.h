@@ -74,6 +74,7 @@ public:
     void AddTab(const std::wstring& path, bool show);
     void NextTab(int step);
     int activeTab() const { return tab_; }
+    int tabCount() const { return (int)tabs_.size(); }
 
     void ToggleSidebar();
     void RefreshTree(const std::vector<std::wstring>& changedDirs);
