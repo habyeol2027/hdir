@@ -542,6 +542,15 @@ void FileList::Paint() {
     auto [xSize, xDate, xEnd] = Columns(w);
     Fill(p.dc, p.rc, drop_ == DropAll ? t.hover : t.surface);
 
+    if (Classic()) {  // a raised button for each heading
+        int edges[] = {0, xSize - HeadGap(), xDate - HeadGap(), xEnd - HeadGap(), std::max(w, (int)xEnd - HeadGap() + 1)};
+        for (int i = 0; i + 1 < 5; ++i) {
+            RECT b{edges[i], 0, edges[i + 1], HeadH()};
+            if (b.right <= b.left) continue;
+            Fill(p.dc, b, t.window);
+            Bevel(p.dc, b, true, true);
+        }
+    }
     auto head = [&](const wchar_t* s, RECT r, SortBy by, UINT fmt) {
         std::wstring x = s;
         if (sort.by == by) x += sort.desc ? L" ↓" : L" ↑";
@@ -552,9 +561,11 @@ void FileList::Paint() {
          sort.by == SortBy::Ext ? SortBy::Ext : SortBy::Name, DT_LEFT);
     head(Tr(L"Size"), {xSize, 0, sizeEnd, hh}, SortBy::Size, DT_RIGHT);
     head(Tr(L"Date modified"), {xDate, 0, dateEnd, hh}, SortBy::Date, DT_LEFT);
-    Fill(p.dc, {0, hh - 1, w, hh}, t.border);
-    auto line = [&](int x) { Fill(p.dc, {x - HeadGap(), S(5), x - HeadGap() + std::max(1, S(1)), hh - S(5)}, t.border); };
-    for (int x : {xSize, xDate, xEnd}) line(x);
+    if (!Classic()) {
+        Fill(p.dc, {0, hh - 1, w, hh}, t.border);
+        auto line = [&](int x) { Fill(p.dc, {x - HeadGap(), S(5), x - HeadGap() + std::max(1, S(1)), hh - S(5)}, t.border); };
+        for (int x : {xSize, xDate, xEnd}) line(x);
+    }
 
     if (items_.empty()) {
         if (blank && !loading && note.empty()) return;

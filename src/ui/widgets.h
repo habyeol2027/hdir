@@ -31,6 +31,8 @@ COLORREF SideBack(COLORREF tone);  // behind text
 void Fill(HDC dc, const RECT& r, COLORREF c);
 void Round(HDC dc, const RECT& r, COLORREF fill, COLORREF line, int radius = 4);
 void Text(HDC dc, const std::wstring& s, RECT r, COLORREF c, HFONT f, UINT fmt = DT_LEFT);
+// The edges of the classic design, inside r: raised like a button or sunken like a field. thin: one line on each side, else two.
+void Bevel(HDC dc, const RECT& r, bool raised, bool thin = false);
 int TextWidth(HDC dc, const std::wstring& s, HFONT f);
 
 struct Button {

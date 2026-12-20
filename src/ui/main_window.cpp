@@ -30,7 +30,7 @@ enum Cmd {
     C_BACK = 100, C_FWD, C_REFRESH, C_MENU, C_SEARCH,
     C_VIEW, C_EDIT, C_COPY, C_MOVE, C_NEWDIR, C_DELETE,
     C_SWITCH, C_UP, C_ROOT, C_PATH, C_SIDEBAR, C_SWAP, C_HIDDEN, C_ROWS, C_ROWS_LAST = C_ROWS + 2,  // in the order of g.density
-    C_MARGINS, C_MARGINS_NARROW,
+    C_MARGINS, C_MARGINS_NARROW, C_STYLE, C_STYLE_LAST = C_STYLE + kStyles - 1,  // in the order of Style
     C_TAB_NEW, C_TAB_CLOSE, C_TAB_NEXT, C_TAB_PREV, C_DRIVE_L, C_DRIVE_R,
     C_SORT_NAME, C_SORT_EXT, C_SORT_DATE, C_SORT_SIZE,
     C_THEME_SYS, C_THEME_LAST = C_THEME_SYS + kThemes - 1,  // in the order of ThemeMode
@@ -98,6 +98,9 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_ROWS + 2, Mark(L"Very dense row spacing"), L""},
     {C_MARGINS, Mark(L"Normal margins"), L""},
     {C_MARGINS_NARROW, Mark(L"Narrow margins"), L""},
+    {C_STYLE, Mark(L"Standard design"), L""},
+    {C_STYLE + 1, Mark(L"Clear lines design"), L""},
+    {C_STYLE + 2, Mark(L"Classic design"), L""},
     {C_THEME_SYS, Mark(L"Follow the Windows theme"), L""},
     {C_THEME_SYS + 1, Mark(L"Light theme"), L""},
     {C_THEME_SYS + 2, Mark(L"Dark theme"), L""},
@@ -115,7 +118,7 @@ static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] 
     {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
     {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS, C_MARGINS}},
     {Mark(L"Tools"), L'T', {C_SEARCH, C_COMPARE, C_DIFF, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
-    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_LANG_SYS, 0, C_TOOLBAR, C_EDITOR, 0, C_RESET}},
+    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_STYLE, C_LANG_SYS, 0, C_TOOLBAR, C_EDITOR, 0, C_RESET}},
 };
 static const int kUngrouped[] = {C_RECENT, C_FAVS};  // below the groups
 static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_COPY, C_MOVE, C_MULTI_RENAME, C_PACK, C_UNPACK, C_SELECT, C_DESELECT,  // open a window first
@@ -156,6 +159,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     language_ = set_.Get("language");
     SetLanguage(language_);
     g.mode = (ThemeMode)std::clamp(set_.GetInt("theme", 0), 0, kThemes - 1);
+    g.style = (Style)std::clamp(set_.GetInt("design", 0), 0, kStyles - 1);
     g.showHidden = set_.GetInt("showHidden", 0) != 0;
     g.density = std::clamp(set_.GetInt("compact", 0), 0, 2);
     g.narrow = set_.GetInt("narrowMargins", 0) != 0;
@@ -360,6 +364,7 @@ void MainWindow::Save() {
     s.SetInt("height", r.bottom - r.top);
     s.SetInt("maximized", wp.showCmd == SW_SHOWMAXIMIZED);
     s.SetInt("theme", (int)g.mode);
+    s.SetInt("design", (int)g.style);
     if (!language_.empty()) s.Set("language", language_);
     s.SetInt("showHidden", g.showHidden);
     s.SetInt("compact", g.density);
@@ -618,12 +623,23 @@ void MainWindow::Paint() {
     Fill(p.dc, p.rc, t.window);
     btns_.Paint(p.dc);
     toolbar_.Paint(p.dc);
-    auto line = [&](int x, const RECT& b) { Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border); };
+    auto line = [&](int x, const RECT& b) {  // engraved in the classic design
+        Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border);
+        if (Classic()) Fill(p.dc, {x + std::max(1, S(1)), b.top + S(6), x + 2 * std::max(1, S(1)), b.bottom - S(6)}, RGB(255, 255, 255));
+    };
     if (toolbar_.visible) line(barLeft_ + S(3), btns_.Find(C_MENU)->rc);
     if (toolbar_.visible) line(btns_.Find(C_FIND)->rc.left - S(6), btns_.Find(C_FIND)->rc);
     for (int hit : {HTMINBUTTON, HTMAXBUTTON, HTCLOSE}) {
         RECT b = CaptionButton(hit);
         bool hot = hit == captionHot_, red = hot && hit == HTCLOSE;
+        if (Classic()) {  // small raised buttons
+            int cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+            RECT q{cx - S(11), cy - S(10), cx + S(11), cy + S(10)};
+            Fill(p.dc, q, t.window);
+            Bevel(p.dc, q, !(hot && GetKeyState(VK_LBUTTON) < 0));
+            Text(p.dc, std::wstring(1, hit == HTCLOSE ? 0xE8BB : hit == HTMINBUTTON ? 0xE921 : IsZoomed(hwnd_) ? 0xE923 : 0xE922), q, t.text, g.caption, DT_CENTER);
+            continue;
+        }
         if (hot) Fill(p.dc, b, red ? RGB(196, 43, 28) : t.inactiveBg);
         wchar_t glyph = hit == HTCLOSE ? 0xE8BB : hit == HTMINBUTTON ? 0xE921 : IsZoomed(hwnd_) ? 0xE923 : 0xE922;
         Text(p.dc, std::wstring(1, glyph), b, red ? RGB(255, 255, 255) : lit_ || hot ? t.text : t.dim, g.caption, DT_CENTER);
@@ -634,6 +650,7 @@ void MainWindow::Paint() {
         bar.right = bar.left + (int)((bar.right - bar.left) * jobs_.Fraction());
         Fill(p.dc, bar, t.accent);
     }
+    if (Classic()) Bevel(p.dc, {status_.left - S(6), status_.top, status_.right, status_.bottom}, false, true);  // a sunken field
     Text(p.dc, StatusText(), status_, message_.empty() ? t.dim : t.text, g.font);
 }
 
@@ -681,6 +698,7 @@ void MainWindow::MainMenu() {
         for (int id : group.ids) {
             if (id == C_ROWS) choice(sub, C_ROWS, C_ROWS_LAST, C_ROWS + g.density, Mark(L"Row spacing"));
             else if (id == C_MARGINS) choice(sub, C_MARGINS, C_MARGINS_NARROW, g.narrow ? C_MARGINS_NARROW : C_MARGINS, Mark(L"Margins"));
+            else if (id == C_STYLE) choice(sub, C_STYLE, C_STYLE_LAST, C_STYLE + (int)g.style, Mark(L"Design"));
             else if (id == C_THEME_SYS) choice(sub, C_THEME_SYS, C_THEME_LAST, C_THEME_SYS + (int)g.mode, Mark(L"Theme"));
             else if (id == C_LANG_SYS) {
                 HMENU langs = CreatePopupMenu();
@@ -717,6 +735,11 @@ void MainWindow::Command(int id) {
     if (quick_ && (id == C_DRIVE_L || id == C_DRIVE_R) && grid_.Side(id == C_DRIVE_R) == grid_.Preview()) QuickView();  // that panel is covered
     if (id >= C_THEME_SYS && id <= C_THEME_LAST) {
         g.mode = (ThemeMode)(id - C_THEME_SYS);
+        UpdateTheme();
+        return Restyle(g.dpi);
+    }
+    if (id >= C_STYLE && id <= C_STYLE_LAST) {
+        g.style = (Style)(id - C_STYLE);
         UpdateTheme();
         return Restyle(g.dpi);
     }

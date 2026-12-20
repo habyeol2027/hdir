@@ -608,7 +608,14 @@ void Panel::PaintTabs(HDC dc, int width) {
     for (int i = 0; i < (int)tabRects_.size(); ++i) {
         RECT r = tabRects_[i], x = CloseRect(i);
         bool on = i == tab_, hot = i == hotTab_;
-        if (on) Round(dc, {r.left, r.top, r.right, r.bottom + S(8)}, t.surface, t.border, 6);  // its lower end is painted over
+        if (Classic()) {  // raised tabs; the open one comes forward, in the colours of a title bar where the focus is
+            RECT q{r.left, r.top + (on ? 0 : S(2)), r.right, r.bottom + (on ? Edge() : 0)};
+            Fill(dc, q, on ? (active_ ? t.accent : t.border) : t.window);
+            Bevel(dc, {q.left, q.top, q.right, q.bottom + S(4)}, true);
+        } else if (g.style == Style::Lines) {  // boxes side by side, the open one with a line of the accent on top
+            Round(dc, {r.left, r.top, r.right + 1, r.bottom + (on ? 1 : 0)}, on ? t.surface : hot ? t.hover : t.window, t.border);
+            if (on) Fill(dc, {r.left, r.top, r.right + 1, r.top + S(2)}, active_ ? t.accent : t.dim);
+        } else if (on) Round(dc, {r.left, r.top, r.right, r.bottom + S(8)}, t.surface, t.border, 6);  // its lower end is painted over
         else if (hot) Round(dc, {r.left + S(2), r.top + S(2), r.right - S(2), r.bottom - S(3)}, t.hover, t.hover);
         else if (i + 1 != tab_ && i + 1 != hotTab_) Fill(dc, {r.right - 1, r.top + S(8), r.right, r.bottom - S(8)}, t.border);
         int left = r.left + S(9), iw = 16, ih = 16, end = x.right ? (int)x.left : (int)r.right - S(6);
@@ -617,12 +624,24 @@ void Panel::PaintTabs(HDC dc, int width) {
             if (left + iw <= r.right) ImageList_Draw(g.icons, tabs_[i].icon, dc, left, (r.top + r.bottom - ih) / 2, ILD_TRANSPARENT);
         }
         left += iw + S(6);
-        if (left + S(8) < end) Text(dc, LeafName(tabs_[i].path), {left, r.top, end, r.bottom}, on ? t.text : t.dim, g.font);
+        COLORREF ink = Classic() && on ? (active_ ? RGB(255, 255, 255) : t.window) : on ? t.text : t.dim;
+        if (left + S(8) < end) Text(dc, LeafName(tabs_[i].path), {left, r.top, end, r.bottom}, ink, Classic() && on ? g.bold : g.font);
         if (!x.right) continue;
         if (hot && hotClose_) Round(dc, x, t.inactiveBg, t.inactiveBg);
-        Text(dc, L"×", x, hot && hotClose_ ? t.text : t.dim, g.font, DT_CENTER);
+        Text(dc, L"×", x, Classic() && on ? ink : hot && hotClose_ ? t.text : t.dim, g.font, DT_CENTER);
     }
-    Fill(dc, {Edge(), TabsH(), width - Edge(), HeadH()}, t.surface);
+    Fill(dc, {Edge(), TabsH(), width - Edge(), HeadH()}, Classic() ? t.window : t.surface);
+    if (Classic()) {  // the top of the page below the tabs, but where the open one goes on into it
+        RECT on = tab_ < (int)tabRects_.size() ? tabRects_[tab_] : RECT{};
+        int w = std::max(1, S(1));
+        Fill(dc, {0, TabsH(), on.right > on.left ? (int)on.left : width, TabsH() + w}, RGB(255, 255, 255));
+        if (on.right > on.left) Fill(dc, {(int)on.right, TabsH(), width, TabsH() + w}, RGB(255, 255, 255));
+    }
+    if (g.style == Style::Lines) {  // under the tabs, but the open one
+        RECT on = tab_ < (int)tabRects_.size() ? tabRects_[tab_] : RECT{};
+        Fill(dc, {Edge(), TabsH(), on.right > on.left ? (int)on.left : width - Edge(), TabsH() + 1}, t.border);
+        if (on.right > on.left) Fill(dc, {(int)on.right + 1, TabsH(), width - Edge(), TabsH() + 1}, t.border);
+    }
 }
 
 // The open tab follows the mouse past the middle of its neighbours.
@@ -1074,14 +1093,23 @@ void Panel::Layout() {
 void Panel::Paint() {
     Painter p(hwnd_);
     const Theme& t = g.th;
-    Fill(p.dc, p.rc, active_ ? t.accent : t.border);
     int m = Edge(), W = p.rc.right, H = p.rc.bottom;
-    Fill(p.dc, {m, m, W - m, H - m}, t.surface);
+    if (Classic()) {  // grey, with the list sunken in it
+        Fill(p.dc, p.rc, t.window);
+        Bevel(p.dc, {0, HeadH() - m, W, H}, false);
+    } else {
+        Fill(p.dc, p.rc, active_ ? t.accent : t.border);
+        Fill(p.dc, {m, m, W - m, H - m}, t.surface);
+    }
     PaintTabs(p.dc, p.rc.right);
     btns_.Paint(p.dc);
     // A field of its own for the path, as in the Explorer. While it is edited, it looks like one to type in.
     RECT field{btns_.Find(ID_DRIVE)->rc.right + S(2), TabsH() + Pad(), btns_.Find(ID_VIEW)->rc.left - S(4), TabsH() + Pad() + S(28)};
-    if (field.right > field.left + S(16)) Round(p.dc, field, edit_ ? t.surface : t.inactiveBg, edit_ ? t.accent : t.border);
+    if (field.right <= field.left + S(16)) {
+    } else if (Classic()) {
+        Fill(p.dc, field, t.surface);
+        Bevel(p.dc, field, false);
+    } else Round(p.dc, field, edit_ ? t.surface : t.inactiveBg, edit_ ? t.accent : t.border);
     if (!edit_) {
         int y = TabsH() + Pad(), h = S(28);
         if (elided_) {
@@ -1095,7 +1123,7 @@ void Panel::Paint() {
             if (!last) Text(p.dc, L"›", {r.right, r.top, r.right + S(12), r.bottom}, t.dim, g.font, DT_CENTER);
         }
     }
-    Fill(p.dc, {m, HeadH() - 1, W - m, HeadH()}, t.border);
+    if (!Classic()) Fill(p.dc, {m, HeadH() - 1, W - m, HeadH()}, t.border);
     if (filter_) {
         RECT r = filterRc_;
         Fill(p.dc, {r.left, r.top, r.right, r.top + 1}, t.border);

@@ -76,7 +76,7 @@ void Draw(HWND h, const Bars& b) {
         HDC mem = CreateCompatibleDC(dc);
         HBITMAP bmp = CreateCompatibleBitmap(dc, width, height);
         HGDIOBJ old = SelectObject(mem, bmp);
-        Fill(mem, {0, 0, width, height}, t.surface);
+        Fill(mem, {0, 0, width, height}, Classic() ? Mix(t.window, t.surface, 50) : t.surface);
         core::ScrollSpan s = b.bar[k].Span();
         if (int size = s.ThumbSize(track, Least())) {
             bool held = b.held == k && b.thumb, wide = held || b.hot == k;
@@ -88,7 +88,11 @@ void Draw(HWND h, const Bars& b) {
                 c = mix(0) | mix(8) | mix(16);
             }
             RECT q = k == SB_VERT ? RECT{in, at + end, across - in, at + size - end} : RECT{at + end, in, at + size - end, across - in};
-            Round(mem, q, c, c, wide ? 4 : 2);
+            if (Classic()) {  // a raised button, across the whole bar
+                q = k == SB_VERT ? RECT{0, at, across, at + size} : RECT{at, 0, at + size, across};
+                Fill(mem, q, t.window);
+                Bevel(mem, q, true);
+            } else Round(mem, q, c, c, wide ? 4 : 2);
         }
         BitBlt(dc, r.left - w.left, r.top - w.top, width, height, mem, 0, 0, SRCCOPY);
         SelectObject(mem, old);
