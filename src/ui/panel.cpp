@@ -95,7 +95,7 @@ void Panel::Create(HWND parent) {
 void Panel::Tips() {  // that of the star depends on the folder: see Layout
     btns_.Find(ID_SIDE)->tip = Tip(Tr(L"Sidebar"), L"F9");
     btns_.Find(ID_DRIVE)->tip = Tr(L"Choose a drive");
-    btns_.Find(ID_VIEW)->tip = Tip(Tr(L"Thumbnails"), L"Ctrl+Shift+F1");
+    btns_.Find(ID_VIEW)->tip = Tip(Tr(L"Thumbnails"), L"Ctrl+Shift+2");
     btns_.Find(ID_FILTER)->tip = Tip(Tr(L"Quick filter"), L"Ctrl+S");
     btns_.Find(ID_NEWTAB)->tip = Tip(Tr(L"New tab"), L"Ctrl+T");
     btns_.Find(ID_CLOSE)->tip = Tr(L"Close this panel");
@@ -987,7 +987,7 @@ void Panel::DriveMenu() {
         add(SERVER + i, MenuText(s.name.empty() ? LeafName(RemoteBase(s.url) + L"/") : s.name) + L"\t" + MenuText(ShortPath(s.url)),
             StockIcon(SIID_DRIVENET), remote() && RemoteBase(s.url) == RemoteBase(path()));
     }
-    add(CONNECT, Keyed(std::wstring(Tr(L"Connect to a server")) + L"…", L"Ctrl+Shift+F"), StockIcon(SIID_SERVER));
+    add(CONNECT, Keyed(std::wstring(Tr(L"Connect to a server")) + L"…", L"Ctrl+K"), StockIcon(SIID_SERVER));
     if (remote() && !parked()) AppendMenuW(menu, MF_STRING, DISCONNECT, Tr(L"Disconnect from the server"));
     int id = ButtonMenu(menu, hwnd_, hwnd_, btns_.Find(ID_DRIVE)->rc);
     DestroyMenu(menu);
