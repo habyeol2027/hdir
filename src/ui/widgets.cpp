@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "core/icon_art.h"
 #include "ui/list_menu.h"
 
 namespace ui {
@@ -144,6 +145,19 @@ void ButtonRow::MouseLeave() {
     if (hot_ < 0) return;
     hot_ = -1;
     InvalidateRect(parent_, nullptr, FALSE);
+}
+
+HBITMAP MenuPicture(const std::wstring& art) {
+    int w = 16, h = 16;
+    if (g.icons) ImageList_GetIconSize(g.icons, &w, &h);
+    auto pixels = core::DrawIcon(art, w);
+    if (pixels.empty()) return nullptr;
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -w, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+    void* bits = nullptr;
+    HBITMAP b = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (b) memcpy(bits, pixels.data(), pixels.size() * 4);
+    return b;
 }
 
 HBITMAP MenuPicture(int icon) {

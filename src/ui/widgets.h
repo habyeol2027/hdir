@@ -64,6 +64,7 @@ private:
 
 // A picture of g.icons for a menu item, to be deleted after the menu. Null: there is none.
 HBITMAP MenuPicture(int icon);
+HBITMAP MenuPicture(const std::wstring& art);  // one of HDir's own icons, see core/icon_art.h, in the same size
 
 // Shows the menu of a button below it, or above it or ending at its right edge with TPM_BOTTOMALIGN and TPM_RIGHTALIGN.
 // A click on the button closes the menu again. What is too long for the screen comes as a ListMenu, with a scroll bar. button: in the client area of at. Returns the id of the chosen item.

@@ -947,13 +947,13 @@ void Panel::DriveMenu() {
     HMENU menu = CreatePopupMenu();
     DWORD mask = GetLogicalDrives();
     enum { CONNECT = 100, DISCONNECT, NETWORK, SERVER };
-    auto add = [&](size_t id, const std::wstring& text, int icon, bool checked = false) {
+    auto add = [&](size_t id, const std::wstring& text, int icon, bool checked = false, const wchar_t* art = nullptr) {
         AppendMenuW(menu, MF_STRING | (checked ? MF_CHECKED : 0), id, text.c_str());
         if (checked) SetMenuDefaultItem(menu, (UINT)id, FALSE);  // in bold, as the picture takes the place of the check mark
         MENUITEMINFOW i{};
         i.cbSize = sizeof i;
         i.fMask = MIIM_BITMAP;
-        i.hbmpItem = MenuPicture(icon);
+        i.hbmpItem = art ? MenuPicture(art) : MenuPicture(icon);
         if (!i.hbmpItem) return;
         pictures.push_back(i.hbmpItem);
         SetMenuItemInfoW(menu, (UINT)id, FALSE, &i);
@@ -987,7 +987,7 @@ void Panel::DriveMenu() {
         add(SERVER + i, MenuText(s.name.empty() ? LeafName(RemoteBase(s.url) + L"/") : s.name) + L"\t" + MenuText(ShortPath(s.url)),
             StockIcon(SIID_DRIVENET), remote() && RemoteBase(s.url) == RemoteBase(path()));
     }
-    add(CONNECT, Keyed(std::wstring(Tr(L"Connect to a server")) + L"…", L"Ctrl+K"), StockIcon(SIID_SERVER));
+    add(CONNECT, Keyed(std::wstring(Tr(L"Connect to a server")) + L"…", L"Ctrl+K"), -1, false, L"server");  // as on the toolbar
     if (remote() && !parked()) AppendMenuW(menu, MF_STRING, DISCONNECT, Tr(L"Disconnect from the server"));
     int id = ButtonMenu(menu, hwnd_, hwnd_, btns_.Find(ID_DRIVE)->rc);
     DestroyMenu(menu);
