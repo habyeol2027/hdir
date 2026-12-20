@@ -30,6 +30,7 @@ using ull = unsigned long long;
 
 constexpr UINT WM_IMAGE = WM_APP + 30, WM_FOUND = WM_APP + 31, WM_DOC = WM_APP + 32, WM_PDF = WM_APP + 33, WM_PAGE = WM_APP + 34;
 enum { V_TEXT = 1, V_HEX, V_IMAGE, V_WRAP, V_ENC, V_FIND, V_PREV, V_NEXT, V_DOC, V_PAGES };
+constexpr int kHeadH = 42, kStatusH = 28;  // the rows of the buttons and of the status text
 
 namespace {
 
@@ -290,7 +291,7 @@ void Viewer::Create(HWND parent, std::function<void()> leave) {
     if (embedded_) m.left = m.top = -S(40);
     CreateWindowExW(0, MAKEINTATOM(cls), L"HDir", (embedded_ ? WS_CHILD : WS_OVERLAPPEDWINDOW), m.left + S(40),
                     m.top + S(40), S(960), S(680), parent, nullptr, GetModuleHandleW(nullptr), this);
-    AttachBars(hwnd_);
+    AttachBarsInside(hwnd_, kHeadH, kStatusH);
     ApplyThemeTo(hwnd_);
     if (!embedded_) { ApplyTitleBar(hwnd_); open.push_back(this); }
     MakeFonts();
@@ -315,7 +316,7 @@ void Viewer::Load() {
     searching_ = false;
     image_.reset();
     note_.clear();
-    left_ = 0;
+    left_ = width_ = 0;
     selA_ = selB_ = 0;
     pan_ = {};
     doc_.reset();
@@ -506,7 +507,7 @@ void Viewer::SetMode(int m) {
         top_ = file_.begin();
     }
     mode_ = m;
-    left_ = 0;
+    left_ = width_ = 0;
     if (m == V_HEX) top_ -= top_ % 16;
     if (IsText()) top_ = file_.LineStart(top_);
     if (m == V_PAGES && !wish_) StartPdf();
@@ -514,13 +515,7 @@ void Viewer::SetMode(int m) {
     Layout();
 }
 
-RECT Viewer::Body() const {
-    RECT r;
-    GetClientRect(hwnd_, &r);
-    r.top += S(42);
-    r.bottom -= S(28);
-    return r;
-}
+RECT Viewer::Body() const { return BarsBody(hwnd_); }
 
 void Viewer::Layout() {
     RECT c;
@@ -710,15 +705,19 @@ void Viewer::UpdateScroll() {
         ull end = top_;
         if (mode_ == V_HEX) end = std::min(file_.size(), top_ + (ull)Visible() * 16);
         else for (int i = 0; i < Visible() && end < file_.size(); ++i) end = RowAt(end).next;
-        v.nMax = 10000;
-        v.nPage = (UINT)std::clamp((double)(end - top_) / n * 10000, 1.0, 10001.0);
-        v.nPos = (int)((double)top_ / n * 10000);
+        if (end < file_.size() || top_ > (mode_ == V_HEX ? 0 : file_.begin())) {  // else all of it is in view
+            v.nMax = 10000;
+            v.nPage = (UINT)std::clamp((double)(end - top_) / n * 10000, 1.0, 10000.0);
+            v.nPos = (int)((double)top_ / n * 10000);
+        }
     }
     if (IsText() && !wrap_) {
         RECT b = Body();
-        h.nMax = std::max(width_, left_ + (int)b.right);
-        h.nPage = b.right;
-        h.nPos = left_;
+        if (int all = std::max(width_, left_ + (int)b.right); all > b.right) {
+            h.nMax = all;
+            h.nPage = b.right;
+            h.nPos = left_;
+        }
     }
     SetBar(hwnd_, SB_VERT, v);
     SetBar(hwnd_, SB_HORZ, h);
@@ -732,10 +731,11 @@ void Viewer::Paint() {
     Fill(p.dc, p.rc, t.window);
     RECT b = Body();
     Fill(p.dc, b, t.surface);
-    Fill(p.dc, {0, b.top - 1, b.right, b.top}, t.border);
-    Fill(p.dc, {0, b.bottom, b.right, b.bottom + 1}, t.border);
+    const int foot = p.rc.bottom - S(kStatusH);  // below the scroll bar at the bottom, if there is one
+    Fill(p.dc, {0, b.top - 1, p.rc.right, b.top}, t.border);
+    Fill(p.dc, {0, foot, p.rc.right, foot + 1}, t.border);
     btns_.Paint(p.dc);
-    Text(p.dc, Status(), {S(12), b.bottom, b.right - S(12), p.rc.bottom}, t.dim, g.font);
+    Text(p.dc, Status(), {S(12), foot, p.rc.right - S(12), p.rc.bottom}, t.dim, g.font);
     if (!error_.empty()) {
         Text(p.dc, error_, b, t.dim, g.font, DT_CENTER);
         return;

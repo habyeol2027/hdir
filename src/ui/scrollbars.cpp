@@ -20,6 +20,9 @@ struct Bar {
 };
 struct Bars {
     bool cover = false;   // over the bars of a control, which keeps their place and their numbers
+    bool inside = false;  // in the client area, between top and bottom
+    int top = 0, bottom = 0;
+    int resizing = 0;     // how often the window is being told its new size, one within the other
     Bar bar[2];           // SB_HORZ, SB_VERT
     int hot = -1;         // the bar under the mouse
     int held = -1;        // the bar that has the mouse
@@ -30,10 +33,21 @@ struct Bars {
 int Size() { return S(14); }
 int Least() { return S(28); }
 
-// In screen coordinates.
-RECT Area(HWND h, const Bars& b, int which) {
+// What the bars leave free.
+RECT Body(HWND h, const Bars& b) {
     RECT c;
     GetClientRect(h, &c);
+    if (!b.inside) return c;
+    c.top += S(b.top);
+    c.bottom = std::max(c.top, c.bottom - S(b.bottom));
+    if (b.bar[SB_VERT].shown) c.right = std::max(c.left, c.right - Size());
+    if (b.bar[SB_HORZ].shown) c.bottom = std::max(c.top, c.bottom - Size());
+    return c;
+}
+
+// In screen coordinates.
+RECT Area(HWND h, const Bars& b, int which) {
+    RECT c = Body(h, b);
     MapWindowPoints(h, nullptr, (POINT*)&c, 2);
     if (!b.bar[which].shown) return {};
     int size = b.cover ? GetSystemMetricsForDpi(which == SB_VERT ? SM_CXVSCROLL : SM_CYHSCROLL, GetDpiForWindow(h)) : Size();
@@ -157,11 +171,23 @@ LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR d)
     Bars& b = *(Bars*)d;
     switch (m) {
         case WM_NCCALCSIZE: {
-            if (b.cover) break;
+            if (b.cover || b.inside) break;
             LRESULT r = DefSubclassProc(h, m, w, l);
             RECT& c = w ? ((NCCALCSIZE_PARAMS*)l)->rgrc[0] : *(RECT*)l;
             if (b.bar[SB_VERT].shown) c.right = std::max(c.left, c.right - Size());
             if (b.bar[SB_HORZ].shown) c.bottom = std::max(c.top, c.bottom - Size());
+            return r;
+        }
+        case WM_PAINT: {
+            if (!b.inside) break;
+            // The window does not draw where the bars are, so that they do not flicker.
+            for (int k : {SB_VERT, SB_HORZ}) {
+                RECT r = Area(h, b, k);
+                MapWindowPoints(nullptr, h, (POINT*)&r, 2);
+                if (b.bar[k].shown) ValidateRect(h, &r);
+            }
+            LRESULT r = DefSubclassProc(h, m, w, l);
+            Draw(h, b);
             return r;
         }
         case WM_NCPAINT:
@@ -241,6 +267,17 @@ Bars* Of(HWND h) {
 }  // namespace
 
 void AttachBars(HWND h) { SetWindowSubclass(h, Proc, kId, (DWORD_PTR) new Bars); }
+void AttachBarsInside(HWND h, int top, int bottom) {
+    auto* b = new Bars;
+    b->inside = true;
+    b->top = top;
+    b->bottom = bottom;
+    SetWindowSubclass(h, Proc, kId, (DWORD_PTR)b);
+}
+RECT BarsBody(HWND h) {
+    const Bars* b = Of(h);
+    return Body(h, b ? *b : Bars{});
+}
 void CoverBars(HWND h) {
     auto* b = new Bars;
     b->cover = true;
@@ -257,9 +294,18 @@ void SetBar(HWND h, int which, const SCROLLINFO& s) {
     core::ScrollSpan span = bar.Span();
     bar.si.nPos = bar.si.nMin + std::clamp(span.pos, 0, span.MaxPos());
     bool show = span.Needed() || (s.fMask & SIF_DISABLENOSCROLL);
+    if (b->resizing > 1) show |= bar.shown;  // what fits only without the bar would make it come and go for ever
     if (show != bar.shown) {
         bar.shown = show;  // before it: the window is told its new size and may call this again
-        SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        ++b->resizing;
+        if (b->inside) {
+            RECT c;
+            GetClientRect(h, &c);
+            SendMessageW(h, WM_SIZE, SIZE_RESTORED, MAKELPARAM(c.right, c.bottom));
+        } else {
+            SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        --b->resizing;
     }
     Draw(h, *b);
 }
