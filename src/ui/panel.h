@@ -157,7 +157,7 @@ private:
     const Tab& tab() const { return tabs_[tab_]; }
     int TabsH() const { return Margin(33, 30); }
     int Pad() const { return Margin(5, 3); }  // above and below the buttons under the tabs
-    int Edge() const { return quad_ ? std::max(2, S(2)) : 1; }  // width of the border
+    int Edge() const { return quad_ || Classic() ? std::max(2, S(2)) : 1; }  // width of the border
     int HeadH() const { return TabsH() + Pad() + S(28) + Pad(); }
 
     void FillTree();

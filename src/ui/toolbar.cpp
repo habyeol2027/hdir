@@ -141,6 +141,7 @@ void Toolbar::Paint(HDC dc) {
         if (items[i].kind != ToolItem::Separator || r.right <= r.left) continue;
         int x = (r.left + r.right) / 2 - S(1);
         Fill(dc, {x, r.top + S(6), x + std::max(1, S(1)), r.bottom - S(6)}, g.th.border);
+        if (Classic()) Fill(dc, {x + std::max(1, S(1)), r.top + S(6), x + 2 * std::max(1, S(1)), r.bottom - S(6)}, RGB(255, 255, 255));
     }
     if (marker_) {
         int x = area_.left;

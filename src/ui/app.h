@@ -45,6 +45,7 @@ struct App {
 extern App g;
 
 inline int S(int px) { return MulDiv(px, (int)g.dpi, 96); }
+inline bool Classic() { return g.style == Style::Classic; }
 // A size that depends on the margins chosen in the View menu: the buttons in the bars keep their size.
 inline int Margin(int normal, int narrow) { return S(g.narrow ? narrow : normal); }
 // The height of a row. The closest one leaves one pixel above and below the icons.

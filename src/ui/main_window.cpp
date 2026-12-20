@@ -623,12 +623,23 @@ void MainWindow::Paint() {
     Fill(p.dc, p.rc, t.window);
     btns_.Paint(p.dc);
     toolbar_.Paint(p.dc);
-    auto line = [&](int x, const RECT& b) { Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border); };
+    auto line = [&](int x, const RECT& b) {  // engraved in the classic design
+        Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border);
+        if (Classic()) Fill(p.dc, {x + std::max(1, S(1)), b.top + S(6), x + 2 * std::max(1, S(1)), b.bottom - S(6)}, RGB(255, 255, 255));
+    };
     if (toolbar_.visible) line(barLeft_ + S(3), btns_.Find(C_MENU)->rc);
     if (toolbar_.visible) line(btns_.Find(C_FIND)->rc.left - S(6), btns_.Find(C_FIND)->rc);
     for (int hit : {HTMINBUTTON, HTMAXBUTTON, HTCLOSE}) {
         RECT b = CaptionButton(hit);
         bool hot = hit == captionHot_, red = hot && hit == HTCLOSE;
+        if (Classic()) {  // small raised buttons
+            int cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+            RECT q{cx - S(11), cy - S(10), cx + S(11), cy + S(10)};
+            Fill(p.dc, q, t.window);
+            Bevel(p.dc, q, !(hot && GetKeyState(VK_LBUTTON) < 0));
+            Text(p.dc, std::wstring(1, hit == HTCLOSE ? 0xE8BB : hit == HTMINBUTTON ? 0xE921 : IsZoomed(hwnd_) ? 0xE923 : 0xE922), q, t.text, g.caption, DT_CENTER);
+            continue;
+        }
         if (hot) Fill(p.dc, b, red ? RGB(196, 43, 28) : t.inactiveBg);
         wchar_t glyph = hit == HTCLOSE ? 0xE8BB : hit == HTMINBUTTON ? 0xE921 : IsZoomed(hwnd_) ? 0xE923 : 0xE922;
         Text(p.dc, std::wstring(1, glyph), b, red ? RGB(255, 255, 255) : lit_ || hot ? t.text : t.dim, g.caption, DT_CENTER);
@@ -639,6 +650,7 @@ void MainWindow::Paint() {
         bar.right = bar.left + (int)((bar.right - bar.left) * jobs_.Fraction());
         Fill(p.dc, bar, t.accent);
     }
+    if (Classic()) Bevel(p.dc, {status_.left - S(6), status_.top, status_.right, status_.bottom}, false, true);  // a sunken field
     Text(p.dc, StatusText(), status_, message_.empty() ? t.dim : t.text, g.font);
 }
 

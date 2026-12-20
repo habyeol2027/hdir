@@ -70,6 +70,14 @@ void UpdateTheme() {
         t.accentBg = RGB(205, 230, 250); t.inactiveBg = RGB(232, 232, 232);
         t.hover = RGB(243, 246, 249);
     }
+    if (g.style == Style::Classic) {  // the grey of old Windows, whatever the theme
+        t.window = RGB(212, 208, 200);  t.surface = RGB(255, 255, 255);
+        t.text = RGB(0, 0, 0);          t.dim = RGB(96, 96, 96);
+        t.border = RGB(128, 128, 128);  t.accent = RGB(10, 36, 106);
+        t.accentBg = RGB(166, 202, 240); t.inactiveBg = RGB(226, 223, 216);
+        t.hover = RGB(236, 242, 250);
+        dark = false;
+    }
     t.dark = dark;
     // Clear lines: lines that stand out more, as every button has one
     if (g.style == Style::Lines) t.border = RGB((GetRValue(t.border) * 3 + GetRValue(t.dim)) / 4, (GetGValue(t.border) * 3 + GetGValue(t.dim)) / 4,
@@ -139,7 +147,8 @@ void ScaleWindow(HWND h, UINT oldDpi) {
 
 void ApplyThemeTo(HWND h) {
     if (pAllowDark) pAllowDark(h, g.th.dark);
-    SetWindowTheme(h, g.th.dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+    if (Classic()) SetWindowTheme(h, L"", L"");  // buttons, check boxes and fields as in old Windows
+    else SetWindowTheme(h, g.th.dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
 }
 
 void ApplyTitleBar(HWND h) {
@@ -148,6 +157,7 @@ void ApplyTitleBar(HWND h) {
     // The themes with colours of their own extend to the title bar. Windows 10 ignores this.
     bool own = g.mode >= ThemeMode::DeepBlue;
     COLORREF back = own ? g.th.window : 0xFFFFFFFF /* DWMWA_COLOR_DEFAULT */, text = own ? g.th.text : 0xFFFFFFFF;
+    if (Classic()) back = g.th.accent, text = RGB(255, 255, 255);  // the dark blue title bar
     DwmSetWindowAttribute(h, 35 /* DWMWA_CAPTION_COLOR */, &back, sizeof back);
     DwmSetWindowAttribute(h, 36 /* DWMWA_TEXT_COLOR */, &text, sizeof text);
 }

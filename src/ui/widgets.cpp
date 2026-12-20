@@ -50,6 +50,21 @@ void Round(HDC dc, const RECT& r, COLORREF fill, COLORREF line, int rad) {
     SelectObject(dc, p);
     SelectObject(dc, b);
 }
+void Bevel(HDC dc, const RECT& r, bool raised, bool thin) {
+    const COLORREF light = RGB(255, 255, 255), face = RGB(212, 208, 200), shadow = RGB(128, 128, 128), dark = RGB(64, 64, 64);
+    int w = std::max(1, S(1));
+    auto edge = [&](RECT q, COLORREF topLeft, COLORREF bottomRight) {
+        Fill(dc, {q.left, q.bottom - w, q.right, q.bottom}, bottomRight);
+        Fill(dc, {q.right - w, q.top, q.right, q.bottom}, bottomRight);
+        Fill(dc, {q.left, q.top, q.right - w, q.top + w}, topLeft);
+        Fill(dc, {q.left, q.top, q.left + w, q.bottom - w}, topLeft);
+    };
+    RECT in{r.left + w, r.top + w, r.right - w, r.bottom - w};
+    if (thin) return edge(r, raised ? light : shadow, raised ? shadow : light);
+    if (raised) edge(r, face, dark), edge(in, light, shadow);
+    else edge(r, shadow, light), edge(in, dark, face);
+}
+
 void Text(HDC dc, const std::wstring& s, RECT r, COLORREF c, HFONT f, UINT fmt) {
     HGDIOBJ o = SelectObject(dc, f);
     SetTextColor(dc, c);
@@ -105,7 +120,10 @@ void ButtonRow::Paint(HDC dc) const {
         const Button& b = items[i];
         if (b.rc.right <= b.rc.left) continue;
         bool hot = (int)i == hot_ && b.enabled;
-        if (g.style == Style::Lines) Round(dc, b.rc, b.checked ? t.accentBg : hot ? t.inactiveBg : t.window, b.checked ? t.accent : t.border);
+        if (Classic()) {  // raised, or pressed in while it is on
+            Fill(dc, b.rc, b.checked ? Mix(t.window, t.surface, 50) : t.window);
+            Bevel(dc, b.rc, !b.checked);
+        } else if (g.style == Style::Lines) Round(dc, b.rc, b.checked ? t.accentBg : hot ? t.inactiveBg : t.window, b.checked ? t.accent : t.border);
         else if (b.checked) Round(dc, b.rc, t.accentBg, t.accentBg);
         else if (hot) Round(dc, b.rc, t.inactiveBg, t.inactiveBg);
         RECT r = b.rc;
