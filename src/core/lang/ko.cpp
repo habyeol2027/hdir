@@ -333,6 +333,7 @@ const Translation kKorean[] = {
     {L"Menu", L"메뉴"},
     {L"New folder", L"새 폴더"},
     {L"Delete", L"삭제"},
+    {L"Properties", L"속성"},
     {L"Cancel the operation", L"작업 취소"},
     {L"Move to the left", L"왼쪽으로 이동"},
     {L"Move to the right", L"오른쪽으로 이동"},

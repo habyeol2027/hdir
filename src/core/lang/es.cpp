@@ -333,6 +333,7 @@ const Translation kSpanish[] = {
     {L"Menu", L"Menú"},
     {L"New folder", L"Nueva carpeta"},
     {L"Delete", L"Eliminar"},
+    {L"Properties", L"Propiedades"},
     {L"Cancel the operation", L"Cancelar la operación"},
     {L"Move to the left", L"Mover a la izquierda"},
     {L"Move to the right", L"Mover a la derecha"},

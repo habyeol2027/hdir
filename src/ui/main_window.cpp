@@ -39,7 +39,7 @@ enum Cmd {
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
     C_FIND, C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
-    C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK,
+    C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK, C_PROPERTIES,
     C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU, C_ABOUT
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
@@ -74,6 +74,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_COPY, Mark(L"Copy to the other panel"), L"F5"},
     {C_MOVE, Mark(L"Move to the other panel"), L"F6"},
     {C_DELETE, Mark(L"Delete"), L"F8"},
+    {C_PROPERTIES, Mark(L"Properties"), L"Alt+Enter"},
     {C_FAVS, Mark(L"Favorites"), L"Ctrl+D"},
     {C_FILTER, Mark(L"Quick filter"), L"Ctrl+S"},
     {C_SWAP, Mark(L"Swap the left and right panels"), L"Ctrl+U"},
@@ -107,7 +108,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
 // The commands by subject. The main menu has all of them, and the toolbar offers its own in the same order and under the
 // same names, so that what is learned in one place holds in the other. key: opens the group from the keyboard. 0: a line.
 static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] = {
-    {Mark(L"File"), L'F', {C_NEWFILE, C_NEWDIR, 0, C_VIEW, C_EDIT, 0, C_COPY, C_MOVE, C_MULTI_RENAME, 0, C_PACK, C_UNPACK, 0, C_DELETE}},
+    {Mark(L"File"), L'F', {C_NEWFILE, C_NEWDIR, 0, C_VIEW, C_EDIT, 0, C_COPY, C_MOVE, C_MULTI_RENAME, 0, C_PACK, C_UNPACK, 0, C_DELETE, 0, C_PROPERTIES}},
     {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
     {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS}},
     {Mark(L"Tools"), L'T', {C_SEARCH, C_COMPARE, C_DIFF, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
@@ -823,6 +824,10 @@ void MainWindow::Command(int id) {
             else ShowStatus(Tr(L"Could not copy to the clipboard."));
             break;
         }
+        case C_PROPERTIES:
+            if (ReadOnly(p)) break;
+            if (!ShowProperties(hwnd_, p.path(), p.list().Selected())) ShowStatus(Tr(L"The command could not be run."));
+            break;
         case C_PASTE: Paste(); break;
         case C_COPY: StartTransfer(false); break;
         case C_MOVE: StartTransfer(true); break;
@@ -1883,7 +1888,9 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN}, {'G', 1, C_GIT},
         {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'P', 3, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_SERVERS}, {VK_F7, 4, C_SEARCH},
         {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
-        {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE}};
+        {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE},
+        // As in Explorer, beside the keys above.
+        {VK_RETURN, 4, C_PROPERTIES}, {'N', 3, C_NEWDIR}, {'D', 4, C_PATH}, {'E', 1, C_SEARCH}};
     auto down = [](int vk) { return GetKeyState(vk) < 0 ? 1 : 0; };
     int mod = down(VK_CONTROL) | down(VK_SHIFT) << 1 | down(VK_MENU) << 2;
     for (auto& k : keys)

@@ -333,6 +333,7 @@ const Translation kFrench[] = {
     {L"Menu", L"Menu"},
     {L"New folder", L"Nouveau dossier"},
     {L"Delete", L"Supprimer"},
+    {L"Properties", L"Propriétés"},
     {L"Cancel the operation", L"Annuler l'opération"},
     {L"Move to the left", L"Déplacer vers la gauche"},
     {L"Move to the right", L"Déplacer vers la droite"},

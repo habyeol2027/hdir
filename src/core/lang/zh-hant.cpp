@@ -333,6 +333,7 @@ const Translation kChineseTraditional[] = {
     {L"Menu", L"功能表"},
     {L"New folder", L"新增資料夾"},
     {L"Delete", L"刪除"},
+    {L"Properties", L"內容"},
     {L"Cancel the operation", L"取消作業"},
     {L"Move to the left", L"移動到左側"},
     {L"Move to the right", L"移動到右側"},
