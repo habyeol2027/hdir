@@ -118,7 +118,7 @@ void Toolbar::Paint(HDC dc) {
         const ToolItem& t = items[(size_t)b.id];
         const Offer* o = OfferOf(t);
         if (o) b.checked = isOn(o->id);
-        b.picture = Picture(t.kind == ToolItem::Command ? t.target + (o && look(o->id).left ? L"-left" : L"") : t.kind == ToolItem::Folder ? L"folder" : t.pass ? L"program" : L"document");
+        b.picture = o ? Picture(*o) : Picture(t.kind == ToolItem::Folder ? L"folder" : t.pass ? L"program" : L"document");
         b.size = {S(kIcon), S(kIcon)};
         if (t.kind != ToolItem::Program || !icons_) continue;
         Entry e;
@@ -453,6 +453,9 @@ void Toolbar::ChooseCommands(size_t at, RECT button) {
         }
         if (add) button = row_.Find(kAdd)->rc;
         return there() != items.end();
+    }, [&](int id) -> ListIcon {
+        if (id >= kFixed) return {nullptr, fixed[(size_t)(id - kFixed)].glyph};
+        return {Picture(offers[(size_t)id - 1])};
     });
     DestroyMenu(m);
 }

@@ -134,9 +134,9 @@ static const struct { int id; const wchar_t* name; } kTools[] = {
 };
 // At the left of the toolbar, where each can be shown or hidden. key: in the settings, 0 when it is hidden.
 static const Msg kMovesTitle = Mark(L"Navigation");
-static const struct { int id; Msg title, keys; const char* key; bool standard; } kMoves[] = {
-    {C_BACK, Mark(L"Back"), L"Alt+←", "showBack", true}, {C_FWD, Mark(L"Forward"), L"Alt+→", "showForward", true},
-    {C_UP, Mark(L"Parent folder"), L"Alt+↑", "showUp", false}, {C_REFRESH, Mark(L"Refresh"), L"Ctrl+R", "showRefresh", false}};
+static const struct { int id; Msg title, keys; const char* key; bool standard; wchar_t glyph; } kMoves[] = {
+    {C_BACK, Mark(L"Back"), L"Alt+←", "showBack", true, 0xE72B}, {C_FWD, Mark(L"Forward"), L"Alt+→", "showForward", true, 0xE72A},
+    {C_UP, Mark(L"Parent folder"), L"Alt+↑", "showUp", false, 0xE74A}, {C_REFRESH, Mark(L"Refresh"), L"Ctrl+R", "showRefresh", false, 0xE72C}};
 // The favorites of the first start, see Create. They change their names with the language, unless the user gave them others.
 static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
     {&FOLDERID_Desktop, Mark(L"Desktop")}, {&FOLDERID_Downloads, Mark(L"Downloads")}, {&FOLDERID_Documents, Mark(L"Documents")},
@@ -167,7 +167,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     toolbar_.visible = set_.GetInt("toolbar", 1) != 0;
     toolbar_.items = LoadTools(set_);
     const bool saved = set_.Has("tools");  // by an earlier version, perhaps one that always showed them all
-    for (auto& k : kMoves) toolbar_.fixed.push_back({k.id, k.title, k.keys, kMovesTitle, k.standard, set_.GetInt(k.key, k.standard || saved) != 0});
+    for (auto& k : kMoves) toolbar_.fixed.push_back({k.id, k.title, k.keys, kMovesTitle, k.standard, set_.GetInt(k.key, k.standard || saved) != 0, k.glyph});
     quickItems_ = LoadQuick(set_);
     int favs = set_.GetInt("favs", -1);
     for (int i = 0; i < std::min(favs, 200); ++i) {
@@ -214,9 +214,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     // If the window is gone, SendMessage fails and the answer stays no.
     SetRemoteAsker([main = hwnd_](RemoteAsk& a) { SendMessageW(main, WM_APP_REMOTE, 0, (LPARAM)&a); });
     btns_.Attach(hwnd_);
-    btns_.items = {{C_MENU, 0xE700, L"", L""},     {C_BACK, 0xE72B, L"", L""},     {C_FWD, 0xE72A, L"", L""}, {C_UP, 0xE74A, L"", L""},
-                   {C_REFRESH, 0xE72C, L"", L""},  {C_FIND, 0xE721, L"", L""},
-                   {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
+    btns_.items = {{C_MENU, 0xE700, L"", L""}, {C_FIND, 0xE721, L"", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
+    for (auto& k : kMoves) btns_.items.push_back({k.id, k.glyph, L"", L""});
     Tips();
     InitToolbar();
 
