@@ -61,7 +61,7 @@ private:
         if (!running_ && !busy_) Status(Hint());
     }
     std::wstring Hint() const {
-        return Tr(L"Enter: search   ·   In the results, Enter: go to the folder, F3 view, F5 copy, F6 move, F8 delete");
+        return Tr(L"Enter: search   ·   In the results, Enter: go to the folder, F3 view, F6 copy, Shift+F6 move, F8 delete");
     }
     void Build() override {
         l1_ = Label(Mark(L"Name"));
@@ -97,8 +97,7 @@ private:
             bool shift = GetKeyState(VK_SHIFT) < 0;
             switch (k) {
                 case VK_F3: View(r); return true;
-                case VK_F5: Run(FoundAction::Copy); return true;
-                case VK_F6: Run(FoundAction::Move); return true;
+                case VK_F6: Run(shift ? FoundAction::Move : FoundAction::Copy); return true;
                 case VK_F8:
                 case VK_DELETE: Run(shift ? FoundAction::Erase : FoundAction::Recycle); return true;
             }
@@ -171,8 +170,8 @@ private:
         AppendMenuW(m, MF_STRING, 1, Keyed(Tr(L"Go to the folder"), L"Enter").c_str());
         if (!hits_[r].e.isDir()) AppendMenuW(m, MF_STRING, 2, Keyed(Tr(L"View"), L"F3").c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING, 3, Keyed(std::wstring(Tr(L"Copy")) + L"…", L"F5").c_str());
-        AppendMenuW(m, MF_STRING, 4, Keyed(std::wstring(Tr(L"Move")) + L"…", L"F6").c_str());
+        AppendMenuW(m, MF_STRING, 3, Keyed(std::wstring(Tr(L"Copy")) + L"…", L"F6").c_str());
+        AppendMenuW(m, MF_STRING, 4, Keyed(std::wstring(Tr(L"Move")) + L"…", L"Shift+F6").c_str());
         AppendMenuW(m, MF_STRING, 5, Keyed(std::wstring(Tr(L"Delete")) + L"…", L"F8").c_str());
         AppendMenuW(m, MF_STRING, 6, Keyed(std::wstring(Tr(L"Delete permanently")) + L"…", L"Shift+F8").c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
@@ -219,7 +218,7 @@ private:
         int n = 0;
         for (auto& h : hits_) if (h.marked) { ++n; if (!h.e.isDir()) size += h.e.size; }
         if (!n) return found_;
-        return Tr(L"{0} selected, {1}", n, FormatSize(size)) + L"   ·   " + Tr(L"F5 copy, F6 move, F8 delete");
+        return Tr(L"{0} selected, {1}", n, FormatSize(size)) + L"   ·   " + Tr(L"F6 copy, Shift+F6 move, F8 delete");
     }
 
     void Go() {

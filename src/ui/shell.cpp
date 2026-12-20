@@ -188,7 +188,7 @@ MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT p, const std
     AppendMenuW(menu, MF_STRING | (ClipboardHasFiles() ? 0 : MF_GRAYED), OWN_PASTE, Keyed(Tr(L"Paste"), L"Ctrl+V").c_str());
     AppendMenuW(menu, MF_STRING, OWN_NEW, Keyed(Tr(L"New folder"), L"F7").c_str());
     AppendMenuW(menu, MF_STRING, OWN_FILE, Keyed(Tr(L"New file"), L"Shift+F4").c_str());
-    AppendMenuW(menu, MF_STRING, OWN_REFRESH, Keyed(Tr(L"Refresh"), L"Ctrl+R").c_str());
+    AppendMenuW(menu, MF_STRING, OWN_REFRESH, Keyed(Tr(L"Refresh"), L"F5").c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AddItems(menu, GetMenuItemCount(menu), own, OWN_ITEMS);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
