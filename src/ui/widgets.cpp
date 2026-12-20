@@ -45,7 +45,8 @@ void Round(HDC dc, const RECT& r, COLORREF fill, COLORREF line, int rad) {
     HGDIOBJ p = SelectObject(dc, GetStockObject(DC_PEN)), b = SelectObject(dc, GetStockObject(DC_BRUSH));
     SetDCPenColor(dc, line);
     SetDCBrushColor(dc, fill);
-    RoundRect(dc, r.left, r.top, r.right, r.bottom, S(rad) * 2, S(rad) * 2);
+    int d = g.style == Style::Standard ? S(rad) * 2 : 0;  // the other styles have square corners
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, d, d);
     SelectObject(dc, p);
     SelectObject(dc, b);
 }
@@ -103,8 +104,10 @@ void ButtonRow::Paint(HDC dc) const {
     for (size_t i = 0; i < items.size(); ++i) {
         const Button& b = items[i];
         if (b.rc.right <= b.rc.left) continue;
-        if (b.checked) Round(dc, b.rc, t.accentBg, t.accentBg);
-        else if ((int)i == hot_ && b.enabled) Round(dc, b.rc, t.inactiveBg, t.inactiveBg);
+        bool hot = (int)i == hot_ && b.enabled;
+        if (g.style == Style::Lines) Round(dc, b.rc, b.checked ? t.accentBg : hot ? t.inactiveBg : t.window, b.checked ? t.accent : t.border);
+        else if (b.checked) Round(dc, b.rc, t.accentBg, t.accentBg);
+        else if (hot) Round(dc, b.rc, t.inactiveBg, t.inactiveBg);
         RECT r = b.rc;
         if ((b.glyph || b.picture) && b.text.empty()) {
             icon(b, r, DT_CENTER);

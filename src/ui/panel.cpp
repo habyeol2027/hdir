@@ -608,7 +608,10 @@ void Panel::PaintTabs(HDC dc, int width) {
     for (int i = 0; i < (int)tabRects_.size(); ++i) {
         RECT r = tabRects_[i], x = CloseRect(i);
         bool on = i == tab_, hot = i == hotTab_;
-        if (on) Round(dc, {r.left, r.top, r.right, r.bottom + S(8)}, t.surface, t.border, 6);  // its lower end is painted over
+        if (g.style == Style::Lines) {  // boxes side by side, the open one with a line of the accent on top
+            Round(dc, {r.left, r.top, r.right + 1, r.bottom + (on ? 1 : 0)}, on ? t.surface : hot ? t.hover : t.window, t.border);
+            if (on) Fill(dc, {r.left, r.top, r.right + 1, r.top + S(2)}, active_ ? t.accent : t.dim);
+        } else if (on) Round(dc, {r.left, r.top, r.right, r.bottom + S(8)}, t.surface, t.border, 6);  // its lower end is painted over
         else if (hot) Round(dc, {r.left + S(2), r.top + S(2), r.right - S(2), r.bottom - S(3)}, t.hover, t.hover);
         else if (i + 1 != tab_ && i + 1 != hotTab_) Fill(dc, {r.right - 1, r.top + S(8), r.right, r.bottom - S(8)}, t.border);
         int left = r.left + S(9), iw = 16, ih = 16, end = x.right ? (int)x.left : (int)r.right - S(6);
@@ -623,6 +626,11 @@ void Panel::PaintTabs(HDC dc, int width) {
         Text(dc, L"×", x, hot && hotClose_ ? t.text : t.dim, g.font, DT_CENTER);
     }
     Fill(dc, {Edge(), TabsH(), width - Edge(), HeadH()}, t.surface);
+    if (g.style == Style::Lines) {  // under the tabs, but the open one
+        RECT on = tab_ < (int)tabRects_.size() ? tabRects_[tab_] : RECT{};
+        Fill(dc, {Edge(), TabsH(), on.right > on.left ? (int)on.left : width - Edge(), TabsH() + 1}, t.border);
+        if (on.right > on.left) Fill(dc, {(int)on.right + 1, TabsH(), width - Edge(), TabsH() + 1}, t.border);
+    }
 }
 
 // The open tab follows the mouse past the middle of its neighbours.

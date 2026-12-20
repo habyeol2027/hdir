@@ -17,6 +17,8 @@ struct Theme {
     bool dark = false;
     COLORREF window, surface, text, dim, border, accent, accentBg, inactiveBg, hover;
 };
+enum class Style { Standard, Lines, Classic };  // how the bars and buttons are drawn; the settings hold the number
+constexpr int kStyles = 3;
 enum class ThemeMode { System, Light, Dark, DeepBlue, Nord, Forest, Purple, Sepia, Sky };  // the settings hold the number
 constexpr int kThemes = 9;
 
@@ -26,6 +28,7 @@ struct Favourite { std::wstring label, path; };
 struct App {
     Theme th{};
     ThemeMode mode = ThemeMode::System;
+    Style style = Style::Standard;
     UINT dpi = 96;
     HFONT font = nullptr, bold = nullptr, glyph = nullptr, caption = nullptr;  // caption: small glyphs, to close the window and such
     HIMAGELIST icons = nullptr;  // owned by the shell

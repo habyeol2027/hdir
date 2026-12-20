@@ -71,6 +71,9 @@ void UpdateTheme() {
         t.hover = RGB(243, 246, 249);
     }
     t.dark = dark;
+    // Clear lines: lines that stand out more, as every button has one
+    if (g.style == Style::Lines) t.border = RGB((GetRValue(t.border) * 3 + GetRValue(t.dim)) / 4, (GetGValue(t.border) * 3 + GetGValue(t.dim)) / 4,
+                                                (GetBValue(t.border) * 3 + GetBValue(t.dim)) / 4);
     if (pSetAppMode) pSetAppMode(dark ? 2 : 3);  // ForceDark : ForceLight
     if (pFlushMenus) pFlushMenus();
 }
@@ -199,7 +202,7 @@ std::wstring FileTypes(std::initializer_list<std::pair<std::wstring, const wchar
 }
 
 void RoundCorners(HWND h) {
-    int corner = 3;  // DWMWCP_ROUNDSMALL
+    int corner = g.style == Style::Standard ? 3 : 1;  // DWMWCP_ROUNDSMALL, DWMWCP_DONOTROUND
     DwmSetWindowAttribute(h, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corner, sizeof corner);
     DwmSetWindowAttribute(h, 34 /* DWMWA_BORDER_COLOR */, &g.th.border, sizeof g.th.border);
 }
