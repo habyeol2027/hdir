@@ -156,7 +156,8 @@ void Grid::Paint() {
                 continue;
             }
             COLORREF ink = white ? RGB(255, 255, 255) : color ? color(r, (int)c) : c ? t.dim : t.text;
-            Text(p.dc, text(r, (int)c), q, ink, g.font, columns[c].align);
+            if (int a = arrow ? arrow(r, (int)c) : 0) DrawArrow(p.dc, q, a > 0, ink);
+            else Text(p.dc, text(r, (int)c), q, ink, g.font, columns[c].align);
         }
         if (back && r == cursor_)
             for (int at : {y, y + RowH() - 1}) Fill(p.dc, {0, at, p.rc.right, at + 1}, focused ? t.accent : t.border);

@@ -76,6 +76,11 @@ private:
         Side(0);
         grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {Mark(L"Action"), 80, DT_CENTER, true},
                          {Mark(L"Name"), 0, DT_LEFT, true}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}};
+        grid_.arrow = [this](int i, int c) {  // drawn thick, to tell them apart at a glance
+            const CompareLine& l = lines_[i];
+            if (c != kAction || l.idle || l.mixed || (l.row >= 0 && rows_[l.row].diff == Diff::Blocked)) return 0;
+            return l.action == SyncAction::ToRight ? 1 : l.action == SyncAction::ToLeft ? -1 : 0;
+        };
         grid_.text = [this](int i, int c) { return c == kAction ? ActionText(lines_[i]) : Cell(lines_[i], c > kAction, c % (kAction + 1)); };
         grid_.color = [this](int i, int c) {
             const CompareLine& l = lines_[i];
