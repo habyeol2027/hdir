@@ -199,7 +199,7 @@ static void TestIcons() {
         L"diskusage", L"pack", L"unpack", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
         L"clipcopy", L"clipcut", L"paste", L"delete", L"undo", L"recent", L"favourites", L"swap",
         L"hidden", L"git", L"quad", L"server", L"swaprows", L"newfolder", L"view", L"edit", L"copy", L"move", L"copy-left", L"move-left",
-        L"up", L"down", L"save", L"onlydiff", L"space", L"case"};
+        L"up", L"down", L"save", L"onlydiff", L"space", L"case", L"subtree", L"same"};
     for (auto* n : names)
         for (int px : {20, 25, 30, 40, 60}) {
             auto v = DrawIcon(n, px);
