@@ -125,7 +125,7 @@ public:
         words_.clear();
         shown_.clear();
         blocks_.clear();
-        const int n = (int)c_.rows.size(), kAround = 3;
+        const int n = (int)c_.rows.size(), kAround = 1;  // equal lines kept around a difference
         int hidden = 0;
         std::vector<char> show(n, !only);
         if (only)
@@ -135,6 +135,8 @@ public:
                     last = i;
                 } else if (last >= 0 && i - last <= kAround) show[i] = 1;
             }
+        for (int i = 0; i < n; ++i)  // one line alone shows itself: folded, it would take as much room
+            if (!show[i] && (i == 0 || show[i - 1]) && (i + 1 == n || show[i + 1])) show[i] = 1;
         for (int i = 0; i <= n; ++i) {
             if (i < n && !show[i]) { ++hidden; continue; }
             if (hidden) shown_.push_back(-hidden);
