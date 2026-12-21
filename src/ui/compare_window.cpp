@@ -47,6 +47,20 @@ public:
         if (live_) live_->cancel = true;
         std::erase(all_, this);
     }
+    // The same two folders once more: this window, compared again.
+    static bool Again(const std::wstring& l, const std::wstring& r) {
+        for (CompareWindow* w : all_) {
+            if (!SamePath(w->left_, l) || !SamePath(w->right_, r)) continue;
+            w->Raise();
+            if (!w->running_ && !w->busy_) {
+                SetWindowTextW(w->leftE_, l.c_str());
+                SetWindowTextW(w->rightE_, r.c_str());
+                w->Compare();
+            }
+            return true;
+        }
+        return false;
+    }
     void Synced() {
         if (!touched_.empty()) return Verify();
         busy_ = false;
@@ -423,7 +437,7 @@ private:
 
 void OpenCompare(const std::wstring& left, const std::wstring& right,
                  std::function<void(const std::vector<SyncOp>&, std::function<void()>)> run) {
-    new CompareWindow(left, right, std::move(run));
+    if (!CompareWindow::Again(left, right)) new CompareWindow(left, right, std::move(run));
 }
 
 }  // namespace ui
