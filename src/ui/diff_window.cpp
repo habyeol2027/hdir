@@ -125,7 +125,7 @@ public:
         words_.clear();
         shown_.clear();
         blocks_.clear();
-        const int n = (int)c_.rows.size(), kAround = 3;
+        const int n = (int)c_.rows.size(), kAround = 1;  // equal lines kept around a difference
         int hidden = 0;
         std::vector<char> show(n, !only);
         if (only)
@@ -135,6 +135,8 @@ public:
                     last = i;
                 } else if (last >= 0 && i - last <= kAround) show[i] = 1;
             }
+        for (int i = 0; i < n; ++i)  // one line alone shows itself: folded, it would take as much room
+            if (!show[i] && (i == 0 || show[i - 1]) && (i + 1 == n || show[i + 1])) show[i] = 1;
         for (int i = 0; i <= n; ++i) {
             if (i < n && !show[i]) { ++hidden; continue; }
             if (hidden) shown_.push_back(-hidden);
@@ -561,7 +563,12 @@ private:
         std::vector<int> at;
         std::wstring t = Expand(s, at);
         std::vector<char> on(t.size(), 0);
-        if (marks) for (auto& m : *marks) std::fill(on.begin() + at[m.from], on.begin() + at[m.to], 1);
+        // The words that changed are red; a change of spaces alone, which red would not show, has a light ground.
+        if (marks)
+            for (auto& m : *marks) {
+                const bool blank = std::all_of(s.begin() + m.from, s.begin() + m.to, [](wchar_t c) { return iswspace(c) != 0; });
+                std::fill(on.begin() + at[m.from], on.begin() + at[m.to], blank ? 3 : 1);
+            }
         for (int i = at[std::min<size_t>(sel.from, s.size())], n = at[std::min<size_t>(sel.to, s.size())]; i < n; ++i) on[i] = 2;
         const COLORREF selBg = Mix(g.th.surface, g.th.text, 30);
         int x = r.left - left_;
@@ -569,7 +576,8 @@ private:
             size_t j;
             SIZE z = Run(dc, t, i, j, &on);
             if (x + z.cx > r.left) {
-                if (on[i]) Fill(dc, {x, r.top, x + z.cx, r.bottom}, on[i] == 2 ? selBg : markBg);
+                if (on[i] >= 2) Fill(dc, {x, r.top, x + z.cx, r.bottom}, on[i] == 2 ? selBg : markBg);
+                SetTextColor(dc, on[i] == 1 ? (g.th.dark ? RGB(255, 128, 128) : RGB(200, 30, 30)) : g.th.text);
                 TextOutW(dc, x, r.top + (rowH_ - z.cy) / 2, t.c_str() + i, (int)(j - i));
             }
             x += z.cx;
