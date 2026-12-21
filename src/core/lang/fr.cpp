@@ -184,7 +184,6 @@ const Translation kFrench[] = {
     {L"Right file", L"Fichier de droite"},
     {L"Previous", L"Précédente"},
     {L"Next", L"Suivante"},
-    {L"Swap sides", L"Inverser"},
     {L"Only differences", L"Différences seules"},
     {L"Ignore spaces", L"Ignorer les espaces"},
     {L"Ignore case", L"Ignorer la casse"},

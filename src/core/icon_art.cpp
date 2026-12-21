@@ -121,6 +121,13 @@ Shapes ShapesOf(const std::wstring& n) {
     if (n == L"save")  // a disk
         return {{Box, kBlue, {2, 2, 18, 18, 2}}, {Box, kWhite, {5, 2.8f, 15, 8.5f, 0.6f}}, {Box, kBlue, {11.5f, 3.6f, 13.5f, 7.6f, 0}},
                 {Box, kSky, {5, 11.5f, 15, 17, 0.8f}}};
+    // And for its switches: only the differences, spaces left out, and capitals or not.
+    if (n == L"onlydiff")  // a funnel
+        return {{Box, kBlue, {2, 2, 18, 4.6f, 1}}, {Tri, kBlue, {2.5f, 4, 17.5f, 4, 10, 12}}, {Box, kBlue, {8.6f, 10, 11.4f, 18.5f, 0.8f}}};
+    if (n == L"space")  // the sign for a space
+        return {{Line, kBlue, {3, 9, 3, 15, 2.4f}}, {Line, kBlue, {3, 15, 17, 15, 2.4f}}, {Line, kBlue, {17, 15, 17, 9, 2.4f}}};
+    if (n == L"case")  // A and a
+        return LetterA(1.5f, 3, 9, 14, kBlue, 2.2f) + Shapes{{Ring, kOrange, {14.5f, 13.8f, 2.9f, 1.8f}}, {Line, kOrange, {17.4f, 10.5f, 17.4f, 17.5f, 1.8f}}};
     if (n == L"swaprows")
         return {{Line, kBlue, {6, 18, 6, 7, 2.2f}}, {Tri, kBlue, {1.5f, 7.5f, 6, 1, 10.5f, 7.5f}}, {Line, kOrange, {14, 2, 14, 13, 2.2f}}, {Tri, kOrange, {9.5f, 12.5f, 14, 19, 18.5f, 12.5f}}};
     if (n == L"quad")

@@ -184,7 +184,6 @@ const Translation kMongolian[] = {
     {L"Right file", L"Баруун файл"},
     {L"Previous", L"Өмнөх"},
     {L"Next", L"Дараах"},
-    {L"Swap sides", L"Талыг солих"},
     {L"Only differences", L"Зөвхөн ялгаа"},
     {L"Ignore spaces", L"Зайг үл тоох"},
     {L"Ignore case", L"Том жижгийг үл тоох"},

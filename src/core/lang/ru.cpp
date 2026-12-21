@@ -184,7 +184,6 @@ const Translation kRussian[] = {
     {L"Right file", L"Правый файл"},
     {L"Previous", L"Предыдущее"},
     {L"Next", L"Следующее"},
-    {L"Swap sides", L"Поменять местами"},
     {L"Only differences", L"Только различия"},
     {L"Ignore spaces", L"Без пробелов"},
     {L"Ignore case", L"Без учёта регистра"},

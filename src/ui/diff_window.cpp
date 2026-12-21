@@ -25,7 +25,7 @@ using namespace core;
 namespace {
 
 constexpr UINT WM_DIFFED = WM_APP + 1;
-enum { D_LEFT = 100, D_RIGHT, D_PICK_L, D_PICK_R, D_GO, D_SWAP, D_PREV, D_NEXT, D_SPACE, D_CASE, D_ONLY, D_EDIT, D_SAVE };
+enum { D_LEFT = 100, D_RIGHT, D_PICK_L, D_PICK_R, D_GO, D_PREV, D_NEXT, D_SPACE, D_CASE, D_ONLY, D_EDIT, D_SAVE };
 
 struct Done { unsigned run; TextComparison c; int cells = 0; };
 
@@ -903,18 +903,13 @@ private:
         rightE_ = Edit(D_RIGHT, right_, Mark(L"Right file"));
         pickR_ = Button(D_PICK_R, L"…");
         go_ = Button(D_GO, Mark(L"Compare"), true);
-        next_ = Button(D_NEXT, Mark(L"Next"));
-        prev_ = Button(D_PREV, Mark(L"Previous"));
-        swap_ = Button(D_SWAP, Mark(L"Swap sides"));
-        ButtonIcon(next_, L"down");
-        ButtonIcon(prev_, L"up");
-        ButtonIcon(swap_, L"swap");
-        only_ = AddCheck(D_ONLY, Mark(L"Only differences"), false);
-        space_ = AddCheck(D_SPACE, Mark(L"Ignore spaces"), false);
-        case_ = AddCheck(D_CASE, Mark(L"Ignore case"), false);
-        edit_ = AddCheck(D_EDIT, Mark(L"Edit"), false);
-        save_ = Button(D_SAVE, kSave[0]);
-        ButtonIcon(save_, L"save");
+        next_ = Tile(D_NEXT, Mark(L"Next"), L"down");
+        prev_ = Tile(D_PREV, Mark(L"Previous"), L"up");
+        only_ = Tile(D_ONLY, Mark(L"Only differences"), L"onlydiff", true);
+        space_ = Tile(D_SPACE, Mark(L"Ignore spaces"), L"space", true);
+        case_ = Tile(D_CASE, Mark(L"Ignore case"), L"case", true);
+        edit_ = Tile(D_EDIT, Mark(L"Edit"), L"edit", true);
+        save_ = Tile(D_SAVE, kSave[0], L"save");
         EnableWindow(save_, FALSE);
         view_.onMove = [this] { SaveButton(); Summary(); };
         view_.onEdit = [this] { Count(); Dirty(); Summary(); };
@@ -930,18 +925,16 @@ private:
         Place(pickR_, x + each + S(12) + each - dots, y, dots, e);
         Place(go_, right - bw, y - 1, bw, S(28));
         y += S(36);
-        int pw = ButtonWidth(prev_, 86), nw = ButtonWidth(next_, 86), sw = ButtonWidth(swap_, 100), vw = ButtonWidth(save_, 86, {kSave[0], kSave[1]});
-        Place(next_, x, y, nw, S(27));  // the next one first: it is the one most wanted
-        Place(prev_, x + nw + S(6), y, pw, S(27));
-        Place(swap_, right - sw, y, sw, S(27));
-        Place(save_, right - sw - S(6) - vw, y, vw, S(27));
-        int cx = x + pw + nw + S(24);
-        if (cx + CheckW(only_) + CheckW(space_) + CheckW(case_) + CheckW(edit_) > right - sw - S(6) - vw) { cx = x; y += S(32); }  // a line of their own
-        cx = PlaceCheck(only_, cx, y);
-        cx = PlaceCheck(space_, cx, y);
-        cx = PlaceCheck(case_, cx, y);
-        PlaceCheck(edit_, cx, y);
-        y += S(38);
+        const int th = TileHeight(), vw = TileWidth(save_, {kSave[0], kSave[1]});
+        int cx = x;
+        for (HWND tile : {next_, prev_, only_, space_, case_, edit_}) {  // the next one first: it is the one most wanted
+            if (tile == only_) cx += S(16);                              // the switches apart from the moves
+            const int tw = TileWidth(tile);
+            Place(tile, cx, y, tw, th);
+            cx += tw + S(2);
+        }
+        Place(save_, right - vw, y, vw, th);
+        y += th + S(8);
         Place(view_.hwnd(), x, y, right - x, h - y - S(40));
         view_.Restyle();
     }
@@ -954,34 +947,25 @@ private:
             case D_CASE:
                 if (shownL_.empty()) break;
                 if (running_ || !view_.edits().Touched()) { Compare(); break; }
-                opt_ = {IsOn(space_), IsOn(case_)};  // the text as it is now, not that of the files
+                opt_ = {TileOn(space_), TileOn(case_)};  // the text as it is now, not that of the files
                 view_.SetOptions(opt_);
                 Count();
                 Summary();
                 break;
             case D_EDIT: {
-                const bool on = IsOn(edit_);
-                view_.Fold(!on && IsOn(only_));  // what is out of sight is not to be changed
+                const bool on = TileOn(edit_);
+                view_.Fold(!on && TileOn(only_));  // what is out of sight is not to be changed
                 view_.SetEdit(on);
-                EnableWindow(only_.box, !on);
-                InvalidateRect(only_.label, nullptr, TRUE);
+                EnableWindow(only_, !on);
                 SetFocus(view_.hwnd());
                 break;
             }
             case D_SAVE: Save(1 << view_.caretSide()); break;
-            case D_ONLY: view_.Fold(IsOn(only_)); break;
+            case D_ONLY: view_.Fold(TileOn(only_)); break;
             case D_PREV: Step(true); break;
             case D_NEXT: Step(false); break;
             case D_PICK_L: Pick(leftE_); break;
             case D_PICK_R: Pick(rightE_); break;
-            case D_SWAP: {
-                if (!MayClose()) break;
-                std::wstring a = TextOf(leftE_), b = TextOf(rightE_);
-                SetWindowTextW(leftE_, b.c_str());
-                SetWindowTextW(rightE_, a.c_str());
-                if (!a.empty() && !b.empty()) Run(b, a);
-                break;
-            }
         }
     }
 
@@ -1019,7 +1003,7 @@ private:
         UpdateTitle();
         Status(Tr(L"Comparing…"));
         stop_ = std::make_shared<std::atomic<bool>>(false);
-        opt_ = {IsOn(space_), IsOn(case_)};
+        opt_ = {TileOn(space_), TileOn(case_)};
         std::thread([l = left_, r = right_, o = opt_, stop = stop_, run = ++run_, h = hwnd_] {
             HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);  // for the text of HWPX documents
             auto* d = new Done{run, CompareTexts(l, r, o, *stop)};
@@ -1078,7 +1062,6 @@ private:
             case 'L': view_.CopyKey(0); return true;
             case 'R': view_.CopyKey(1); return true;
             case 'D': view_.RemoveKey(); return true;
-            case 'E': Press(swap_, D_SWAP); return true;
             case 'O': Toggle(only_, D_ONLY); return true;
             case 'B': Toggle(space_, D_SPACE); return true;
             case 'I': Toggle(case_, D_CASE); return true;
@@ -1094,9 +1077,9 @@ private:
         return true;
     }
     void Press(HWND button, int id) { if (IsWindowEnabled(button)) Command(id); }
-    void Toggle(const Check& c, int id) {
-        if (!IsWindowEnabled(c.box)) return;
-        SendMessageW(c.box, BM_SETCHECK, IsOn(c) ? BST_UNCHECKED : BST_CHECKED, 0);
+    void Toggle(HWND tile, int id) {
+        if (!IsWindowEnabled(tile)) return;
+        SetTileOn(tile, !TileOn(tile));
         Command(id);
     }
     int Ask(const std::wstring& text, const std::wstring& yes, const std::wstring& no = L"") {
@@ -1197,10 +1180,10 @@ private:
     }
 
     std::wstring left_, right_, shownL_, shownR_;
-    HWND leftE_, rightE_, pickL_, pickR_, go_, prev_, next_, swap_, save_;
+    HWND leftE_, rightE_, pickL_, pickR_, go_, prev_, next_, save_;
     int shownSave_ = 0;  // the side the save button is for
     static constexpr Msg kSave[] = {Mark(L"Save left"), Mark(L"Save right")};
-    Check only_, space_, case_, edit_;
+    HWND only_, space_, case_, edit_;
     DiffView view_;
     DiffOptions opt_;
     bool running_ = false, again_ = false;

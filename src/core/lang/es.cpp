@@ -184,7 +184,6 @@ const Translation kSpanish[] = {
     {L"Right file", L"Archivo derecho"},
     {L"Previous", L"Anterior"},
     {L"Next", L"Siguiente"},
-    {L"Swap sides", L"Intercambiar"},
     {L"Only differences", L"Solo diferencias"},
     {L"Ignore spaces", L"Ignorar espacios"},
     {L"Ignore case", L"Ignorar mayúsculas"},
