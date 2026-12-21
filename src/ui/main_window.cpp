@@ -912,6 +912,8 @@ void MainWindow::InitToolbar() {
     };
     toolbar_.isOn = [this](int id) { return IsOn(id); };
     toolbar_.look = [this](int id) -> Toolbar::Look {  // copy and move show where to
+        // Comparing takes the panel beside: in a panel alone the two do not work.
+        if (id == C_COMPARE || id == C_DIFF) return other() ? Toolbar::Look{} : Toolbar::Look{Tr(L"There is no panel beside this one."), false, true};
         if (id != C_COPY && id != C_MOVE) return {};
         const bool left = grid_.active & 1;
         if (!other()) return {Tr(L"There is no panel beside this one."), left, true};
