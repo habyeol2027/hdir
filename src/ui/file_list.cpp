@@ -19,7 +19,7 @@ namespace ui {
 using core::Tr;
 using core::SortBy;
 constexpr UINT WM_END_RENAME = WM_APP + 20;
-constexpr UINT_PTR TIMER_RENAME = 1, TIMER_BAND = 2;
+constexpr UINT_PTR TIMER_RENAME = 1, TIMER_BAND = 2, TIMER_HOLD = 3;
 
 void FileList::Create(HWND parent) {
     static ATOM cls = [] {
@@ -298,6 +298,19 @@ void FileList::ScrollTo(int t) {
 }
 void FileList::ClearMarks() { for (auto& e : items_) e.marked = false; }
 void FileList::Toggle(int i) { if (!items_[i].isParent()) items_[i].marked = !items_[i].marked; }
+
+// The right button is let go, or held long enough for the menu (apply false), or the press is lost.
+void FileList::EndRight(bool apply) {
+    RightPress r = right_;
+    right_ = {};
+    KillTimer(hwnd_, TIMER_HOLD);
+    if (GetCapture() == hwnd_) ReleaseCapture();
+    if (r.from < 0 || r.from >= (int)items_.size()) return;
+    if (apply && !r.dragging) {
+        Toggle(r.from);
+        Changed();
+    }
+}
 void FileList::MarkRange(int a, int b) {
     ClearMarks();
     for (int i = std::min(a, b); i <= std::max(a, b); ++i) items_[i].marked = !items_[i].isParent();
@@ -726,7 +739,11 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             SetCursor(LoadCursorW(nullptr, IDC_SIZEWE));
             return TRUE;
         }
-        case WM_CAPTURECHANGED: sizing_ = core::ColumnWidths::None; EndBand(true); return 0;
+        case WM_CAPTURECHANGED: sizing_ = core::ColumnWidths::None; EndBand(true); if (right_.from >= 0) EndRight(false); return 0;
+        case WM_RBUTTONUP:
+            if (right_.from < 0) break;  // the menu, from Windows
+            EndRight(true);
+            return 0;
         case WM_LBUTTONUP:
             if (sizing_) { ReleaseCapture(); return 0; }
             pressed_ = false;
@@ -748,6 +765,14 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 DragBand(p);
                 return 0;
             }
+            if (w == TIMER_HOLD) {  // held for a second: the menu after all, for the row that was pressed
+                if (right_.from < 0 || right_.dragging) { KillTimer(hwnd_, TIMER_HOLD); return 0; }
+                EndRight(false);
+                POINT p;
+                GetCursorPos(&p);
+                if (onMenu) onMenu(p, false);
+                return 0;
+            }
             if (w != TIMER_RENAME) break;
             KillTimer(hwnd_, TIMER_RENAME);
             if (GetFocus() == hwnd_) BeginRename();
@@ -763,6 +788,20 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             if (band_) { DragBand({GET_X_LPARAM(l), GET_Y_LPARAM(l)}); return 0; }
+            if (right_.from >= 0 && (w & MK_RBUTTON)) {  // dragged over other rows: they all take the new state of the first
+                int i = std::clamp(HitRow(GET_X_LPARAM(l), GET_Y_LPARAM(l)), -1, (int)items_.size() - 1);
+                if (i < 0 || i == right_.last) return 0;
+                if (!right_.dragging) {
+                    right_.dragging = true;
+                    KillTimer(hwnd_, TIMER_HOLD);
+                    right_.to = !items_[right_.from].marked;
+                }
+                for (int k = std::min(i, right_.last); k <= std::max(i, right_.last); ++k)
+                    if (!items_[k].isParent()) items_[k].marked = right_.to;
+                right_.last = cursor_ = i;
+                Changed();
+                return 0;
+            }
             if (pressed_ && (w & MK_LBUTTON) &&
                 (std::abs(GET_X_LPARAM(l) - press_.x) > GetSystemMetrics(SM_CXDRAG) || std::abs(GET_Y_LPARAM(l) - press_.y) > GetSystemMetrics(SM_CYDRAG))) {
                 pressed_ = clearOnUp_ = renameOnUp_ = false;
@@ -786,6 +825,18 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             SetFocus(hwnd_);
             int x = GET_X_LPARAM(l), y = GET_Y_LPARAM(l);
             if (m == WM_XBUTTONDOWN) break;
+            if (m == WM_RBUTTONDOWN && g.rightSelects && y >= HeadH()) {
+                int i = HitRow(x, y);
+                if (i >= 0 && !items_[i].isParent()) {  // marks it once let go; held, it opens the menu
+                    EndBand(true);
+                    right_ = {i, i, false, false};
+                    cursor_ = anchor_ = i;
+                    SetCapture(hwnd_);
+                    SetTimer(hwnd_, TIMER_HOLD, 1000, nullptr);
+                    Changed();
+                    return 0;
+                }
+            }
             if (y < HeadH()) {
                 if (m != WM_LBUTTONDOWN || !onSort) return 0;
                 RECT r;

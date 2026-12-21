@@ -30,7 +30,7 @@ enum Cmd {
     C_BACK = 100, C_FWD, C_REFRESH, C_MENU, C_SEARCH,
     C_VIEW, C_EDIT, C_COPY, C_MOVE, C_NEWDIR, C_DELETE,
     C_SWITCH, C_UP, C_ROOT, C_PATH, C_SIDEBAR, C_SWAP, C_HIDDEN, C_ROWS, C_ROWS_LAST = C_ROWS + 2,  // in the order of g.density
-    C_MARGINS, C_MARGINS_LAST = C_MARGINS + 2, C_STYLE, C_STYLE_LAST = C_STYLE + kStyles - 1,  // in the order of Style
+    C_MARGINS, C_MARGINS_LAST = C_MARGINS + 2, C_RIGHT_SELECTS, C_RIGHT_MENU, C_STYLE, C_STYLE_LAST = C_STYLE + kStyles - 1,  // in the order of Style
     C_TAB_NEW, C_TAB_CLOSE, C_TAB_NEXT, C_TAB_PREV, C_DRIVE_L, C_DRIVE_R,
     C_SORT_NAME, C_SORT_EXT, C_SORT_DATE, C_SORT_SIZE,
     C_THEME_SYS, C_THEME_LAST = C_THEME_SYS + kThemes - 1,  // in the order of ThemeMode
@@ -99,6 +99,8 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_MARGINS, Mark(L"Normal margins"), L""},
     {C_MARGINS + 1, Mark(L"Narrow margins"), L""},
     {C_MARGINS + 2, Mark(L"Very narrow margins"), L""},
+    {C_RIGHT_SELECTS, Mark(L"Right click selects, holding it opens the menu"), L""},
+    {C_RIGHT_MENU, Mark(L"Right click opens the menu"), L""},
     {C_STYLE, Mark(L"Standard design"), L""},
     {C_STYLE + 1, Mark(L"Clear lines design"), L""},
     {C_STYLE + 2, Mark(L"Classic design"), L""},
@@ -119,7 +121,7 @@ static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] 
     {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
     {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS, C_MARGINS}},
     {Mark(L"Tools"), L'T', {C_SEARCH, C_COMPARE, C_DIFF, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
-    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_STYLE, C_LANG_SYS, 0, C_TOOLBAR, C_EDITOR, 0, C_RESET}},
+    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_STYLE, C_LANG_SYS, 0, C_RIGHT_SELECTS, 0, C_TOOLBAR, C_EDITOR, 0, C_RESET}},
 };
 static const int kUngrouped[] = {C_RECENT, C_FAVS};  // below the groups
 static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_COPY, C_MOVE, C_MULTI_RENAME, C_PACK, C_UNPACK, C_SELECT, C_DESELECT,  // open a window first
@@ -163,6 +165,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.style = (Style)std::clamp(set_.GetInt("design", 0), 0, kStyles - 1);
     g.showHidden = set_.GetInt("showHidden", 0) != 0;
     g.density = std::clamp(set_.GetInt("compact", 0), 0, 2);
+    g.rightSelects = set_.GetInt("rightClick", 0) == 0;
     g.margins = std::clamp(set_.GetInt("narrowMargins", 0), 0, 2);
     g.thumb = std::clamp(set_.GetInt("thumb", 128), 32, 256);
     split_ = std::clamp(set_.GetInt("split", 500), 150, 850);
@@ -369,6 +372,7 @@ void MainWindow::Save() {
     if (!language_.empty()) s.Set("language", language_);
     s.SetInt("showHidden", g.showHidden);
     s.SetInt("compact", g.density);
+    s.SetInt("rightClick", g.rightSelects ? 0 : 1);
     s.SetInt("narrowMargins", g.margins);
     s.SetInt("thumb", g.thumb);
     s.SetInt("split", split_);
@@ -699,6 +703,7 @@ void MainWindow::MainMenu() {
         for (int id : group.ids) {
             if (id == C_ROWS) choice(sub, C_ROWS, C_ROWS_LAST, C_ROWS + g.density, Mark(L"Row spacing"));
             else if (id == C_MARGINS) choice(sub, C_MARGINS, C_MARGINS_LAST, C_MARGINS + g.margins, Mark(L"Margins"));
+            else if (id == C_RIGHT_SELECTS) choice(sub, C_RIGHT_SELECTS, C_RIGHT_MENU, g.rightSelects ? C_RIGHT_SELECTS : C_RIGHT_MENU, Mark(L"Right click"));
             else if (id == C_STYLE) choice(sub, C_STYLE, C_STYLE_LAST, C_STYLE + (int)g.style, Mark(L"Design"));
             else if (id == C_THEME_SYS) choice(sub, C_THEME_SYS, C_THEME_LAST, C_THEME_SYS + (int)g.mode, Mark(L"Theme"));
             else if (id == C_LANG_SYS) {
@@ -807,6 +812,8 @@ void MainWindow::Command(int id) {
             Restyle(g.dpi);
             break;
         case C_MARGINS:
+        case C_RIGHT_SELECTS:
+        case C_RIGHT_MENU: g.rightSelects = id == C_RIGHT_SELECTS; break;
         case C_MARGINS + 1:
         case C_MARGINS_LAST:
             g.margins = id - C_MARGINS;
