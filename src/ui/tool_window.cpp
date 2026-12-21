@@ -222,6 +222,13 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             twice_ = m == WM_LBUTTONDBLCLK;
+            onFold_ = false;
+            if (Lead a = lead ? lead(r, col) : Lead{}; a.fold && a.icon >= 0) {  // where Paint draws the arrow
+                int left = x[col] + S(8), iw = 16, ih = 16;
+                if (!col && icon && g.icons) { ImageList_GetIconSize(g.icons, &iw, &ih); left += iw + S(6); }
+                left += a.depth * S(16);
+                onFold_ = px >= left - S(6) && px < left + S(14);
+            }
             if (onClick) onClick(r, col);
             if (m == WM_LBUTTONDBLCLK && onOpen) onOpen(r);
             return 0;
@@ -250,7 +257,7 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
                 case VK_NEXT: Step(cursor_ + Visible() - 1); return 0;
                 case VK_HOME: Step(0); return 0;
                 case VK_END: Step(rows_ - 1); return 0;
-                case VK_RETURN: if (rows_ && onOpen) onOpen(cursor_); return 0;
+                case VK_RETURN: onFold_ = false; if (rows_ && onOpen) onOpen(cursor_); return 0;
                 case VK_INSERT:
                 case VK_SPACE:
                     if (!mark || !rows_) break;

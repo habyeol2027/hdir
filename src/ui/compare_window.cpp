@@ -104,16 +104,16 @@ private:
             a.icon = IconFor(e);
             return a;
         };
-        // A double click on a folder comes as two clicks and an opening, and so changes it once.
+        // A folder opens or closes by a click on its arrow, or by a double click elsewhere; a click on the name only selects it.
         grid_.onClick = [this](int i, int c) {
             clicked_ = c;
             if (c == kAction) { if (!grid_.twice()) Act(i); }  // a double click does not go on to what the first one has brought
-            else if (c % (kAction + 1) == 0) Fold(i, !lines_[i].open);
+            else if (grid_.onFold()) Fold(i, !lines_[i].open);  // each click on the arrow, a quick second one too
         };
         grid_.onRight = [this](int i, int c) { if (c == kAction) Cycle(i); };
         grid_.onOpen = [this](int i) {
             const CompareLine l = lines_[i];
-            if (clicked_ == kAction) return;
+            if (clicked_ == kAction || grid_.onFold()) return;
             if (l.folder) return Fold(i, !l.open);
             if (l.row < 0) return;
             const CompareRow& r = rows_[l.row];
