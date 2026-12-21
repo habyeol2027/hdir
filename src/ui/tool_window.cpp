@@ -439,12 +439,17 @@ ToolWindow::Check ToolWindow::AddCheck(int id, Msg t, bool on) {
     SetLabel(c.label, t);
     return c;
 }
+// Moves a control and has it drawn again: a moved button whose size stays the same would otherwise only be copied, with
+// whatever was drawn around it in the old place.
+static void MoveDrawn(HWND h, int x, int y, int w, int hgt) {
+    SetWindowPos(h, nullptr, x, y, w, hgt, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+}
 void ToolWindow::Place(HWND h, int x, int y, int w, int hgt) {
     if (GetDlgCtrlID(h) > 0 && (SendMessageW(h, WM_GETDLGCODE, 0, 0) & DLGC_HASSETSEL)) {  // an edit writes at its top: fit it to the text
         y += S(2);
         hgt -= S(4);
     }
-    MoveWindow(h, x, y, w, hgt, TRUE);
+    MoveDrawn(h, x, y, w, hgt);
 }
 int ToolWindow::CheckW(const Check& c) {
     HDC dc = GetDC(c.label);
@@ -454,8 +459,8 @@ int ToolWindow::CheckW(const Check& c) {
 }
 int ToolWindow::PlaceCheck(const Check& c, int x, int y) {
     int w = CheckW(c);
-    MoveWindow(c.box, x, y, S(18), S(26), TRUE);
-    MoveWindow(c.label, x + S(20), y, w - S(20) - S(12), S(26), TRUE);
+    MoveDrawn(c.box, x, y, S(18), S(26));
+    MoveDrawn(c.label, x + S(20), y, w - S(20) - S(12), S(26));
     return x + w;
 }
 
@@ -554,7 +559,7 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_SIZE:
             if (built_ && w != SIZE_MINIMIZED) {
                 Layout(LOWORD(l), HIWORD(l));
-                InvalidateRect(hwnd_, nullptr, FALSE);
+                RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);  // the controls as well, wherever they went
             }
             return 0;
         case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {S(720), S(420)}; return 0;
