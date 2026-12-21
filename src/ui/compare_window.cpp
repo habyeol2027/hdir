@@ -66,8 +66,8 @@ private:
         modeB_ = Button(M_MODE, {});
         SetLabel(modeB_, kModes[0], kDrop);
         sub_ = AddCheck(M_SUB, Mark(L"Include subfolders"), true);
-        content_ = AddCheck(M_CONTENT, Mark(L"Compare the content"), false);
-        same_ = AddCheck(M_SAME, Mark(L"Show equal files too"), false);
+        content_ = AddCheck(M_CONTENT, Mark(L"Compare the content"), true);
+        same_ = AddCheck(M_SAME, Mark(L"Show equal files too"), true);
         syncB_ = Button(M_SYNC, Mark(L"Synchronize"));
         EnableWindow(syncB_, FALSE);
         grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {Mark(L"Action"), 80, DT_CENTER, true},
