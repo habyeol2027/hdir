@@ -877,11 +877,31 @@ private:
 class DiffWindow : public ToolWindow {
 public:
     DiffWindow(const std::wstring& l, const std::wstring& r) : left_(l), right_(r) {
+        all_.push_back(this);
         Create(1160, 720);
         if (!l.empty() && !r.empty()) Compare();
         else Status(Tr(L"Choose the two files, then press 'Compare'."));
     }
-    ~DiffWindow() override { if (stop_) *stop_ = true; }
+    ~DiffWindow() override {
+        if (stop_) *stop_ = true;
+        std::erase(all_, this);
+    }
+    // The same two files once more: this window, read again unless it has changes not saved.
+    static bool Again(const std::wstring& l, const std::wstring& r) {
+        if (l.empty() || r.empty()) return false;
+        for (DiffWindow* w : all_) {
+            if (!SamePath(w->left_, l) || !SamePath(w->right_, r)) continue;
+            w->Raise();
+            if (!w->running_ && !w->dirty_) {
+                SetWindowTextW(w->leftE_, l.c_str());
+                SetWindowTextW(w->rightE_, r.c_str());
+                w->Run(l, r);
+            }
+            return true;
+        }
+        return false;
+    }
+    static inline std::vector<DiffWindow*> all_;
 
 private:
     HWND Body() const override { return view_.hwnd(); }
@@ -1193,6 +1213,8 @@ private:
 
 }  // namespace
 
-void OpenTextCompare(const std::wstring& left, const std::wstring& right) { new DiffWindow(left, right); }
+void OpenTextCompare(const std::wstring& left, const std::wstring& right) {
+    if (!DiffWindow::Again(left, right)) new DiffWindow(left, right);
+}
 
 }  // namespace ui

@@ -629,6 +629,11 @@ LRESULT CALLBACK TileProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 }  // namespace
 
+void ToolWindow::Raise() {
+    if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
+    SetForegroundWindow(hwnd_);
+}
+
 HWND ToolWindow::Tile(int id, Msg text, const wchar_t* art, bool toggle) {
     static ATOM cls = [] {
         WNDCLASSW wc{};

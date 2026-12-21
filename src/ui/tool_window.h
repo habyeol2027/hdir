@@ -84,6 +84,7 @@ public:
 
 protected:
     void Create(int w, int h);               // calls Build
+    void Raise();                            // to the front, out of the taskbar too
     virtual std::wstring Title() const = 0;  // without the name of the program
     void UpdateTitle();
     virtual void Build() = 0;
