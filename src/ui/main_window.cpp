@@ -811,9 +811,9 @@ void MainWindow::Command(int id) {
             g.density = id - C_ROWS;
             Restyle(g.dpi);
             break;
-        case C_MARGINS:
         case C_RIGHT_SELECTS:
         case C_RIGHT_MENU: g.rightSelects = id == C_RIGHT_SELECTS; break;
+        case C_MARGINS:
         case C_MARGINS + 1:
         case C_MARGINS_LAST:
             g.margins = id - C_MARGINS;
