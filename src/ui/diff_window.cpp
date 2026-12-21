@@ -25,7 +25,7 @@ using namespace core;
 namespace {
 
 constexpr UINT WM_DIFFED = WM_APP + 1;
-enum { D_LEFT = 100, D_RIGHT, D_PICK_L, D_PICK_R, D_GO, D_SWAP, D_PREV, D_NEXT, D_SPACE, D_CASE, D_ONLY, D_EDIT, D_SAVE, D_SAVE_R };
+enum { D_LEFT = 100, D_RIGHT, D_PICK_L, D_PICK_R, D_GO, D_SWAP, D_PREV, D_NEXT, D_SPACE, D_CASE, D_ONLY, D_EDIT, D_SAVE };
 
 struct Done { unsigned run; TextComparison c; int cells = 0; };
 
@@ -150,6 +150,7 @@ public:
     }
 
     int differences() const { return (int)blocks_.size(); }
+    int caretSide() const { return side_; }  // the side of the cursor: 0 left, 1 right
     int current() const {  // the difference at the cursor, or -1
         for (size_t i = 0; i < blocks_.size(); ++i) if (cursor_ >= blocks_[i].from && cursor_ < blocks_[i].to) return (int)i;
         return -1;
@@ -897,11 +898,9 @@ private:
         space_ = AddCheck(D_SPACE, Mark(L"Ignore spaces"), false);
         case_ = AddCheck(D_CASE, Mark(L"Ignore case"), false);
         edit_ = AddCheck(D_EDIT, Mark(L"Edit"), false);
-        save_ = Button(D_SAVE, Mark(L"Save left"));
-        saveR_ = Button(D_SAVE_R, Mark(L"Save right"));
+        save_ = Button(D_SAVE, kSave[0]);
         EnableWindow(save_, FALSE);
-        EnableWindow(saveR_, FALSE);
-        view_.onMove = [this] { Summary(); };
+        view_.onMove = [this] { SaveButton(); Summary(); };
         view_.onEdit = [this] { Count(); Dirty(); Summary(); };
         view_.onStep = [this](bool back) { Step(back); };
         view_.Create(hwnd_);
@@ -915,12 +914,11 @@ private:
         Place(pickR_, x + each + S(12) + each - dots, y, dots, e);
         Place(go_, right - bw, y - 1, bw, S(28));
         y += S(36);
-        int pw = ButtonWidth(prev_, 86), nw = ButtonWidth(next_, 86), sw = ButtonWidth(swap_, 100), vr = ButtonWidth(saveR_, 86), vw = ButtonWidth(save_, 86) + S(6) + vr;
+        int pw = ButtonWidth(prev_, 86), nw = ButtonWidth(next_, 86), sw = ButtonWidth(swap_, 100), vw = ButtonWidth(save_, 86, {kSave[0], kSave[1]});
         Place(prev_, x, y, pw, S(27));
         Place(next_, x + pw + S(6), y, nw, S(27));
         Place(swap_, right - sw, y, sw, S(27));
-        Place(save_, right - sw - S(6) - vw, y, vw - vr - S(6), S(27));
-        Place(saveR_, right - sw - S(6) - vr, y, vr, S(27));
+        Place(save_, right - sw - S(6) - vw, y, vw, S(27));
         int cx = x + pw + nw + S(24);
         if (cx + CheckW(only_) + CheckW(space_) + CheckW(case_) + CheckW(edit_) > right - sw - S(6) - vw) { cx = x; y += S(32); }  // a line of their own
         cx = PlaceCheck(only_, cx, y);
@@ -954,8 +952,7 @@ private:
                 SetFocus(view_.hwnd());
                 break;
             }
-            case D_SAVE: Save(1); break;
-            case D_SAVE_R: Save(2); break;
+            case D_SAVE: Save(1 << view_.caretSide()); break;
             case D_ONLY: view_.Fold(IsOn(only_)); break;
             case D_PREV: Step(true); break;
             case D_NEXT: Step(false); break;
@@ -1045,15 +1042,20 @@ private:
     }
     void Dirty() {
         const int now = view_.edits().Changed(0) + 2 * view_.edits().Changed(1);
+        SaveButton();
         if (now == dirty_) return;
         dirty_ = now;
-        EnableWindow(save_, (now & 1) != 0);
-        EnableWindow(saveR_, (now & 2) != 0);
         UpdateTitle();
+    }
+    // One button, for the side of the cursor: it says which file it writes, and is on when that one has changes.
+    void SaveButton() {
+        const int s = view_.caretSide();
+        if (shownSave_ != s) { shownSave_ = s; SetLabel(save_, kSave[s]); }
+        EnableWindow(save_, view_.edits().Changed(s));
     }
     bool Shortcut(WPARAM key) override {
         if (key != 'S') return false;
-        if (dirty_) Save();
+        if (view_.edits().Changed(view_.caretSide())) Save(1 << view_.caretSide());
         return true;
     }
     int Ask(const std::wstring& text, const std::wstring& yes, const std::wstring& no = L"") {
@@ -1154,7 +1156,9 @@ private:
     }
 
     std::wstring left_, right_, shownL_, shownR_;
-    HWND leftE_, rightE_, pickL_, pickR_, go_, prev_, next_, swap_, save_, saveR_;
+    HWND leftE_, rightE_, pickL_, pickR_, go_, prev_, next_, swap_, save_;
+    int shownSave_ = 0;  // the side the save button is for
+    static constexpr Msg kSave[] = {Mark(L"Save left"), Mark(L"Save right")};
     Check only_, space_, case_, edit_;
     DiffView view_;
     DiffOptions opt_;
