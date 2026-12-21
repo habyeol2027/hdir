@@ -15,6 +15,7 @@ public:
     std::vector<Column> columns;
     std::function<std::wstring(int row, int col)> text;
     std::function<COLORREF(int row, int col)> color;  // optional
+    std::function<HFONT(int row, int col)> font;      // optional; nullptr for the usual one
     std::function<int(int row)> icon;                 // optional; drawn in the first column
     struct Lead { int depth = 0, icon = -1, fold = 0; };  // of a tree; fold: 1 open, -1 closed, 0 nothing to open
     std::function<Lead(int row, int col)> lead;       // optional, instead of icon, for any column; icon -1: nothing at all
