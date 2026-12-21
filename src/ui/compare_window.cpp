@@ -54,7 +54,7 @@ public:
     }
 
 private:
-    std::wstring Title() const override { return Tr(L"Compare and synchronize folders"); }
+    std::wstring Title() const override { return Tr(L"Compare folders"); }
     void Relabel() override { Summary(); }
     void Build() override {
         leftE_ = Edit(M_LEFT, left_);
@@ -360,7 +360,7 @@ private:
         Count c = Total(rows);
         const auto dirs = std::count_if(ops.begin(), ops.end(), [](auto& o) { return o.remove && o.expect.isDir(); });
         Dialog d;
-        d.title = Tr(L"Synchronize folders");
+        d.title = Tr(L"Compare folders");
         d.text = Tr(L"Left: {0}", left_) + L"\n" + Tr(L"Right: {0}", right_) + L"\n";
         if (c.right) d.text += L"\n" + Tr(L"Copy to the right: {0} {0:file|files}", c.right);
         if (c.left) d.text += L"\n" + Tr(L"Copy to the left: {0} {0:file|files}", c.left);

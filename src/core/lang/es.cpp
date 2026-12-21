@@ -145,7 +145,7 @@ const Translation kSpanish[] = {
     {L"unreadable", L"ilegible"},
     {L"without {0} unreadable {0:folder|folders}", L"sin {0} {0:carpeta ilegible|carpetas ilegibles}"},
     // ui/compare_window.cpp
-    {L"Compare and synchronize folders", L"Comparar y sincronizar carpetas"},
+    {L"Compare folders", L"Comparar carpetas"},
     {L"Compare", L"Comparar"},
     {L"Include subfolders", L"Incluir subcarpetas"},
     {L"Compare the content", L"Comparar el contenido"},
@@ -254,7 +254,7 @@ const Translation kSpanish[] = {
     // ui/main_window.cpp
     {L"Search for files", L"Buscar archivos"},
     {L"Rename multiple files", L"Cambiar el nombre de varios archivos"},
-    {L"Compare and synchronize the two folders", L"Comparar y sincronizar las dos carpetas"},
+    {L"Compare the two folders", L"Comparar las dos carpetas"},
     {L"Compare the text of two files", L"Comparar el texto de dos archivos"},
     {L"Disk usage", L"Uso del disco"},
     {L"Compress to ZIP", L"Comprimir en ZIP"},

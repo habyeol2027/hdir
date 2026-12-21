@@ -145,7 +145,7 @@ const Translation kChineseSimplified[] = {
     {L"unreadable", L"无法读取"},
     {L"without {0} unreadable {0:folder|folders}", L"不含 {0} 个无法读取的文件夹"},
     // ui/compare_window.cpp
-    {L"Compare and synchronize folders", L"比较和同步文件夹"},
+    {L"Compare folders", L"比较文件夹"},
     {L"Compare", L"比较"},
     {L"Include subfolders", L"包括子文件夹"},
     {L"Compare the content", L"比较内容"},
@@ -254,7 +254,7 @@ const Translation kChineseSimplified[] = {
     // ui/main_window.cpp
     {L"Search for files", L"搜索文件"},
     {L"Rename multiple files", L"批量重命名文件"},
-    {L"Compare and synchronize the two folders", L"比较和同步两个文件夹"},
+    {L"Compare the two folders", L"比较两个文件夹"},
     {L"Compare the text of two files", L"比较两个文件的文本"},
     {L"Disk usage", L"磁盘使用情况"},
     {L"Compress to ZIP", L"压缩为 ZIP"},

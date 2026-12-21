@@ -145,7 +145,7 @@ const Translation kKorean[] = {
     {L"unreadable", L"읽을 수 없음"},
     {L"without {0} unreadable {0:folder|folders}", L"읽을 수 없는 폴더 {0}개는 빠짐"},
     // ui/compare_window.cpp
-    {L"Compare and synchronize folders", L"폴더 비교와 동기화"},
+    {L"Compare folders", L"폴더 비교"},
     {L"Compare", L"비교"},
     {L"Include subfolders", L"하위 폴더 포함"},
     {L"Compare the content", L"내용까지 비교"},
@@ -254,7 +254,7 @@ const Translation kKorean[] = {
     // ui/main_window.cpp
     {L"Search for files", L"파일 검색"},
     {L"Rename multiple files", L"여러 파일 이름 바꾸기"},
-    {L"Compare and synchronize the two folders", L"좌우 폴더 비교와 동기화"},
+    {L"Compare the two folders", L"좌우 폴더 비교"},
     {L"Compare the text of two files", L"두 파일의 글 비교"},
     {L"Disk usage", L"디스크 사용량"},
     {L"Compress to ZIP", L"ZIP으로 압축"},

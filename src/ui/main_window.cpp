@@ -51,7 +51,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_SEARCH, Mark(L"Search for files"), L"Ctrl+F"},
     {C_QUICK, Mark(L"Preview (other panel)"), L"Ctrl+Q"},
     {C_MULTI_RENAME, Mark(L"Rename multiple files"), L"Ctrl+M"},
-    {C_COMPARE, Mark(L"Compare and synchronize the two folders"), L"Shift+F2"},
+    {C_COMPARE, Mark(L"Compare the two folders"), L"Shift+F2"},
     {C_DIFF, Mark(L"Compare the text of two files"), L"Ctrl+F2"},
     {C_USAGE, Mark(L"Disk usage"), L"Ctrl+Shift+D"},
     {C_SERVERS, Mark(L"Connect to a server"), L"Ctrl+K"},
