@@ -41,6 +41,7 @@ public:
     std::vector<int> Selected() const;                // the marked rows, or else the one at the cursor
     bool AnyMarked() const;
     bool twice() const { return twice_; }             // within onClick: the second click of a double click
+    bool onFold() const { return onFold_; }           // within onClick and onOpen: the click is on the arrow that opens or closes
     void MarkRange(int from, int to);                 // these and no others; from > to: none
     void Redraw() { InvalidateRect(hwnd_, nullptr, FALSE); }
 
@@ -58,7 +59,7 @@ private:
 
     HWND hwnd_ = nullptr;
     int rows_ = 0, cursor_ = 0, top_ = 0, wheel_ = 0, anchor_ = 0;
-    bool twice_ = false;
+    bool twice_ = false, onFold_ = false;
 };
 
 // Base of the search, rename and comparison windows. Deletes itself when it is closed.
