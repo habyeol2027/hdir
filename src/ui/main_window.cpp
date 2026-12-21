@@ -13,6 +13,7 @@
 #include "core/command_line.h"
 #include "core/i18n.h"
 #include "core/remote_ops.h"
+#include "core/tab_widths.h"
 #include "core/terminal.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
@@ -41,7 +42,8 @@ enum Cmd {
     C_FIND, C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK, C_PROPERTIES,
-    C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU, C_ABOUT
+    C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU, C_ABOUT,
+    C_TAB_DIGIT, C_TAB_DIGIT_LAST = C_TAB_DIGIT + 9  // Alt+0 to Alt+9
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
@@ -750,6 +752,7 @@ void MainWindow::Command(int id) {
         return Restyle(g.dpi);
     }
     if (id >= C_LANG_SYS && id <= C_LANG_LAST) return ChangeLanguage(id == C_LANG_SYS ? L"" : UiLanguages()[(size_t)(id - C_LANG_SYS - 1)].code);
+    if (id >= C_TAB_DIGIT && id <= C_TAB_DIGIT_LAST) return p.ShowTab(TabOfDigit(id - C_TAB_DIGIT, p.tabCount()));
     if (id >= C_PANEL && id <= C_PANEL_LAST) {
         if (int i = grid_.Numbered(id - C_PANEL + 1); i >= 0) FocusPanel(i);
         return;
@@ -1955,6 +1958,10 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_RETURN, 4, C_PROPERTIES}, {'N', 3, C_NEWDIR}, {'D', 4, C_PATH}};
     auto down = [](int vk) { return GetKeyState(vk) < 0 ? 1 : 0; };
     int mod = down(VK_CONTROL) | down(VK_SHIFT) << 1 | down(VK_MENU) << 2;
+    if (mod == 4 && m.wParam >= '0' && m.wParam <= '9') {  // Alt and a digit of the upper row: a tab of the active panel
+        Command(C_TAB_DIGIT + (int)(m.wParam - '0'));
+        return true;
+    }
     for (auto& k : keys)
         if (k.vk == m.wParam && k.mod == mod) {
             if (k.cmd == C_TAB_CLOSE && m.lParam & 1 << 30) return true;  // held down it would close everything

@@ -73,6 +73,7 @@ public:
     void OpenInTab(int item, bool show);  // a folder or an archive of the list
     void AddTab(const std::wstring& path, bool show);
     void NextTab(int step);
+    void ShowTab(int i) { if (i >= 0 && i < (int)tabs_.size()) SwitchTab(i); }
     int activeTab() const { return tab_; }
     int tabCount() const { return (int)tabs_.size(); }
 
