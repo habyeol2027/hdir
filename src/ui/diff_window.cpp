@@ -308,22 +308,54 @@ private:
         if (onEdit) onEdit();
     }
     // A click on the arrow in a row. to: the side that changes.
+    // to: the side that changes. Lines with a difference among them are copied; equal ones only go (×).
     void Arrow(int at, int to) {
         if (!CanEdit(to)) return;
         int a, b;
         if (!Marked(a, b) || at < a || at > b) {  // the line itself, or else all the lines marked
-            if (at >= (int)shown_.size() || shown_[at] < 0 || c_.rows[shown_[at]].same) return;
-            a = b = cursor_ = anchor_ = at;
+            if (at >= (int)shown_.size() || shown_[at] < 0) return;
+            a = b = at;
+            if (!edit_) cursor_ = anchor_ = at;
         }
-        CopyShown(a, b, to);
+        if (Differ(a, b)) CopyShown(a, b, to);
+        else RemoveShown(a, b, to);
     }
-    // The lines marked, when there are several with a difference among them: they share one pair of arrows.
+    bool Differ(int a, int b) const {
+        for (int i = a; i <= b && i < (int)shown_.size(); ++i) if (shown_[i] >= 0 && !c_.rows[shown_[i]].same) return true;
+        return false;
+    }
+    // Several lines marked share one pair of arrows: in the edit, the lines of the text marked.
     bool Marked(int& a, int& b) const {
         a = std::min(anchor_, cursor_);
         b = std::min(std::max(anchor_, cursor_), (int)shown_.size() - 1);
-        if (edit_ || a >= b) return false;
-        for (int i = a; i <= b; ++i) if (shown_[i] >= 0 && !c_.rows[shown_[i]].same) return true;
+        if (edit_) {
+            Pos from = std::min(caret_, mark_), to = std::max(caret_, mark_);
+            if (to.line > from.line && to.col == 0) --to.line;  // up to the start of a line: not that one
+            if (to.line <= from.line) return false;
+            a = b = -1;
+            for (int i = 0; i < (int)shown_.size(); ++i) {
+                if (shown_[i] < 0) continue;
+                const int n = LineAt(shown_[i]);
+                if (n == from.line && a < 0) a = i;
+                if (n == to.line) b = i;
+            }
+            if (a < 0 || b <= a) return false;
+        }
+        if (a >= b) return false;
+        for (int i = a; i <= b; ++i) if (shown_[i] >= 0) return true;
         return false;
+    }
+    void RemoveShown(int a, int b, int side) {
+        while (a <= b && shown_[a] < 0) ++a;
+        while (b >= a && shown_[b] < 0) --b;
+        if (a > b || !CanEdit(side) || !edits_.RemoveRows(shown_[a], shown_[b] + 1, side)) return;
+        const int top = top_;
+        anchor_ = cursor_ = std::min(a, cursor_);
+        if (edit_) {
+            side_ = side;
+            caret_ = mark_ = {c_.rows.empty() ? 0 : Near(std::min(shown_[a], (int)c_.rows.size() - 1)), 0};
+        }
+        Renew(top);
     }
     void CopyShown(int a, int b, int to) {
         while (a <= b && shown_[a] < 0) ++a;
@@ -571,8 +603,14 @@ private:
                      {x + gutter_, y, x + half - S(4), y + rowH_});
             }
             // To the left: copies to it, or takes away the line that only it has. And the same to the right.
-            for (int k = 0; k < 2 && !d.same && !(together && i >= ma && i <= mb); ++k) {
+            for (int k = 0; k < 2 && (!d.same || hot_ == i) && !(together && i >= ma && i <= mb); ++k) {
                 if (!CanEdit(k)) continue;
+                if (d.same) {  // an equal line goes from one side only, with the cross under the mouse
+                    RECT r{half + k * (mid / 2), y, k ? half + mid : half + mid / 2, y + rowH_};
+                    if (hotTo_ == k) Fill(p.dc, r, t.inactiveBg);
+                    Text(p.dc, L"×", r, red, g.font, DT_CENTER);
+                    continue;
+                }
                 RECT r{half + k * (mid / 2), y, k ? half + mid : half + mid / 2, y + rowH_};
                 const bool gone = (k ? d.left : d.right) < 0;
                 if (hot_ == i && hotTo_ == k) Fill(p.dc, r, t.inactiveBg);
@@ -588,7 +626,7 @@ private:
             const int y0 = std::max(0, (ma - top_) * rowH_), y1 = std::min((int)p.rc.bottom, (mb + 1 - top_) * rowH_);
             for (int k = 0; k < 2 && y0 < y1; ++k) {
                 if (!CanEdit(k)) continue;
-                bool gone = true;  // only lines of the side that changes: they go
+                bool gone = true;  // equal lines, or only lines of the side that changes: they go
                 for (int i = ma; i <= mb; ++i)
                     if (shown_[i] >= 0 && !c_.rows[shown_[i]].same && (k ? c_.rows[shown_[i]].left : c_.rows[shown_[i]].right) >= 0) gone = false;
                 RECT r{half + k * (mid / 2) + S(2), y0 + S(2), (k ? half + mid : half + mid / 2) - S(2), y1 - S(2)};

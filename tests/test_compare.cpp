@@ -195,6 +195,10 @@ static void TestEdits() {
         CHECK(Bytes(c.right) == "same\r\n\xB0\xA1 2\r\nend\r\nmore" && c.rows.size() == 5);
         CHECK(e.CopyRows(0, 5, false) && Bytes(c.left) == "same\n\xEA\xB0\x80 2\nend\nmore");  // all at once, to the left
         CHECK(e.Undo(side, at) && !e.Undo(side, at) && Bytes(c.left) == "same\n\xEA\xB0\x80 1\nonly\nend\n");
+        // Lines taken away from one side, an equal one as well; the other side keeps them
+        CHECK(!e.RemoveRows(4, 5, 0) && e.RemoveRows(0, 2, 0) && Bytes(c.left) == "only\nend\n" && Sound(c));
+        CHECK(Bytes(c.right) == "same\r\n\xB0\xA1 2\r\nend\r\nmore");
+        CHECK(e.Undo(side, at) && side == 0 && Bytes(c.left) == "same\n\xEA\xB0\x80 1\nonly\nend\n" && Sound(c));
         // A character that Korean Windows encoding does not have
         e.Replace(1, {0, 4}, {0, 4}, L"\x00E9");
         int lost = -1;
