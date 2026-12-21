@@ -218,7 +218,7 @@ private:
             charW_ = tm.tmAveCharWidth;
         }
         size_t lines = std::max<size_t>({c_.left.lines.size(), c_.right.lines.size(), 100});
-        gutter_ = ((int)std::to_wstring(lines).size() + 3) * charW_;
+        gutter_ = ((int)std::to_wstring(lines).size() + 2) * charW_;  // a space before the number and one after
     }
 
     RECT Client() const { RECT r; GetClientRect(hwnd_, &r); return r; }
@@ -636,10 +636,8 @@ private:
                 if (sel) bg = focused ? t.accentBg : t.inactiveBg;
                 Fill(p.dc, r, bg);
                 if (n < 0) continue;
-                // The sign says the same as the colour.
-                const wchar_t* sign = d.same ? L" " : both ? L"≠" : side ? L"+" : L"−";
-                Text(p.dc, std::to_wstring(n + 1), {x, y, x + gutter_ - charW_ * 2 - S(3), y + rowH_}, i == cursor_ ? t.accent : t.dim, mono_, DT_RIGHT);
-                Text(p.dc, sign, {x + gutter_ - charW_ * 2, y, x + gutter_, y + rowH_}, tone, wide_, DT_LEFT);
+                // The number quieter than the text; the colour of the row says how it differs.
+                Text(p.dc, std::to_wstring(n + 1), {x, y, x + gutter_ - charW_, y + rowH_}, i == cursor_ ? t.accent : Mix(t.dim, bg, 40), mono_, DT_RIGHT);
                 const std::vector<Span>* marks = nullptr;
                 if (!d.same && both) marks = side ? &WordsOf(shown_[i]).second : &WordsOf(shown_[i]).first;
                 Line(p.dc, (side ? c_.right : c_.left).lines[n], marks, Mix(t.surface, blue, t.dark ? 55 : 35),
