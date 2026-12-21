@@ -71,6 +71,21 @@ bool Grid::AnyMarked() const {
     return false;
 }
 
+void Grid::DragTo(int y) {
+    RECT c;
+    GetClientRect(hwnd_, &c);
+    const bool above = y < HeadH(), below = y >= c.bottom;
+    if (above || below) SetTimer(hwnd_, 1, 60, nullptr);
+    else KillTimer(hwnd_, 1);
+    int r = above ? cursor_ - 1 : below ? cursor_ + 1 : top_ + (y - HeadH()) / RowH();
+    r = std::clamp(r, 0, rows_ - 1);
+    if (!rows_ || r == cursor_) return;
+    MarkRange(std::min(anchor_, r), std::max(anchor_, r));
+    MoveTo(r);
+    if (onMarks) onMarks();
+    Redraw();
+}
+
 void Grid::MarkRange(int from, int to) {
     for (int i = 0; i < rows_; ++i) mark(i, i >= from && i <= to);
     Redraw();
@@ -232,8 +247,30 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             }
             if (onClick) onClick(r, col);
             if (m == WM_LBUTTONDBLCLK && onOpen) onOpen(r);
+            if (drag && mark && m == WM_LBUTTONDOWN && !(w & (MK_SHIFT | MK_CONTROL)) && !onFold_) {
+                dragging_ = true;
+                SetCapture(hwnd_);
+            }
             return 0;
         }
+        case WM_MOUSEMOVE:
+            if (dragging_) DragTo(GET_Y_LPARAM(l));
+            return 0;
+        case WM_TIMER: {  // while the pointer is held above or below the rows: on, a row at a time
+            if (w != 1 || !dragging_) break;
+            POINT q;
+            GetCursorPos(&q);
+            ScreenToClient(hwnd_, &q);
+            DragTo(q.y);
+            return 0;
+        }
+        case WM_LBUTTONUP:
+            if (dragging_) ReleaseCapture();
+            return 0;
+        case WM_CAPTURECHANGED:
+            dragging_ = false;
+            KillTimer(hwnd_, 1);
+            return 0;
         case WM_CONTEXTMENU: {
             if (!onMenu || !rows_) break;
             POINT q{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
