@@ -115,6 +115,10 @@ private:
     bool allNew_ = false;
     int drop_ = DropNone;
     bool pressed_ = false, clearOnUp_ = false;
+    // Marking with the right button: the row it was pressed on, the last one passed while dragging, and the state that
+    // the dragging gives to the rows. from -1: not held.
+    struct RightPress { int from = -1, last = -1; bool dragging = false, to = false; } right_;
+    void EndRight(bool apply);
     // A click on the name of the item that is selected already renames it, as in Explorer. It waits for
     // the time of a double click, which opens the item instead.
     bool activating_ = false, renameOnUp_ = false;
