@@ -41,7 +41,7 @@ void Fill(HDC dc, const RECT& r, COLORREF c) {
     SetDCBrushColor(dc, c);
     FillRect(dc, &r, (HBRUSH)GetStockObject(DC_BRUSH));
 }
-// On a grid of 24 by 16: an arrow with a shaft a third as thick as it is high and a head as high, or ≠ with strokes as thick.
+// On a grid of 24 by 16: an arrow with a shaft a third as thick as it is high and a head as high, or ≠ or × with strokes as thick.
 // Smoothed by 4 x 4 samples.
 void DrawSign(HDC dc, const RECT& r, Sign s, COLORREF c) {
     const int w = S(18), h = S(12);  // the grid drawn smaller
@@ -52,13 +52,16 @@ void DrawSign(HDC dc, const RECT& r, Sign s, COLORREF c) {
         const float half = 8 * (23 - x) / 11;
         return y >= 8 - half && y <= 8 + half;
     };
-    auto notEqual = [](float x, float y) {
-        if (x >= 6 && x <= 18 && ((y >= 3.5f && y <= 6.5f) || (y >= 9.5f && y <= 12.5f))) return true;  // the bars
-        const float ax = 15, ay = 0.5f, bx = 9, by = 15.5f;                                              // the stroke across
+    auto stroke = [](float x, float y, float ax, float ay, float bx, float by) {
         const float t = std::clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)), 0.0f, 1.0f);
         const float dx = x - ax - t * (bx - ax), dy = y - ay - t * (by - ay);
         return dx * dx + dy * dy <= 1.5f * 1.5f;
     };
+    auto notEqual = [&](float x, float y) {
+        if (x >= 6 && x <= 18 && ((y >= 3.5f && y <= 6.5f) || (y >= 9.5f && y <= 12.5f))) return true;  // the bars
+        return stroke(x, y, 15, 0.5f, 9, 15.5f);                                                         // the stroke across
+    };
+    auto cross = [&](float x, float y) { return stroke(x, y, 7, 3, 17, 13) || stroke(x, y, 17, 3, 7, 13); };
     BITMAPINFO bi{};
     bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
     void* bits = nullptr;
@@ -71,7 +74,10 @@ void DrawSign(HDC dc, const RECT& r, Sign s, COLORREF c) {
             for (int sy = 0; sy < 4; ++sy)
                 for (int sx = 0; sx < 4; ++sx) {
                     const float ux = (x + (sx + 0.5f) / 4) * k, uy = (y + (sy + 0.5f) / 4) * k;
-                    n += s == Sign::NotEqual ? notEqual(ux, uy) : arrow(s == Sign::Right ? ux : 24 - ux, uy);
+                    n += s == Sign::NotEqual      ? notEqual(ux, uy)
+                         : s == Sign::DeleteLeft  ? cross(ux + 6, uy)
+                         : s == Sign::DeleteRight ? cross(ux - 6, uy)
+                                                  : arrow(s == Sign::Right ? ux : 24 - ux, uy);
                 }
             const uint32_t a = n * 255 / 16;  // the colours multiplied by alpha, as AlphaBlend wants
             px[y * w + x] = a << 24 | (GetRValue(c) * a / 255) << 16 | (GetGValue(c) * a / 255) << 8 | GetBValue(c) * a / 255;

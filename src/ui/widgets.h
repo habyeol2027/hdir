@@ -29,7 +29,7 @@ COLORREF Mix(COLORREF a, COLORREF b, int percent);  // percent of b
 COLORREF SideTone(bool left, bool right);
 COLORREF SideBack(COLORREF tone);  // behind text
 void Fill(HDC dc, const RECT& r, COLORREF c);
-enum class Sign { Right, Left, NotEqual };
+enum class Sign { Right, Left, NotEqual, DeleteLeft, DeleteRight };  // the last two: × on that side
 void DrawSign(HDC dc, const RECT& r, Sign s, COLORREF c);  // thick and smooth, in the middle of r
 // What is selected: in the classic design dark blue with white text where the focus is, and grey elsewhere.
 inline COLORREF SelBack(bool focused) {
