@@ -212,7 +212,7 @@ const Translation kGerman[] = {
     {L"{0} {0:difference|differences}", L"{0} {0:Unterschied|Unterschiede}"},
     {L"lines changed: {0}, only left: {1}, only right: {2}", L"geänderte Zeilen: {0}, nur links: {1}, nur rechts: {2}"},
     {L"HWP document", L"HWP-Dokument"},
-    {L"Click ← →: copy the line, ×: remove it, Alt+← / Alt+→: the whole difference, Ctrl+Z: undo, F3: next", L"← → anklicken: Zeile kopieren, ×: Zeile entfernen, Alt+← / Alt+→: ganzer Unterschied, Strg+Z: rückgängig, F3: weiter"},
+    {L"Click ← →: copy the line, ×: remove it, Ctrl+L / Ctrl+R: copy to the left / right, Ctrl+D: remove, Ctrl+N / Ctrl+P: next / previous, Ctrl+Z: undo", L"← → anklicken: Zeile kopieren, ×: Zeile entfernen, Strg+L / Strg+R: nach links / rechts kopieren, Strg+D: entfernen, Strg+N / Strg+P: nächster / voriger, Strg+Z: rückgängig"},
     {L"Save left", L"Links speichern"},
     {L"Save right", L"Rechts speichern"},
     {L"Not saved yet", L"Noch nicht gespeichert"},

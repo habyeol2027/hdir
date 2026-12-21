@@ -316,6 +316,29 @@ private:
         if (Differ(a, b)) CopyShown(a, b, to);
         else RemoveShown(a, b, to);
     }
+public:
+    // Ctrl+L and Ctrl+R: the lines marked, or else the difference at the cursor, copied to that side.
+    void CopyKey(int to) {
+        int a, b;
+        if (!Marked(a, b)) {
+            const int here = current();
+            if (here < 0) return;
+            a = blocks_[here].from;
+            b = blocks_[here].to - 1;
+        }
+        if (Differ(a, b)) CopyShown(a, b, to);
+    }
+    // Ctrl+D: the lines marked, or else the line at the cursor, taken away from the side of the cursor.
+    void RemoveKey() {
+        int a, b;
+        if (!Marked(a, b)) {
+            if (cursor_ >= (int)shown_.size() || shown_[cursor_] < 0) return;
+            a = b = cursor_;
+        }
+        RemoveShown(a, b, side_);
+    }
+
+private:
     bool Differ(int a, int b) const {
         for (int i = a; i <= b && i < (int)shown_.size(); ++i) if (shown_[i] >= 0 && !c_.rows[shown_[i]].same) return true;
         return false;
@@ -776,16 +799,6 @@ private:
                 return 0;
             }
             case WM_LBUTTONUP: if (GetCapture() == hwnd_) ReleaseCapture(); return 0;
-            case WM_SYSKEYDOWN:
-                if (w == VK_LEFT || w == VK_RIGHT) {  // the marked lines, or else the difference at the cursor
-                    const int a = std::min(anchor_, cursor_), b = std::max(anchor_, cursor_), here = current();
-                    if (a != b) CopyShown(a, b, w == VK_RIGHT);
-                    else if (here >= 0) CopyShown(blocks_[here].from, blocks_[here].to - 1, w == VK_RIGHT);
-                    return 0;
-                }
-                if (w != VK_UP && w != VK_DOWN) break;
-                if (onStep) onStep(w == VK_UP);
-                return 0;
             case WM_KEYDOWN: {
                 bool ctrl = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0, shift = GetKeyState(VK_SHIFT) < 0;  // AltGr is both
                 if (ctrl && (w == 'Z' || w == 'Y')) { Back(w == 'Z' && !shift); return 0; }
@@ -799,7 +812,6 @@ private:
                     case VK_END: MoveTo((int)shown_.size() - 1); return 0;
                     case VK_LEFT: ScrollSide(left_ - charW_ * 8); return 0;
                     case VK_RIGHT: ScrollSide(left_ + charW_ * 8); return 0;
-                    case VK_F3: if (onStep) onStep(shift); return 0;
                     case 'C': if (ctrl) Copy(); return 0;
                     case 'A':
                         if (!ctrl || shown_.empty()) return 0;
@@ -1057,10 +1069,35 @@ private:
         if (shownSave_ != s) { shownSave_ = s; SetLabel(save_, kSave[s]); }
         EnableWindow(save_, view_.edits().Changed(s));
     }
+    // The keys of the window, wherever the keyboard is.
     bool Shortcut(WPARAM key) override {
-        if (key != 'S') return false;
-        if (view_.edits().Changed(view_.caretSide())) Save(1 << view_.caretSide());
+        switch (key) {
+            case 'S': if (view_.edits().Changed(view_.caretSide())) Save(1 << view_.caretSide()); return true;
+            case 'N': Press(next_, D_NEXT); return true;
+            case 'P': Press(prev_, D_PREV); return true;
+            case 'L': view_.CopyKey(0); return true;
+            case 'R': view_.CopyKey(1); return true;
+            case 'D': view_.RemoveKey(); return true;
+            case 'E': Press(swap_, D_SWAP); return true;
+            case 'O': Toggle(only_, D_ONLY); return true;
+            case 'B': Toggle(space_, D_SPACE); return true;
+            case 'I': Toggle(case_, D_CASE); return true;
+            case '1': Press(pickL_, D_PICK_L); return true;
+            case '2': Press(pickR_, D_PICK_R); return true;
+        }
+        return false;
+    }
+    bool FunctionKey(WPARAM key) override {
+        if (key == VK_F2) Toggle(edit_, D_EDIT);
+        else if (key == VK_F5) Press(go_, D_GO);
+        else return false;
         return true;
+    }
+    void Press(HWND button, int id) { if (IsWindowEnabled(button)) Command(id); }
+    void Toggle(const Check& c, int id) {
+        if (!IsWindowEnabled(c.box)) return;
+        SendMessageW(c.box, BM_SETCHECK, IsOn(c) ? BST_UNCHECKED : BST_CHECKED, 0);
+        Command(id);
     }
     int Ask(const std::wstring& text, const std::wstring& yes, const std::wstring& no = L"") {
         Dialog d;
@@ -1154,7 +1191,7 @@ private:
         s += c.left.hwp ? Tr(L"HWP document") : enc[(int)c.left.enc];
         s += L" / ";
         s += c.right.hwp ? Tr(L"HWP document") : enc[(int)c.right.enc];
-        if (some) s += std::wstring(L"   ·   ") + Tr(L"Click ← →: copy the line, ×: remove it, Alt+← / Alt+→: the whole difference, Ctrl+Z: undo, F3: next");
+        if (some) s += std::wstring(L"   ·   ") + Tr(L"Click ← →: copy the line, ×: remove it, Ctrl+L / Ctrl+R: copy to the left / right, Ctrl+D: remove, Ctrl+N / Ctrl+P: next / previous, Ctrl+Z: undo");
         if (dirty_) s = Tr(L"Not saved yet") + std::wstring(L"   ·   ") + s;
         Status(s);
     }
