@@ -130,22 +130,27 @@ double Likeness(const std::wstring& a, const std::wstring& b) {
     return (double)(i + j) / (double)all;
 }
 
-// Lines that were changed, not matched: puts those that look alike side by side.
+// Lines that were changed, not matched: puts those that look alike side by side, to show what changed in them. The
+// others stand apart, first those of the left and then those of the right, so that each can be copied on its own.
 void Pair(const std::vector<std::wstring>& a, const std::vector<std::wstring>& b, int a0, int a1, int b0, int b1, std::vector<DiffRow>& out) {
     auto inOrder = [&](int i, int i1, int j, int j1) {
-        while (i < i1 || j < j1) {
-            DiffRow r;
-            if (i < i1) r.left = i++;
-            if (j < j1) r.right = j++;
-            out.push_back(r);
-        }
+        for (; i < i1; ++i) out.push_back({i, -1, false});
+        for (; j < j1; ++j) out.push_back({-1, j, false});
+    };
+    auto trim = [](const std::wstring& s) -> std::wstring {
+        size_t i = s.find_first_not_of(L" \t"), j = s.find_last_not_of(L" \t");
+        return i == std::wstring::npos ? L"" : s.substr(i, std::min<size_t>(j - i + 1, 500));
     };
     const int n = a1 - a0, m = b1 - b0;
-    if (n && m && n != m && (long long)n * m <= 10000) {
-        auto trim = [](const std::wstring& s) -> std::wstring {
-            size_t i = s.find_first_not_of(L" \t"), j = s.find_last_not_of(L" \t");
-            return i == std::wstring::npos ? L"" : s.substr(i, std::min<size_t>(j - i + 1, 500));
-        };
+    if (n && m && (long long)n * m > 10000) {  // too many to weigh each against each: alike ones in order
+        int i = a0, j = b0;
+        for (; i < a1 && j < b1; ++i, ++j) {
+            if (Likeness(trim(a[i]), trim(b[j])) >= 0.5) out.push_back({i, j, false});
+            else inOrder(i, i + 1, j, j + 1);
+        }
+        a0 = i;
+        b0 = j;
+    } else if (n && m) {
         std::vector<std::wstring> x, y;
         for (int i = a0; i < a1; ++i) x.push_back(trim(a[i]));
         for (int j = b0; j < b1; ++j) y.push_back(trim(b[j]));
