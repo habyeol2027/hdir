@@ -1636,16 +1636,30 @@ void MainWindow::CompareText() {
             if (!all[i].isDir() && (marked ? all[i].marked : (int)i == p.list().cursor())) v.push_back(JoinPath(p.path(), all[i].name));
         return v;
     };
-    auto here = files(cur(), true);
-    if (here.size() == 2) return OpenTextCompare(here[0], here[1]);
-    if (here.size() > 2) return ShowStatus(Tr(L"Select no more than two files to compare."));
-    if (here.empty()) here = files(cur(), false);
+    // Selected files decide, the same whichever panel is active: two in all, or none at all.
+    const bool onRight = grid_.active & 1;
+    auto here = files(cur(), true), there = other() ? files(*other(), true) : std::vector<std::wstring>{};
+    if (here.size() + there.size() == 2) {
+        if (!there.empty() && ReadOnly(*other())) return;
+        if (there.empty()) return OpenTextCompare(here[0], here[1]);
+        if (here.empty()) return OpenTextCompare(there[0], there[1]);
+        return onRight ? OpenTextCompare(there[0], here[0]) : OpenTextCompare(here[0], there[0]);
+    }
+    if (!here.empty() || !there.empty()) {
+        Dialog d;
+        d.title = Tr(L"Compare text");
+        d.text = Tr(L"Select two files to compare: two in one panel, or one in each.\n\nSelected now: {0} on the left, {1} on the right.",
+                    onRight ? there.size() : here.size(), onRight ? here.size() : there.size());
+        d.buttons = {{IDOK, Tr(L"OK")}};
+        RunDialog(hwnd_, d);
+        return;
+    }
+    // None selected: the file under the cursor, against the same name or the cursor beside it.
+    here = files(cur(), false);
     if (here.empty()) return ShowStatus(Tr(L"Select a file to compare."));
     if (!other()) return ShowStatus(Tr(L"There is no panel beside this one."));
     Panel& o = *other();
     if (ReadOnly(o)) return;
-    auto there = files(o, true);
-    if (there.size() > 1) return ShowStatus(Tr(L"Select only one file to compare in the other panel."));
     if (there.empty()) {
         for (auto& e : o.list().items())
             if (!e.isDir() && SamePath(e.name, LeafName(here[0]))) there = {JoinPath(o.path(), e.name)};
