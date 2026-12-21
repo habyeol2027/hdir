@@ -203,7 +203,8 @@ static void TestCompare() {
     put(L"l\\sneaky", "1", 100); put(L"g\\sneaky", "2", 100);
     CompareOptions o;
     auto c = CompareFolders(P(L"l"), P(L"g"), o, no);
-    CHECK(Diffs(c) == L"newer=3 odd=5 older=4 same=0 sneaky=0 touched=3 both\\a=1 both\\b=2 clash=6 extra=2 extra\\e=2 only=1 only\\in=1 only\\in\\f=1 ");
+    // folders first, as in the panels, each with all that is in it right after it
+    CHECK(Diffs(c) == L"both\\a=1 both\\b=2 clash=6 extra=2 extra\\e=2 only=1 only\\in=1 only\\in\\f=1 newer=3 odd=5 older=4 same=0 sneaky=0 touched=3 ");
     o.content = true;
     auto c2 = CompareFolders(P(L"l"), P(L"g"), o, no);
     CHECK(Diffs(c2).find(L"sneaky=5 touched=0") != wstring::npos);
@@ -242,7 +243,8 @@ static void TestCompare() {
     auto removals = [&] { int n = 0; for (auto& x : PlanSync(c.rows, P(L"l"), P(L"g"))) n += x.remove; return n; };
     CHECK(removals() == 1);
     for (auto& r : c.rows) if (r.rel == L"trash\\1") r.action = SyncAction::None;
-    CHECK(removals() == 1 && PlanSync(c.rows, P(L"l"), P(L"g")).back().dst == P(L"g\\trash\\2"));
+    auto plan = PlanSync(c.rows, P(L"l"), P(L"g"));
+    CHECK(removals() == 1 && std::any_of(plan.begin(), plan.end(), [](const SyncOp& x) { return x.remove && x.dst == P(L"g\\trash\\2"); }));
     // Too little room: nothing happens
     Put(P(L"fits"), "12345");
     testFreeSpace = 4;
@@ -297,25 +299,26 @@ static void TestCheckAgain() {
         for (int i : RowsTouched(rows, x)) CheckAgain(rows[i], l, g, true, no);
     };
     auto state = [&] { wstring s; for (auto& r : rows) s += r.rel + L"=" + L"0123456"[(int)r.diff] + (r.done ? L"! " : L" "); return s; };
-    CHECK(state() == L"a=1 c=5 new=1 new\\n=1 new\\sub=1 new\\sub\\m=1 ");
+    CHECK(state() == L"new=1 new\\sub=1 new\\sub\\m=1 new\\n=1 a=1 c=5 ");
     copy(L"new\\n");  // makes its folder too, and nothing else
-    CHECK(state() == L"a=1 c=5 new=0! new\\n=0! new\\sub=1 new\\sub\\m=1 " && Get(P(L"cg\\new\\n")) == "n" && !Stat(P(L"cg\\a")).exists());
+    CHECK(state() == L"new=0! new\\sub=1 new\\sub\\m=1 new\\n=0! a=1 c=5 " && Get(P(L"cg\\new\\n")) == "n" && !Stat(P(L"cg\\a")).exists());
     // what is left in that folder is still reached through it
     CHECK(line(L"new").folder && line(L"new").action == SyncAction::ToRight && line(L"new\\n").idle);
     CycleAction(rows, line(L"new"), SyncMode::Both);
     CHECK(line(L"new").action == SyncAction::None && !line(L"new").idle);
     for (int i = 0; i < 3 && line(L"new").action != SyncAction::ToRight; ++i) CycleAction(rows, line(L"new"), SyncMode::Both);
     copy(L"new");
-    CHECK(state() == L"a=1 c=5 new=0! new\\n=0! new\\sub=0! new\\sub\\m=0! " && Get(P(L"cg\\new\\sub\\m")) == "m");
+    CHECK(state() == L"new=0! new\\sub=0! new\\sub\\m=0! new\\n=0! a=1 c=5 " && Get(P(L"cg\\new\\sub\\m")) == "m");
     // Same size and date: only the content tells whether it has been copied.
-    CheckAgain(rows[1], l, g, true, no);
-    CHECK(rows[1].diff == Diff::Differ && !rows[1].done);
-    rows[1].action = SyncAction::ToLeft;
+    CompareRow &a = rows[4], &cc = rows[5];
+    CheckAgain(cc, l, g, true, no);
+    CHECK(cc.diff == Diff::Differ && !cc.done);
+    cc.action = SyncAction::ToLeft;
     copy(L"c");
-    CHECK(rows[1].diff == Diff::Same && rows[1].done && rows[1].action == SyncAction::None && Get(P(L"cl\\c")) == "2");
+    CHECK(cc.diff == Diff::Same && cc.done && cc.action == SyncAction::None && Get(P(L"cl\\c")) == "2");
     DeleteFileW(P(L"cl\\a").c_str());  // gone meanwhile
-    CheckAgain(rows[0], l, g, true, no);
-    CHECK(rows[0].diff == Diff::Same && PlanSync(rows, l, g).empty());
+    CheckAgain(a, l, g, true, no);
+    CHECK(a.diff == Diff::Same && PlanSync(rows, l, g).empty());
     CHECK(CompareLines(rows, false, {}).size() == 6);  // all still in sight
 }
 
