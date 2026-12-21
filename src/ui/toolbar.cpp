@@ -193,6 +193,7 @@ size_t Toolbar::SlotAt(int x) const {
 
 bool Toolbar::Down(POINT p) {
     const Button* b = row_.Hit(p);
+    row_.Press(p);
     if (b && b->id == kMore) { Overflow(); return false; }
     if (b && b->id == kAdd) { const RECT r = b->rc; Menu({}, &r); return false; }
     pressed_ = ItemAt(p);

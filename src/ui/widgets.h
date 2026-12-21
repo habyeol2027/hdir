@@ -55,13 +55,19 @@ public:
     void Paint(HDC dc) const;
     void MouseMove(POINT p);
     void MouseLeave();
+    // The classic design shows the button at p pressed in until the mouse button is let go, also while a menu or a
+    // window that it opened is still there. Call it before the button does what it does.
+    void Press(POINT p);
+    ~ButtonRow();
     const Button* Hit(POINT p) const;
     Button* Find(int id);
 
 private:
     HWND parent_ = nullptr, tips_ = nullptr;
     size_t added_ = 0;
-    int hot_ = -1;
+    int hot_ = -1, pressed_ = -1;
+    void Release();
+    static void CALLBACK Watch(HWND, UINT, UINT_PTR, DWORD);
 };
 
 // A picture of g.icons for a menu item, to be deleted after the menu. Null: there is none.

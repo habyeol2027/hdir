@@ -1180,7 +1180,7 @@ LRESULT Viewer::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_LBUTTONDOWN: {
             RECT b = Body();
             SetFocus(hwnd_);
-            if (const Button* k = btns_.Hit(pt)) { if (k->enabled) Command(k->id); return 0; }
+            if (const Button* k = btns_.Hit(pt)) { btns_.Press(pt); if (k->enabled) Command(k->id); return 0; }
             if (!PtInRect(&b, pt) || mode_ == V_PAGES || !message_.empty()) return 0;
             SetCapture(hwnd_);
             selecting_ = true;
