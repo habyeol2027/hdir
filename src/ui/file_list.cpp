@@ -42,6 +42,7 @@ void FileList::Create(HWND parent) {
 
 void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusName, bool keep) {
     EndBand(true);
+    EndRight(false);  // its rows are gone
     if (keep) {
         std::unordered_set<std::wstring> marks;
         for (auto& e : items_) if (e.marked) marks.insert(e.name);
@@ -787,6 +788,12 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             if (w == TIMER_HOLD) {  // held long enough: the menu after all, for the row that was pressed
                 if (right_.from < 0 || right_.dragging) { KillTimer(hwnd_, TIMER_HOLD); return 0; }
                 if (GetTickCount64() - right_.since < kHoldMs) { InvalidateRect(hwnd_, nullptr, FALSE); return 0; }  // fills on
+                // With other rows marked, the menu is for all of them; the row held is one of them as well.
+                if (int i = right_.from; i < (int)items_.size() && !items_[i].marked &&
+                                         std::any_of(items_.begin(), items_.end(), [](auto& e) { return e.marked; })) {
+                    items_[i].marked = true;
+                    Changed();
+                }
                 EndRight(false);
                 InvalidateRect(hwnd_, nullptr, FALSE);
                 POINT p;
@@ -837,6 +844,10 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
         }
         case WM_MOUSELEAVE: hot_ = -1; InvalidateRect(hwnd_, nullptr, FALSE); return 0;
 
+        case WM_RBUTTONDBLCLK:  // a quick second right click, as a click of its own
+            if (!g.rightSelects) break;
+            m = WM_RBUTTONDOWN;
+            [[fallthrough]];
         case WM_XBUTTONDOWN:
         case WM_RBUTTONDOWN:
         case WM_LBUTTONDOWN: {
