@@ -215,7 +215,6 @@ const Translation kMongolian[] = {
     {L"Click ← →: copy the line, ×: remove it, Alt+← / Alt+→: the whole difference, Ctrl+Z: undo, F3: next", L"← → дээр дарах: мөрийг хуулах, ×: мөрийг устгах, Alt+← / Alt+→: бүх ялгаа, Ctrl+Z: буцаах, F3: дараагийн"},
     {L"Save left", L"Зүүнийг хадгалах"},
     {L"Save right", L"Барууныг хадгалах"},
-    {L"Save both", L"Хоёуланг хадгалах"},
     {L"Not saved yet", L"Хадгалаагүй"},
     {L"Save the changes?", L"Өөрчлөлтийг хадгалах уу?"},
     {L"Don't save", L"Хадгалахгүй"},

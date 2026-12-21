@@ -215,7 +215,6 @@ const Translation kFrench[] = {
     {L"Click ← →: copy the line, ×: remove it, Alt+← / Alt+→: the whole difference, Ctrl+Z: undo, F3: next", L"Clic sur ← → : copier la ligne, × : la supprimer, Alt+← / Alt+→ : toute la différence, Ctrl+Z : annuler, F3 : suivante"},
     {L"Save left", L"Enregistrer à gauche"},
     {L"Save right", L"Enregistrer à droite"},
-    {L"Save both", L"Enregistrer les deux"},
     {L"Not saved yet", L"Non enregistré"},
     {L"Save the changes?", L"Enregistrer les modifications ?"},
     {L"Don't save", L"Ne pas enregistrer"},

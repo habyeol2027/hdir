@@ -215,7 +215,6 @@ const Translation kJapanese[] = {
     {L"Click ← →: copy the line, ×: remove it, Alt+← / Alt+→: the whole difference, Ctrl+Z: undo, F3: next", L"← → をクリック: 行をコピー、×: 行を削除、Alt+← / Alt+→: 差分全体、Ctrl+Z: 元に戻す、F3: 次へ"},
     {L"Save left", L"左を保存"},
     {L"Save right", L"右を保存"},
-    {L"Save both", L"両方を保存"},
     {L"Not saved yet", L"未保存"},
     {L"Save the changes?", L"変更を保存しますか?"},
     {L"Don't save", L"保存しない"},
