@@ -76,11 +76,10 @@ private:
         Side(0);
         grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {Mark(L"Action"), 80, DT_CENTER, true},
                          {Mark(L"Name"), 0, DT_LEFT, true}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}};
-        grid_.font = [this](int i, int c) -> HFONT {  // the arrows big enough to tell apart at a glance
+        grid_.arrow = [this](int i, int c) {  // drawn thick, to tell them apart at a glance
             const CompareLine& l = lines_[i];
-            const bool arrow = c == kAction && !l.idle && !l.mixed && (l.action == SyncAction::ToRight || l.action == SyncAction::ToLeft) &&
-                               (l.row < 0 || rows_[l.row].diff != Diff::Blocked);
-            return arrow ? g.arrow : nullptr;
+            if (c != kAction || l.idle || l.mixed || (l.row >= 0 && rows_[l.row].diff == Diff::Blocked)) return 0;
+            return l.action == SyncAction::ToRight ? 1 : l.action == SyncAction::ToLeft ? -1 : 0;
         };
         grid_.text = [this](int i, int c) { return c == kAction ? ActionText(lines_[i]) : Cell(lines_[i], c > kAction, c % (kAction + 1)); };
         grid_.color = [this](int i, int c) {
@@ -174,8 +173,8 @@ private:
         if (l.idle) return L"=";
         if (l.mixed) return L"⋯";
         switch (l.action) {
-            case SyncAction::ToRight: return L"\u27A1";  // ➡ and ⬅, in g.arrow
-            case SyncAction::ToLeft: return L"\u2B05";
+            case SyncAction::ToRight: return L"→";
+            case SyncAction::ToLeft: return L"←";
             case SyncAction::DeleteLeft: return L"× " + std::wstring(Tr(L"left"));
             case SyncAction::DeleteRight: return std::wstring(Tr(L"right")) + L" ×";
             default: return L"–";
