@@ -446,7 +446,7 @@ const Translation kChineseTraditional[] = {
     {L"Press F3 to view a file inside an archive.", L"按 F3 檢視壓縮檔中的檔案。"},
     {L"This file is online-only. Opening it would download it, so there is no preview.", L"此檔案僅供線上使用。開啟會下載該檔案，因此不提供預覽。"},
     {L"There are no files to rename.", L"沒有可重新命名的檔案。"},
-    {L"Select two files to compare.", L"請選取兩個要比較的檔案。"},
+    {L"Select only two files to compare.", L"請只選取兩個要比較的檔案。"},
     {L"Select a file to compare.", L"請選取要比較的檔案。"},
     {L"Compress {0} {0:item|items} to this ZIP file:", L"將 {0} 個項目壓縮到此 ZIP 檔案："},
     {L"Compress", L"壓縮"},

@@ -446,7 +446,7 @@ const Translation kFrench[] = {
     {L"Press F3 to view a file inside an archive.", L"Appuyez sur F3 pour afficher un fichier contenu dans une archive."},
     {L"This file is online-only. Opening it would download it, so there is no preview.", L"Ce fichier est disponible en ligne uniquement. L'ouvrir le téléchargerait, il n'y a donc pas d'aperçu."},
     {L"There are no files to rename.", L"Il n'y a aucun fichier à renommer."},
-    {L"Select two files to compare.", L"Sélectionnez deux fichiers à comparer."},
+    {L"Select only two files to compare.", L"Sélectionnez seulement deux fichiers à comparer."},
     {L"Select a file to compare.", L"Sélectionnez un fichier à comparer."},
     {L"Compress {0} {0:item|items} to this ZIP file:", L"Compresser {0} {0:élément|éléments} dans ce fichier ZIP :"},
     {L"Compress", L"Compresser"},

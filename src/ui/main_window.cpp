@@ -1636,7 +1636,7 @@ void MainWindow::CompareText() {
             if (!all[i].isDir() && (marked ? all[i].marked : (int)i == p.list().cursor())) v.push_back(JoinPath(p.path(), all[i].name));
         return v;
     };
-    // Selected files decide, the same whichever panel is active: two in all, or none at all.
+    // Selected files decide, the same whichever panel is active: two in all, or one alone on the left.
     const bool onRight = grid_.active & 1;
     auto here = files(cur(), true), there = other() ? files(*other(), true) : std::vector<std::wstring>{};
     if (here.size() + there.size() == 2) {
@@ -1645,10 +1645,11 @@ void MainWindow::CompareText() {
         if (here.empty()) return OpenTextCompare(there[0], there[1]);
         return onRight ? OpenTextCompare(there[0], here[0]) : OpenTextCompare(here[0], there[0]);
     }
+    if (here.size() + there.size() == 1) return OpenTextCompare(here.empty() ? there[0] : here[0], L"");
     if (!here.empty() || !there.empty()) {
         Dialog d;
         d.title = Tr(L"Compare text");
-        d.text = Tr(L"Select two files to compare.");
+        d.text = Tr(L"Select only two files to compare.");
         d.buttons = {{IDOK, Tr(L"OK")}};
         RunDialog(hwnd_, d);
         return;
@@ -1666,8 +1667,8 @@ void MainWindow::CompareText() {
     }
     if (there.empty()) there = files(o, false);
     std::wstring second = there.empty() || SamePath(there[0], here[0]) ? L"" : there[0];
-    if (grid_.active & 1) OpenTextCompare(second, here[0]);
-    else OpenTextCompare(here[0], second);
+    if (onRight && !second.empty()) OpenTextCompare(second, here[0]);
+    else OpenTextCompare(here[0], second);  // a file alone goes on the left
 }
 
 void MainWindow::Pack() {

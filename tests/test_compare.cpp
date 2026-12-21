@@ -130,6 +130,10 @@ static void TestFiles() {
     CHECK(CompareTexts(P(L"n.bin"), P(L"n.bin"), {}, stop).bytes == 1);
     c = CompareTexts(P(L"none"), P(L"u.txt"), {}, stop);
     CHECK(!c.compared && c.bytes == -1 && !c.left.problem.empty() && c.right.problem.empty());
+    c = CompareTexts(P(L"u.txt"), L"", {}, stop);
+    CHECK(c.compared && c.rows.size() == 2 && c.rows[0].same && c.rows[1].left == 1 && c.rows[1].right == -1 && c.right.lines.empty());
+    c = CompareTexts(P(L"none"), L"", {}, stop);
+    CHECK(!c.compared && !c.left.problem.empty());
     c = CompareTexts(P(L"e.txt"), P(L"k.txt"), {}, stop);
     CHECK(c.compared && c.rows.size() == 2 && c.rows[0].left == -1);
 }

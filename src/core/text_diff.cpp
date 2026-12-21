@@ -297,6 +297,14 @@ void DiffWords(const std::wstring& a, const std::wstring& b, DiffOptions o, std:
 
 TextComparison CompareTexts(const std::wstring& left, const std::wstring& right, DiffOptions o, const std::atomic<bool>& cancel) {
     TextComparison c;
+    if (right.empty()) {  // one file alone: its lines, with nothing beside them
+        Load(left, c.left, cancel);
+        if (!c.left.problem.empty() || cancel) return c;
+        for (int i = 0; i < (int)c.left.lines.size(); ++i) c.rows.push_back({i, -1, true});
+        if (c.left.eol == LineEnd::None) c.left.eol = LineEnd::CrLf;
+        c.compared = true;
+        return c;
+    }
     Load(left, c.left, cancel);
     Load(right, c.right, cancel);
     c.bytes = SameBytes(left, right, c.at, cancel);

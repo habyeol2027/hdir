@@ -446,7 +446,7 @@ const Translation kJapanese[] = {
     {L"Press F3 to view a file inside an archive.", L"アーカイブ内のファイルは F3 で表示できます。"},
     {L"This file is online-only. Opening it would download it, so there is no preview.", L"オンラインのみのファイルです。開くとダウンロードされるため、プレビューは表示しません。"},
     {L"There are no files to rename.", L"名前を変更するファイルがありません。"},
-    {L"Select two files to compare.", L"比較するファイルを 2 つ選択してください。"},
+    {L"Select only two files to compare.", L"比較するファイルを 2 つだけ選択してください。"},
     {L"Select a file to compare.", L"比較するファイルを選択してください。"},
     {L"Compress {0} {0:item|items} to this ZIP file:", L"{0} 個の項目を次の ZIP ファイルに圧縮します:"},
     {L"Compress", L"圧縮"},

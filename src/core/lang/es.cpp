@@ -446,7 +446,7 @@ const Translation kSpanish[] = {
     {L"Press F3 to view a file inside an archive.", L"Pulse F3 para ver un archivo dentro de un archivo comprimido."},
     {L"This file is online-only. Opening it would download it, so there is no preview.", L"Este archivo solo está en línea. Abrirlo lo descargaría, por eso no hay vista previa."},
     {L"There are no files to rename.", L"No hay archivos a los que cambiar el nombre."},
-    {L"Select two files to compare.", L"Seleccione dos archivos para comparar."},
+    {L"Select only two files to compare.", L"Seleccione solo dos archivos para comparar."},
     {L"Select a file to compare.", L"Seleccione un archivo para comparar."},
     {L"Compress {0} {0:item|items} to this ZIP file:", L"Comprimir {0} {0:elemento|elementos} en este archivo ZIP:"},
     {L"Compress", L"Comprimir"},
