@@ -891,14 +891,18 @@ private:
         rightE_ = Edit(D_RIGHT, right_, Mark(L"Right file"));
         pickR_ = Button(D_PICK_R, L"…");
         go_ = Button(D_GO, Mark(L"Compare"), true);
-        prev_ = Button(D_PREV, Mark(L"Previous"));
         next_ = Button(D_NEXT, Mark(L"Next"));
+        prev_ = Button(D_PREV, Mark(L"Previous"));
         swap_ = Button(D_SWAP, Mark(L"Swap sides"));
+        ButtonIcon(next_, L"down");
+        ButtonIcon(prev_, L"up");
+        ButtonIcon(swap_, L"swap");
         only_ = AddCheck(D_ONLY, Mark(L"Only differences"), false);
         space_ = AddCheck(D_SPACE, Mark(L"Ignore spaces"), false);
         case_ = AddCheck(D_CASE, Mark(L"Ignore case"), false);
         edit_ = AddCheck(D_EDIT, Mark(L"Edit"), false);
         save_ = Button(D_SAVE, kSave[0]);
+        ButtonIcon(save_, L"save");
         EnableWindow(save_, FALSE);
         view_.onMove = [this] { SaveButton(); Summary(); };
         view_.onEdit = [this] { Count(); Dirty(); Summary(); };
@@ -915,8 +919,8 @@ private:
         Place(go_, right - bw, y - 1, bw, S(28));
         y += S(36);
         int pw = ButtonWidth(prev_, 86), nw = ButtonWidth(next_, 86), sw = ButtonWidth(swap_, 100), vw = ButtonWidth(save_, 86, {kSave[0], kSave[1]});
-        Place(prev_, x, y, pw, S(27));
-        Place(next_, x + pw + S(6), y, nw, S(27));
+        Place(next_, x, y, nw, S(27));  // the next one first: it is the one most wanted
+        Place(prev_, x + nw + S(6), y, pw, S(27));
         Place(swap_, right - sw, y, sw, S(27));
         Place(save_, right - sw - S(6) - vw, y, vw, S(27));
         int cx = x + pw + nw + S(24);

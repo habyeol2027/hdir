@@ -64,7 +64,7 @@ private:
 // Base of the search, rename and comparison windows. Deletes itself when it is closed.
 class ToolWindow {
 public:
-    virtual ~ToolWindow() = default;
+    virtual ~ToolWindow();
     HWND hwnd() const { return hwnd_; }
     void Front();
 
@@ -91,6 +91,7 @@ protected:
     HWND Label(core::Msg text);
     HWND Edit(int id, const std::wstring& text, core::Msg cue = {});
     HWND Button(int id, core::Msg text, bool main = false);
+    void ButtonIcon(HWND button, const wchar_t* art);  // one of core/icon_art.h, before the text
     struct Check { HWND box, label; };
     Check AddCheck(int id, core::Msg text, bool on);  // Command(id) when it changes
     void SetLabel(HWND h, core::Msg text, const wchar_t* after = L"");  // follows the language from then on
@@ -119,6 +120,9 @@ private:
     struct Wording { HWND h; core::Msg text; const wchar_t* after; bool cue; };
     void Put(const Wording& w);
     std::vector<Wording> words_;
+    struct Icon { HWND h; const wchar_t* art; HIMAGELIST list; };
+    std::vector<Icon> icons_;
+    void PutIcon(Icon& i);
     std::wstring status_;
     bool problem_ = false, built_ = false;
     int defId_ = IDOK;

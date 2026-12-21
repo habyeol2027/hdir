@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "core/icon_art.h"
 #include "ui/scrollbars.h"
 #include "ui/widgets.h"
 
@@ -317,6 +318,7 @@ void ToolWindow::RestyleAll(UINT oldDpi) {
                 return TRUE;
             }, 0);
             ScaleWindow(h, oldDpi);
+            for (auto& i : ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->icons_) ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->PutIcon(i);
             RECT c;
             GetClientRect(h, &c);
             if (!IsIconic(h)) ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->Layout(c.right, c.bottom);
@@ -407,6 +409,8 @@ int ToolWindow::ButtonWidth(HWND h, int least, const std::vector<Msg>& others, c
     int w = TextWidth(dc, TextOf(h), g.font);
     for (Msg m : others) w = std::max(w, TextWidth(dc, std::wstring(Tr(m)) + after, g.font));
     ReleaseDC(h, dc);
+    // With an icon: the icon and the text together in the middle, as the button is no wider than they are.
+    if (BUTTON_IMAGELIST bl{}; SendMessageW(h, BCM_GETIMAGELIST, 0, (LPARAM)&bl) && bl.himl) return w + S(8) + S(16) + S(4) + S(14);
     return std::max(S(least), w + S(24));
 }
 
@@ -424,6 +428,32 @@ HWND ToolWindow::Edit(int id, const std::wstring& t, Msg cue) {
     }
     if (!focus_) focus_ = h;
     return h;
+}
+ToolWindow::~ToolWindow() {
+    for (auto& i : icons_) if (i.list) ImageList_Destroy(i.list);
+}
+void ToolWindow::ButtonIcon(HWND button, const wchar_t* art) {
+    icons_.push_back({button, art, nullptr});
+    SetWindowLongPtrW(button, GWL_STYLE, GetWindowLongPtrW(button, GWL_STYLE) | BS_LEFT);  // the text right after the icon
+    PutIcon(icons_.back());
+}
+void ToolWindow::PutIcon(Icon& i) {  // again at another scale
+    const int px = S(16);
+    auto pixels = core::DrawIcon(i.art, px);
+    if (pixels.empty()) return;
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), px, -px, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+    void* bits = nullptr;
+    HBITMAP b = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!b) return;
+    memcpy(bits, pixels.data(), pixels.size() * 4);
+    HIMAGELIST list = ImageList_Create(px, px, ILC_COLOR32, 1, 0);
+    ImageList_Add(list, b, nullptr);
+    DeleteObject(b);
+    BUTTON_IMAGELIST bl{list, {S(8), 0, S(4), 0}, BUTTON_IMAGELIST_ALIGN_LEFT};
+    SendMessageW(i.h, BCM_SETIMAGELIST, 0, (LPARAM)&bl);
+    if (i.list) ImageList_Destroy(i.list);
+    i.list = list;
 }
 HWND ToolWindow::Button(int id, Msg t, bool main) {
     if (main) defId_ = id;
