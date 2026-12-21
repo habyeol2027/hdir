@@ -74,13 +74,18 @@ private:
         deleteB_ = Button(M_DELETE, Mark(L"Delete"));
         ButtonIcon(deleteB_, L"delete");
         Side(0);
-        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {core::Msg{}, 56, DT_CENTER, true},  // what will be done: shown only, never changed here
+        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {core::Msg{}, 34, DT_CENTER, true},  // what will be done: shown only, never changed here
                          {Mark(L"Name"), 0, DT_LEFT, true}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}};
         grid_.sign = [this](int i, int c) {  // drawn thick, to tell them apart at a glance
             const CompareLine& l = lines_[i];
             if (c != kAction || l.idle || l.mixed || (l.row >= 0 && rows_[l.row].diff == Diff::Blocked)) return 0;
-            const Sign s = l.action == SyncAction::ToRight ? Sign::Right : l.action == SyncAction::ToLeft ? Sign::Left : Sign::NotEqual;
-            return l.action == SyncAction::None || s != Sign::NotEqual ? 1 + (int)s : 0;
+            switch (l.action) {
+                case SyncAction::ToRight: return 1 + (int)Sign::Right;
+                case SyncAction::ToLeft: return 1 + (int)Sign::Left;
+                case SyncAction::DeleteLeft: return 1 + (int)Sign::DeleteLeft;
+                case SyncAction::DeleteRight: return 1 + (int)Sign::DeleteRight;
+                default: return 1 + (int)Sign::NotEqual;
+            }
         };
         grid_.text = [this](int i, int c) { return c == kAction ? ActionText(lines_[i]) : Cell(lines_[i], c > kAction, c % (kAction + 1)); };
         grid_.color = [this](int i, int c) {
@@ -168,14 +173,14 @@ private:
         return Leaf(l.rel) + (l.folder && !l.open ? L"  (" + std::to_wstring(l.inside) + L")" : L"");
     }
     std::wstring ActionText(const CompareLine& l) {
-        if (l.row >= 0 && rows_[l.row].diff == Diff::Blocked) return Tr(L"left out");
+        if (l.row >= 0 && rows_[l.row].diff == Diff::Blocked) return L"–";  // never touched
         if (l.idle) return L"=";
         if (l.mixed) return L"⋯";
         switch (l.action) {
             case SyncAction::ToRight: return L"→";
             case SyncAction::ToLeft: return L"←";
-            case SyncAction::DeleteLeft: return L"× " + std::wstring(Tr(L"left"));
-            case SyncAction::DeleteRight: return std::wstring(Tr(L"right")) + L" ×";
+            case SyncAction::DeleteLeft:
+            case SyncAction::DeleteRight: return L"×";  // drawn on the side it is done to
             default: return L"≠";
         }
     }
