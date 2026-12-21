@@ -56,7 +56,9 @@ static void TestLines() {
     CHECK(Show({}, {}).empty() && Show({}, Each(L"ab")) == L"+a+b" && Show(Each(L"ab"), {}) == L"-a-b");
     CHECK(Show(Each(L"abcd"), Each(L"abxcd")) == L"ab+xcd");
     CHECK(Show(Each(L"abcd"), Each(L"acd")) == L"a-bcd");
-    CHECK(Show(Each(L"abcd"), Each(L"abxd")) == L"ab~cxd");
+    CHECK(Show(Each(L"abcd"), Each(L"abxd")) == L"ab-c+xd");  // not alike: apart, so that each can be copied on its own
+    CHECK(Show({L"a", L"printf(\"x\");", L"7", L"8", L"b"}, {L"a", L"printf(\"y\");", L"e", L"f", L"b"}) == L"a~printf(\"x\");printf(\"y\");-7-8+e+fb");
+    CHECK(Show({L"    return a;"}, {L"    delete p;"}) == L"-    return a;+    delete p;");  // the same indent is not enough
     // The line that looks alike is put beside, not the first one.
     CHECK(Show({L"s", L"int count = 1;", L"e"}, {L"s", L"// new", L"int count = 2;", L"e"}) == L"s+// new~int count = 1;int count = 2;e");
     const Lines p{L"A  b"}, q{L"a b"};
@@ -215,7 +217,7 @@ static void TestEdits() {
         p = e.Replace(0, p, p, L"y");
         CHECK(p == (Pos{1, 3}) && c.left.lines[1] == L"bxy" && !c.rows[1].same);
         p = e.Replace(0, p, p, L"\r\n");
-        CHECK(p == (Pos{2, 0}) && Bytes(c.left) == "a\nbxy\n" + std::string() && c.rows.size() == 3);
+        CHECK(p == (Pos{2, 0}) && Bytes(c.left) == "a\nbxy\n" + std::string() && c.rows.size() == 4);
         p = e.Replace(0, {0, 1}, {2, 0}, L"1\n2\r3");
         CHECK(p == (Pos{2, 1}) && Bytes(c.left) == "a1\n2\n3" && Sound(c));
         CHECK(e.Undo(side, at) && at == (Pos{2, 0}) && e.Undo(side, at) && e.Undo(side, at) && Bytes(c.left) == "a\nb" && !e.Undo(side, at));  // x and y at once
@@ -237,7 +239,7 @@ static void TestEdits() {
         auto c = Load2("a\nb\n", "a\nc\n");
         TextEdits e(c);
         e.Reset({});
-        e.CopyRows(1, 2, true);
+        e.CopyRows(1, 3, true);
         CHECK(SaveText(P(L"2.txt"), c.right, false).ok() && Get(P(L"2.txt")) == "a\nb\n");
         e.Saved(1);
         e.Undo(side, at);
