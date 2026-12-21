@@ -751,7 +751,7 @@ void MainWindow::Command(int id) {
     }
     if (id >= C_LANG_SYS && id <= C_LANG_LAST) return ChangeLanguage(id == C_LANG_SYS ? L"" : UiLanguages()[(size_t)(id - C_LANG_SYS - 1)].code);
     if (id >= C_PANEL && id <= C_PANEL_LAST) {
-        if (grid_.quad && grid_.Shows(id - C_PANEL)) FocusPanel(id - C_PANEL);
+        if (int i = grid_.Numbered(id - C_PANEL + 1); i >= 0) FocusPanel(i);
         return;
     }
     switch (id) {

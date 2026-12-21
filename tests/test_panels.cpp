@@ -101,6 +101,19 @@ static void TestThree() {
     }
 }
 
+// Ctrl+1 to Ctrl+4: the panels shown, counted in reading order.
+static void TestNumbers() {
+    auto two = Grid(0, false);
+    CHECK(two.Numbered(1) == 0 && two.Numbered(2) == 1 && two.Numbered(3) == -1 && two.Numbered(4) == -1);
+    auto four = Grid(0);
+    for (int n = 1; n <= 4; ++n) CHECK(four.Numbered(n) == n - 1);
+    CHECK(Grid(0, true, 1).Numbered(1) == 0 && Grid(0, true, 1).Numbered(2) == 2 && Grid(0, true, 1).Numbered(3) == 3);  // wide above
+    CHECK(Grid(0, true, 0).Numbered(1) == 1 && Grid(0, true, 0).Numbered(2) == 2 && Grid(0, true, 0).Numbered(3) == 3);
+    CHECK(Grid(0, true, 3).Numbered(1) == 0 && Grid(0, true, 3).Numbered(2) == 1 && Grid(0, true, 3).Numbered(3) == 2);  // wide below
+    CHECK(Grid(0, true, 2).Numbered(3) == 3);
+    for (int c = 0; c < 4; ++c) CHECK(Grid(0, true, c).Numbered(4) == -1 && Grid(0, true, c).Numbered(0) == -1);
+}
+
 static void TestClose() {
     using Order = std::array<int, 4>;
     const Order same{0, 1, 2, 3};
@@ -163,6 +176,7 @@ int wmain() {
     TestTwo();
     TestFour();
     TestThree();
+    TestNumbers();
     TestClose();
     TestKept();
     TestTabs();

@@ -25,6 +25,12 @@ struct PanelGrid {
         do i = (i + step + n) % n; while (!Shows(i));
         return i;
     }
+    // The panel that Ctrl+n goes to: the n-th one shown (from 1), in reading order. -1: there are fewer.
+    int Numbered(int n) const {
+        for (int i = 0; i < 4; ++i)
+            if (Shows(i) && --n == 0) return i;
+        return -1;
+    }
     int Side(int column) const {  // in the row of the active panel
         int i = (active & 2) | column;
         return Shows(i) ? i : i ^ 1;
