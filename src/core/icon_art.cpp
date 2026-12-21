@@ -115,6 +115,12 @@ Shapes ShapesOf(const std::wstring& n) {
                 {Star, kAmber, {8.2f, 10.6f, 8.7f}}, {Star, kYellow, {8.2f, 10.6f, 6.6f}}};
     if (n == L"swap")
         return {{Line, kBlue, {2, 6, 13, 6, 2.2f}}, {Tri, kBlue, {12.5f, 1.5f, 19, 6, 12.5f, 10.5f}}, {Line, kOrange, {7, 14, 18, 14, 2.2f}}, {Tri, kOrange, {7.5f, 9.5f, 1, 14, 7.5f, 18.5f}}};
+    // For the buttons of the text comparison: to the difference before, the next one, and saving.
+    if (n == L"up") return {{Line, kBlue, {10, 18, 10, 7, 2.4f}}, {Tri, kBlue, {3.5f, 8.5f, 10, 1.5f, 16.5f, 8.5f}}};
+    if (n == L"down") return {{Line, kBlue, {10, 2, 10, 13, 2.4f}}, {Tri, kBlue, {3.5f, 11.5f, 10, 18.5f, 16.5f, 11.5f}}};
+    if (n == L"save")  // a disk
+        return {{Box, kBlue, {2, 2, 18, 18, 2}}, {Box, kWhite, {5, 2.8f, 15, 8.5f, 0.6f}}, {Box, kBlue, {11.5f, 3.6f, 13.5f, 7.6f, 0}},
+                {Box, kSky, {5, 11.5f, 15, 17, 0.8f}}};
     if (n == L"swaprows")
         return {{Line, kBlue, {6, 18, 6, 7, 2.2f}}, {Tri, kBlue, {1.5f, 7.5f, 6, 1, 10.5f, 7.5f}}, {Line, kOrange, {14, 2, 14, 13, 2.2f}}, {Tri, kOrange, {9.5f, 12.5f, 14, 19, 18.5f, 12.5f}}};
     if (n == L"quad")
