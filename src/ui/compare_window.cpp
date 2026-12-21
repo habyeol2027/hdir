@@ -74,7 +74,7 @@ private:
         deleteB_ = Button(M_DELETE, Mark(L"Delete"));
         ButtonIcon(deleteB_, L"delete");
         Side(0);
-        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {Mark(L"Action"), 80, DT_CENTER, true},
+        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {core::Msg{}, 56, DT_CENTER, true},  // what will be done: shown only, never changed here
                          {Mark(L"Name"), 0, DT_LEFT, true}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}};
         grid_.sign = [this](int i, int c) {  // drawn thick, to tell them apart at a glance
             const CompareLine& l = lines_[i];
@@ -135,10 +135,8 @@ private:
                 grid_.MarkRange(0, -1);
                 Side(c > kAction);
             }
-            if (c == kAction) { if (!grid_.twice()) Act(i); }  // a double click does not go on to what the first one has brought
-            else if (grid_.onFold()) Fold(i, !lines_[i].open);  // each click on the arrow, a quick second one too
+            if (c != kAction && grid_.onFold()) Fold(i, !lines_[i].open);  // each click on the arrow, a quick second one too
         };
-        grid_.onRight = [this](int i, int c) { if (c == kAction) Cycle(i); };
         grid_.onOpen = [this](int i) {
             const CompareLine l = lines_[i];
             if (clicked_ == kAction || grid_.onFold()) return;
@@ -151,8 +149,7 @@ private:
         grid_.onKey = [this](int i, WPARAM k) {
             clicked_ = -1;
             const CompareLine l = lines_[i];
-            if (k == VK_SPACE) Cycle(i);
-            else if (k == VK_DELETE) Manual(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft);
+            if (k == VK_DELETE) Manual(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft);
             else if (k == VK_RIGHT) { if (l.folder) Fold(i, true); }
             else if (k == VK_LEFT) {  // closes it, or goes to the folder it is in
                 if (l.folder && l.open) Fold(i, false);
@@ -236,7 +233,6 @@ private:
         if (live_) live_->cancel = true;
         std::wstring l = NormalizePath(TextOf(leftE_), left_), r = NormalizePath(TextOf(rightE_), right_);
         if (!SamePath(l, left_) || !SamePath(r, right_)) { closed_.clear(); keep_ = false; }
-        waiting_.clear();
         if (!keep_) {  // after deleting by hand, the list stays where it was until the new one is there
             rows_.clear();
             grid_.empty = {};
@@ -284,35 +280,6 @@ private:
         Show(true);
     }
 
-    void Cycle(int i) {
-        CycleAction(rows_, lines_[i], (SyncMode)mode_);
-        MarkLines(rows_, lines_);
-        grid_.Redraw();
-        Summary();
-    }
-
-    // An arrow copies, after asking. The rest is changed, as by Space, until there is an arrow.
-    void Act(int i) {
-        const CompareLine& l = lines_[i];
-        if (l.idle || running_) return;
-        if (l.mixed || (l.action != SyncAction::ToRight && l.action != SyncAction::ToLeft)) return Cycle(i);
-        if (std::find(waiting_.begin(), waiting_.end(), l.rel) == waiting_.end()) waiting_.push_back(l.rel);
-        if (!busy_) Next();
-    }
-    void Next() {
-        while (!waiting_.empty()) {
-            const std::wstring rel = waiting_.front();
-            auto all = CompareLines(rows_, true, {});  // its folder may be closed by now
-            auto l = std::find_if(all.begin(), all.end(), [&](auto& x) { return x.rel == rel; });
-            if (l != all.end() && !l->idle && !l->mixed && (l->action == SyncAction::ToRight || l->action == SyncAction::ToLeft)) {
-                const auto part = RowsOf(rows_, *l);
-                touched_ = RowsTouched(rows_, *l);
-                if (Start(part, true, Mark(L"Copy"))) return;  // a click is easily made by mistake
-                touched_.clear();
-            }
-            if (!waiting_.empty()) waiting_.erase(waiting_.begin());
-        }
-    }
     void Verify() {
         auto* c = new Checked{std::move(touched_), {}};
         touched_.clear();
@@ -386,7 +353,7 @@ private:
         if (running_ || busy_) return;
         Status(Tr(L"→ {0}   ← {1}   delete {2}   ·   copy {3}   ·   same {4}", c.right, c.left, c.remove, FormatSize(c.bytes), c.same) +
                (c.blocked ? L"   ·   " + Tr(L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", c.blocked) : L"") +
-               L"   ·   " + Tr(L"Click an arrow: copy, Space or right click: change the action, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer"));
+               L"   ·   " + Tr(L"Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer"));
     }
 
     // false: there was nothing to do, or the user did not want it.
@@ -440,9 +407,7 @@ private:
                 now = std::move(x);
             }
             busy_ = false;
-            if (!waiting_.empty()) waiting_.erase(waiting_.begin());
             Show(true);
-            Next();
         } else if (m == WM_TIMER && running_) {
             std::lock_guard<std::mutex> g(live_->m);
             Status(std::wstring(Tr(L"Comparing…")) + L"   " + live_->dir);
@@ -459,7 +424,6 @@ private:
     std::vector<CompareRow> rows_;
     std::vector<CompareLine> lines_;    // of the grid
     std::set<std::wstring> closed_;     // folders
-    std::vector<std::wstring> waiting_; // lines to copy one after another; the first is under way
     std::vector<int> touched_;          // rows to look at again after that
     int clicked_ = -1;                  // the column
     int side_ = 0, shownSide_ = -1;     // of the selection: 0 left, 1 right
