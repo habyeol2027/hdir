@@ -124,7 +124,10 @@ private:
         // A folder opens or closes by a click on its arrow, or by a double click elsewhere; a click on the name only selects it.
         grid_.onClick = [this](int i, int c) {
             clicked_ = c;
-            if (c != kAction) Side(c > kAction);
+            if (c != kAction && (c > kAction) != (side_ == 1)) {  // the other side: what was selected on this one is let go
+                grid_.MarkRange(0, -1);
+                Side(c > kAction);
+            }
             if (c == kAction) { if (!grid_.twice()) Act(i); }  // a double click does not go on to what the first one has brought
             else if (grid_.onFold()) Fold(i, !lines_[i].open);  // each click on the arrow, a quick second one too
         };
