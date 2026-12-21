@@ -61,12 +61,12 @@ private:
         arrow_ = Label(L"↔");
         rightE_ = Edit(M_RIGHT, right_);
         compareB_ = Button(M_COMPARE, Mark(L"Compare"), true);
-        sub_ = AddCheck(M_SUB, Mark(L"Include subfolders"), true);
-        content_ = AddCheck(M_CONTENT, Mark(L"Compare the content"), true);
-        same_ = AddCheck(M_SAME, Mark(L"Show equal files too"), true);
-        copyB_ = Button(M_COPY, {});
-        deleteB_ = Button(M_DELETE, Mark(L"Delete"));
-        ButtonIcon(deleteB_, L"delete");
+        sub_ = Tile(M_SUB, Mark(L"Include subfolders"), L"subtree", true);
+        content_ = Tile(M_CONTENT, Mark(L"Compare the content"), L"search", true);
+        same_ = Tile(M_SAME, Mark(L"Show equal files too"), L"same", true);
+        for (HWND t : {sub_, content_, same_}) SetTileOn(t, true);
+        copyB_ = Tile(M_COPY, Mark(L"Copy to the right"), L"copy");
+        deleteB_ = Tile(M_DELETE, Mark(L"Delete"), L"delete");
         Side(0);
         grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {core::Msg{}, 34, DT_CENTER, true},  // what will be done: shown only, never changed here
                          {Mark(L"Name"), 0, DT_LEFT, true}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}};
@@ -184,21 +184,21 @@ private:
     void Layout(int w, int h) override {
         int x = S(14), y = S(12), right = w - S(14);
         int bw = ButtonWidth(compareB_, 90, {Mark(L"Compare"), Mark(L"Stop")}), each = (right - x - bw - S(40)) / 2, e = S(26);
-        const int cw = std::max(ButtonWidth(copyB_, 90), ButtonWidth(copyB_, 90, {Mark(L"Copy to the right"), Mark(L"Copy to the left")})), dw = ButtonWidth(deleteB_, 70);
+        const int cw = TileWidth(copyB_, {Mark(L"Copy to the right"), Mark(L"Copy to the left")}), dw = TileWidth(deleteB_), th = TileHeight();
         Place(leftE_, x, y, each, e);
         Place(arrow_, x + each + S(8), y, S(16), e);
         Place(rightE_, x + each + S(30), y, each, e);
         Place(compareB_, right - bw, y - 1, bw, S(28));
         y += S(36);
-        const int by = y + S(1);
-        int cx = x, hand = right - dw - S(6) - cw;  // the buttons for what is selected
-        if (cx + CheckW(sub_) + CheckW(content_) + CheckW(same_) > hand - S(8)) { cx = x; y += S(32); }  // a line of their own
-        Place(copyB_, hand, by - 1, cw, S(28));
-        Place(deleteB_, hand + cw + S(6), by - 1, dw, S(28));
-        cx = PlaceCheck(sub_, cx, y);
-        cx = PlaceCheck(content_, cx, y);
-        PlaceCheck(same_, cx, y);
-        y += S(38);
+        int cx = x;
+        for (HWND t : {sub_, content_, same_}) {
+            const int tw = TileWidth(t);
+            Place(t, cx, y, tw, th);
+            cx += tw + S(2);
+        }
+        Place(copyB_, right - dw - S(2) - cw, y, cw, th);  // the tiles for what is selected
+        Place(deleteB_, right - dw, y, dw, th);
+        y += th + S(8);
         for (int c : {2, kAction + 3}) grid_.columns[c].off = right - x < S(790);  // in a narrow window, the names matter more than the dates
         grid_.Redraw();
         Place(grid_.hwnd(), x, y, right - x, h - y - S(40));
@@ -243,7 +243,7 @@ private:
         SetLabel(compareB_, Mark(L"Stop"));
         SetTimer(hwnd_, 1, 150, nullptr);
         live_ = std::make_shared<Live>();
-        CompareOptions o{IsOn(sub_), IsOn(content_)};
+        CompareOptions o{TileOn(sub_), TileOn(content_)};
         std::thread([=, live = live_, run = gen_, h = hwnd_] {
             auto* d = new Done{run, CompareFolders(l, r, o, live->cancel, [&](const std::wstring& s) {
                                    std::lock_guard<std::mutex> g(live->m);
@@ -254,7 +254,7 @@ private:
     }
 
     void Show(bool keep) {
-        lines_ = CompareLines(rows_, IsOn(same_), closed_);
+        lines_ = CompareLines(rows_, TileOn(same_), closed_);
         marked_.assign(lines_.size(), 0);
         marks_ = 0;
         grid_.SetRows((int)lines_.size(), keep);
@@ -272,7 +272,7 @@ private:
         auto* c = new Checked{std::move(touched_), {}};
         touched_.clear();
         for (int i : c->at) c->rows.push_back(rows_[i]);
-        std::thread([c, live = live_, l = left_, r = right_, content = IsOn(content_), h = hwnd_] {
+        std::thread([c, live = live_, l = left_, r = right_, content = TileOn(content_), h = hwnd_] {
             for (auto& x : c->rows) if (!live->cancel) CheckAgain(x, l, r, content, live->cancel);
             if (!PostMessageW(h, WM_CHECKED, 0, (LPARAM)c)) delete c;
         }).detach();
@@ -283,7 +283,7 @@ private:
         if (side_ == s && shownSide_ == s) return;
         side_ = shownSide_ = s;
         SetLabel(copyB_, s ? Mark(L"Copy to the left") : Mark(L"Copy to the right"));
-        ButtonIcon(copyB_, s ? L"copy-left" : L"copy");
+        SetTileArt(copyB_, s ? L"copy-left" : L"copy");
         grid_.Redraw();
     }
     // Copy or delete what is selected, at once: the lines marked, or else the one at the cursor.
@@ -404,7 +404,7 @@ private:
     std::wstring left_, right_;
     std::function<void(const std::vector<SyncOp>&, std::function<void()>)> run_;
     HWND leftE_, rightE_, arrow_, compareB_, copyB_, deleteB_;
-    Check sub_, content_, same_;
+    HWND sub_, content_, same_;
     bool running_ = false, busy_ = false;
     unsigned gen_ = 0;
     std::vector<CompareRow> rows_;

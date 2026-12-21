@@ -107,6 +107,7 @@ protected:
     HWND Tile(int id, core::Msg text, const wchar_t* art, bool toggle = false);
     static bool TileOn(HWND tile);
     static void SetTileOn(HWND tile, bool on);
+    static void SetTileArt(HWND tile, const wchar_t* art);
     static int TileWidth(HWND tile, const std::vector<core::Msg>& others = {});  // for its text, or the longest of these
     static int TileHeight();
     struct Check { HWND box, label; };

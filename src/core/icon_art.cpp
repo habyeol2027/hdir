@@ -128,6 +128,11 @@ Shapes ShapesOf(const std::wstring& n) {
         return {{Line, kBlue, {3, 9, 3, 15, 2.4f}}, {Line, kBlue, {3, 15, 17, 15, 2.4f}}, {Line, kBlue, {17, 15, 17, 9, 2.4f}}};
     if (n == L"case")  // A and a
         return LetterA(1.5f, 3, 9, 14, kBlue, 2.2f) + Shapes{{Ring, kOrange, {14.5f, 13.8f, 2.9f, 1.8f}}, {Line, kOrange, {17.4f, 10.5f, 17.4f, 17.5f, 1.8f}}};
+    // And for the folder comparison: subfolders too, and equal files too.
+    if (n == L"subtree")  // a folder with two below it
+        return {{Box, kBlue, {1, 1.5f, 9, 7, 1}}, {Line, kBlue, {4, 7, 4, 16.5f, 1.5f}}, {Line, kBlue, {4, 10.5f, 9, 10.5f, 1.5f}}, {Line, kBlue, {4, 16.5f, 9, 16.5f, 1.5f}},
+                {Box, kBlue, {10, 8, 18, 13, 1}}, {Box, kBlue, {10, 14, 18, 19, 1}}};
+    if (n == L"same") return {{Line, kBlue, {3, 7, 17, 7, 2.6f}}, {Line, kBlue, {3, 13, 17, 13, 2.6f}}};
     if (n == L"swaprows")
         return {{Line, kBlue, {6, 18, 6, 7, 2.2f}}, {Tri, kBlue, {1.5f, 7.5f, 6, 1, 10.5f, 7.5f}}, {Line, kOrange, {14, 2, 14, 13, 2.2f}}, {Tri, kOrange, {9.5f, 12.5f, 14, 19, 18.5f, 12.5f}}};
     if (n == L"quad")

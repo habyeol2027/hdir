@@ -650,6 +650,11 @@ void ToolWindow::SetTileOn(HWND tile, bool on) {
     StateOf(tile)->on = on;
     InvalidateRect(tile, nullptr, FALSE);
 }
+void ToolWindow::SetTileArt(HWND tile, const wchar_t* art) {
+    if (StateOf(tile)->art == art) return;
+    StateOf(tile)->art = art;
+    InvalidateRect(tile, nullptr, FALSE);
+}
 int ToolWindow::TileWidth(HWND tile, const std::vector<Msg>& others) {
     HDC dc = GetDC(tile);
     int w = TextWidth(dc, TextOf(tile), g.font);
