@@ -24,6 +24,8 @@ public:
     Pos Replace(int side, Pos from, Pos to, const std::wstring& text);
     // Makes the other side the same in the rows from first to before last; what only that side has goes. false: nothing to do.
     bool CopyRows(int first, int last, bool toRight);
+    // Takes away the lines that one side has in the rows from first to before last, equal ones too. false: it has none.
+    bool RemoveRows(int first, int last, int side);
 
     bool Undo(int& side, Pos& caret) { return Walk(true, side, caret); }
     bool Redo(int& side, Pos& caret) { return Walk(false, side, caret); }

@@ -144,6 +144,21 @@ bool TextEdits::CopyRows(int first, int last, bool toRight) {
     return true;
 }
 
+bool TextEdits::RemoveRows(int first, int last, int side) {
+    const auto& rows = c_.rows;
+    last = std::min(last, (int)rows.size());
+    Step st{0, side, -1, {}, {}, {}, {}, false};
+    for (int i = std::max(0, first); i < last; ++i)
+        if (const int y = side ? rows[i].right : rows[i].left; y >= 0) {
+            if (st.at < 0) st.at = y;
+            st.before.push_back({Side(side).lines[y], Side(side).source[y]});
+        }
+    if (st.at < 0) return false;
+    st.from = st.to = {st.at, 0};
+    Do(std::move(st));
+    return true;
+}
+
 bool TextEdits::Walk(bool back, int& side, Pos& caret) {
     if (back ? !done_ : done_ == steps_.size()) return false;
     const Step& s = steps_[back ? --done_ : done_++];
