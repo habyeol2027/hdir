@@ -121,6 +121,7 @@ private:
             marks_ += on ? 1 : -1;
         };
         grid_.onMarks = [this] { grid_.Redraw(); };
+        grid_.drag = true;
         grid_.lead = [this](int i, int c) {
             const CompareLine& l = lines_[i];
             Grid::Lead a{l.depth, -1, !l.folder ? 0 : l.open ? 1 : -1};

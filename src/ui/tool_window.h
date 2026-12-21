@@ -30,6 +30,7 @@ public:
     std::function<bool(int row)> marked;
     std::function<void(int row, bool on)> mark;
     std::function<void()> onMarks;                    // after a change
+    bool drag = false;                                // with mark: a drag with the left button marks the rows it goes over
     std::function<void(POINT screen)> onMenu;         // for the marked rows, or the one at the cursor
     core::Msg empty;                                  // shown when there are no rows
     std::wstring problem;                             // shown instead, when there is one
@@ -53,6 +54,7 @@ private:
     void ScrollTo(int top);
     void MoveTo(int row);
     void Step(int row);  // by a key; marks the rows on the way when Shift is down
+    void DragTo(int y);  // y in the client area, above or below it too
     std::vector<int> Edges(int width) const;
     int RowH() const { return RowHeight(25); }
     int HeadH() const { return S(26); }
@@ -60,7 +62,7 @@ private:
 
     HWND hwnd_ = nullptr;
     int rows_ = 0, cursor_ = 0, top_ = 0, wheel_ = 0, anchor_ = 0;
-    bool twice_ = false, onFold_ = false;
+    bool twice_ = false, onFold_ = false, dragging_ = false;
 };
 
 // Base of the search, rename and comparison windows. Deletes itself when it is closed.
