@@ -43,7 +43,7 @@ void Fill(HDC dc, const RECT& r, COLORREF c) {
 }
 // On a grid of 24 by 16: a shaft a third as thick as the arrow is high, and a head as high. Smoothed by 4 x 4 samples.
 void DrawArrow(HDC dc, const RECT& r, bool right, COLORREF c) {
-    const int w = S(24), h = S(16);
+    const int w = S(18), h = S(12);  // the grid drawn smaller
     const float k = 24.0f / (float)w;
     auto inside = [](float x, float y) {
         if (x >= 1 && x <= 13 && y >= 5 && y <= 11) return true;           // the shaft
