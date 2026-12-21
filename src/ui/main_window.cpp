@@ -632,12 +632,12 @@ void MainWindow::Paint() {
     for (int hit : {HTMINBUTTON, HTMAXBUTTON, HTCLOSE}) {
         RECT b = CaptionButton(hit);
         bool hot = hit == captionHot_, red = hot && hit == HTCLOSE;
-        if (Classic()) {  // small raised buttons
-            int cy = (b.top + b.bottom) / 2;
-            RECT q{b.left, cy - S(10), b.right, cy + S(10)};
+        if (Classic()) {  // raised buttons, in line with those of the toolbar
+            const RECT& tool = btns_.Find(C_MENU)->rc;
+            RECT q{b.left, tool.top, b.right, tool.bottom};
             Fill(p.dc, q, t.window);
             Bevel(p.dc, q, !(hot && GetKeyState(VK_LBUTTON) < 0));
-            Text(p.dc, std::wstring(1, hit == HTCLOSE ? 0xE8BB : hit == HTMINBUTTON ? 0xE921 : IsZoomed(hwnd_) ? 0xE923 : 0xE922), q, t.text, g.caption, DT_CENTER);
+            Text(p.dc, std::wstring(1, hit == HTCLOSE ? 0xE8BB : hit == HTMINBUTTON ? 0xE921 : IsZoomed(hwnd_) ? 0xE923 : 0xE922), q, t.text, g.glyph, DT_CENTER);
             continue;
         }
         if (hot) Fill(p.dc, b, red ? RGB(196, 43, 28) : t.inactiveBg);
@@ -1976,8 +1976,8 @@ static int FrameWidth(HWND h) {
 RECT MainWindow::CaptionButton(int hit) const {
     RECT c;
     GetClientRect(hwnd_, &c);
-    if (Classic()) {  // as in old Windows: small, minimize and maximize side by side, the close button a little apart
-        int w = S(22), x = c.right - S(8) - w - (hit == HTCLOSE ? 0 : S(2) + w * (hit == HTMAXBUTTON ? 1 : 2));
+    if (Classic()) {  // as in old Windows: minimize and maximize side by side, the close button a little apart, all as big as the tools
+        int w = S(34), x = c.right - S(10) - w - (hit == HTCLOSE ? 0 : S(4) + w * (hit == HTMAXBUTTON ? 1 : 2));
         return {x, 0, x + w, TopH()};
     }
     int x = c.right - S(46) * (hit == HTCLOSE ? 1 : hit == HTMAXBUTTON ? 2 : 3);
