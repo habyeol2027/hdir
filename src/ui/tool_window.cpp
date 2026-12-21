@@ -71,12 +71,31 @@ bool Grid::AnyMarked() const {
     return false;
 }
 
-void Grid::DragTo(int y) {
+void Grid::DragTo(POINT p) {
+    const int y = p.y;
     RECT c;
     GetClientRect(hwnd_, &c);
     const bool above = y < HeadH(), below = y >= c.bottom;
     if (above || below) SetTimer(hwnd_, 1, 60, nullptr);
     else KillTimer(hwnd_, 1);
+    if (band_) {
+        const POINT to{p.x, y - HeadH() + top_ * RowH()};
+        if (band_ == 1 && std::abs(to.x - bandFrom_.x) + std::abs(to.y - bandFrom_.y) < S(4)) return;
+        band_ = 2;
+        if (above || below) ScrollTo(top_ + (below ? 1 : -1));
+        bandTo_ = {p.x, y - HeadH() + top_ * RowH()};
+        const int h = RowH(), lo = std::min(bandFrom_.y, bandTo_.y), hi = std::max(bandFrom_.y, bandTo_.y);
+        const int first = std::max(0, lo / h), last = std::min(rows_ - 1, hi / h);
+        if (lo >= rows_ * h || first > last) MarkRange(0, -1);
+        else {
+            MarkRange(first, last);
+            anchor_ = bandFrom_.y < bandTo_.y ? first : last;
+            cursor_ = anchor_ == first ? last : first;
+        }
+        if (onMarks) onMarks();
+        Redraw();
+        return;
+    }
     int r = above ? cursor_ - 1 : below ? cursor_ + 1 : top_ + (y - HeadH()) / RowH();
     r = std::clamp(r, 0, rows_ - 1);
     if (!rows_ || r == cursor_) return;
@@ -178,6 +197,16 @@ void Grid::Paint() {
             for (int at : {y, y + RowH() - 1}) Fill(p.dc, {0, at, p.rc.right, at + 1}, focused ? t.accent : t.border);
     }
     for (size_t c = 0; c < columns.size() && rows_; ++c) if (columns[c].rule) Fill(p.dc, {x[c], 0, x[c] + 1, p.rc.bottom}, t.border);
+    if (band_ == 2) {
+        const int shift = HeadH() - top_ * RowH();
+        RECT b{std::min(bandFrom_.x, bandTo_.x), std::min(bandFrom_.y, bandTo_.y) + shift, std::max(bandFrom_.x, bandTo_.x) + 1, std::max(bandFrom_.y, bandTo_.y) + shift + 1};
+        b.top = std::max(b.top, (LONG)HeadH() - 10);
+        b.bottom = std::min(b.bottom, p.rc.bottom + 10);
+        int saved = SaveDC(p.dc);
+        IntersectClipRect(p.dc, 0, HeadH(), p.rc.right, p.rc.bottom);
+        DrawBand(p.dc, b);
+        RestoreDC(p.dc, saved);
+    }
 }
 
 LRESULT CALLBACK Grid::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -216,7 +245,17 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             if (y < HeadH()) { if (onHead && m != WM_RBUTTONDOWN) onHead(col); return 0; }
             int r = top_ + (y - HeadH()) / RowH();
             if (r >= rows_) {
-                if (mark && AnyMarked()) MarkRange(0, -1);
+                if (mark && AnyMarked()) {
+                    MarkRange(0, -1);
+                    if (onMarks) onMarks();
+                }
+                if (onBlank && m != WM_RBUTTONDOWN) onBlank(col);
+                if (drag && mark && m == WM_LBUTTONDOWN && !(w & (MK_SHIFT | MK_CONTROL))) {
+                    band_ = 1;
+                    bandFrom_ = bandTo_ = {px, y - HeadH() + top_ * RowH()};
+                    dragging_ = true;
+                    SetCapture(hwnd_);
+                }
                 return 0;
             }
             if (mark) {
@@ -254,14 +293,14 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_MOUSEMOVE:
-            if (dragging_) DragTo(GET_Y_LPARAM(l));
+            if (dragging_) DragTo({GET_X_LPARAM(l), GET_Y_LPARAM(l)});
             return 0;
         case WM_TIMER: {  // while the pointer is held above or below the rows: on, a row at a time
             if (w != 1 || !dragging_) break;
             POINT q;
             GetCursorPos(&q);
             ScreenToClient(hwnd_, &q);
-            DragTo(q.y);
+            DragTo(q);
             return 0;
         }
         case WM_LBUTTONUP:
@@ -270,6 +309,7 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_CAPTURECHANGED:
             dragging_ = false;
             KillTimer(hwnd_, 1);
+            if (band_) { band_ = 0; Redraw(); }
             return 0;
         case WM_CONTEXTMENU: {
             if (!onMenu || !rows_) break;
