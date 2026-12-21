@@ -532,7 +532,7 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
             Text(dc, std::wstring(1, mark), m, k, mark == L'●' ? g.font : g.bold, DT_CENTER);
         }
         RECT r{c.left + S(2), y + side + S(2), c.right - S(2), c.bottom};
-        HGDIOBJ f = SelectObject(dc, e.marked ? g.bold : g.font);
+        HGDIOBJ f = SelectObject(dc, e.marked && !Classic() ? g.bold : g.font);
         SetTextColor(dc, white ? RGB(255, 255, 255) : e.marked && !Classic() ? t.accent : e.isHidden() ? t.dim : t.text);
         DrawTextW(dc, e.name.c_str(), (int)e.name.size(), &r, DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS | DT_NOPREFIX);
         SelectObject(dc, f);
@@ -616,7 +616,7 @@ void FileList::Paint() {
             if (wchar_t mark = GitMark(e, k))
                 Text(p.dc, std::wstring(1, mark), {nameEnd, y, nameEnd + S(16), y + rh}, k, mark == L'●' ? g.font : g.bold, DT_CENTER);
         }
-        Text(p.dc, e.name, {x0 + iw + S(8), y, nameEnd, y + rh}, c, e.marked ? g.bold : g.font);
+        Text(p.dc, e.name, {x0 + iw + S(8), y, nameEnd, y + rh}, c, e.marked && !Classic() ? g.bold : g.font);  // the dark blue is enough
         if (e.isParent()) continue;
         if (e.sizing == core::Entry::Counting) Text(p.dc, L"…", {xSize, y, sizeEnd, y + rh}, dim, g.font, DT_RIGHT);
         else if (!e.isDir() || e.sizing == core::Entry::Known) Text(p.dc, core::FormatSize(e.size), {xSize, y, sizeEnd, y + rh}, dim, g.font, DT_RIGHT);
