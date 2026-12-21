@@ -29,7 +29,8 @@ COLORREF Mix(COLORREF a, COLORREF b, int percent);  // percent of b
 COLORREF SideTone(bool left, bool right);
 COLORREF SideBack(COLORREF tone);  // behind text
 void Fill(HDC dc, const RECT& r, COLORREF c);
-void DrawArrow(HDC dc, const RECT& r, bool right, COLORREF c);  // thick and smooth, in the middle of r
+enum class Sign { Right, Left, NotEqual };
+void DrawSign(HDC dc, const RECT& r, Sign s, COLORREF c);  // thick and smooth, in the middle of r
 // What is selected: in the classic design dark blue with white text where the focus is, and grey elsewhere.
 inline COLORREF SelBack(bool focused) {
     return Classic() ? (focused ? g.th.accent : g.th.window) : focused ? g.th.accentBg : g.th.inactiveBg;
