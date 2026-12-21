@@ -29,6 +29,11 @@ COLORREF Mix(COLORREF a, COLORREF b, int percent);  // percent of b
 COLORREF SideTone(bool left, bool right);
 COLORREF SideBack(COLORREF tone);  // behind text
 void Fill(HDC dc, const RECT& r, COLORREF c);
+// What is selected: in the classic design dark blue with white text where the focus is, and grey elsewhere.
+inline COLORREF SelBack(bool focused) {
+    return Classic() ? (focused ? g.th.accent : g.th.window) : focused ? g.th.accentBg : g.th.inactiveBg;
+}
+inline COLORREF SelInk(bool focused, COLORREF normal) { return Classic() && focused ? RGB(255, 255, 255) : normal; }
 void Round(HDC dc, const RECT& r, COLORREF fill, COLORREF line, int radius = 4);
 void Text(HDC dc, const std::wstring& s, RECT r, COLORREF c, HFONT f, UINT fmt = DT_LEFT);
 // The edges of the classic design, inside r: raised like a button or sunken like a field. thin: one line on each side, else two.

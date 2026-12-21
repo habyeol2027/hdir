@@ -286,7 +286,8 @@ private:
                 Fill(p.dc, {b.left + S(4), y, b.right - S(4), y + std::max(1, S(1))}, t.border);
                 continue;
             }
-            if ((int)i == cursor_) Round(p.dc, b, t.accentBg, t.accentBg, 3);
+            if ((int)i == cursor_) Round(p.dc, b, SelBack(true), SelBack(true), 3);
+            const COLORREF ink = (int)i == cursor_ ? SelInk(true, t.text) : t.text;
             auto draw = [&](HBITMAP picture, int x) {
                 BITMAP k{};
                 GetObjectW(picture, sizeof k, &k);
@@ -299,19 +300,19 @@ private:
             if (r.picture) {
                 draw(r.picture, b.left + S(8));
             } else if (r.on) {
-                Text(p.dc, L"\xE73E", {b.left, b.top, b.left + S(32), b.bottom}, t.text, g.caption, DT_CENTER);
+                Text(p.dc, L"\xE73E", {b.left, b.top, b.left + S(32), b.bottom}, ink, g.caption, DT_CENTER);
             }
             int left = b.left + S(32);
             if (icon_ && !r.off) {  // the headings begin where the icons do
                 const ListIcon i = icon_(r.id);
                 if (i.picture) draw(i.picture, left);
-                else if (i.glyph) Text(p.dc, std::wstring(1, i.glyph), {left, b.top, left + S(20), b.bottom}, t.text, g.glyph, DT_CENTER);
+                else if (i.glyph) Text(p.dc, std::wstring(1, i.glyph), {left, b.top, left + S(20), b.bottom}, ink, g.glyph, DT_CENTER);
                 left += IconW();
             }
             const std::wstring keys = r.sub ? L"›" : r.keys;
             const int right = b.right - S(10), kw = keys.empty() ? 0 : std::min(TextWidth(p.dc, keys, g.font), (right - left) * 2 / 3);
-            Text(p.dc, r.text, {left, b.top, right - (kw ? kw + S(12) : 0), b.bottom}, r.off ? t.dim : t.text, r.strong ? g.bold : g.font);
-            if (kw) Text(p.dc, keys, {right - kw, b.top, right, b.bottom}, r.off ? t.dim : t.text, g.font, DT_RIGHT);
+            Text(p.dc, r.text, {left, b.top, right - (kw ? kw + S(12) : 0), b.bottom}, r.off ? t.dim : ink, r.strong ? g.bold : g.font);
+            if (kw) Text(p.dc, keys, {right - kw, b.top, right, b.bottom}, r.off ? t.dim : ink, g.font, DT_RIGHT);
         }
     }
 

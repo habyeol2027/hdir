@@ -176,11 +176,12 @@ private:
                 Text(p.dc, rows_[(size_t)i].heading, {r.left + S(10), r.top, right, r.bottom}, t.dim, g.bold);
                 continue;
             }
-            if (i == cursor_) Round(p.dc, r, t.accentBg, t.accentBg, 3);
+            if (i == cursor_) Round(p.dc, r, SelBack(true), SelBack(true), 3);
+            const COLORREF ink = i == cursor_ ? SelInk(true, t.text) : t.text, dim = i == cursor_ ? SelInk(true, t.dim) : t.dim;
             auto& x = shown_[(size_t)rows_[(size_t)i].item];
             int dw = x.detail.empty() ? 0 : std::min(TextWidth(p.dc, x.detail, g.font), (right - left) / 2);
-            Text(p.dc, x.title, {left, r.top, right - dw - S(12), r.bottom}, t.text, g.font);
-            if (dw) Text(p.dc, x.detail, {right - dw, r.top, right, r.bottom}, t.dim, g.font, DT_RIGHT);
+            Text(p.dc, x.title, {left, r.top, right - dw - S(12), r.bottom}, ink, g.font);
+            if (dw) Text(p.dc, x.detail, {right - dw, r.top, right, r.bottom}, dim, g.font, DT_RIGHT);
         }
         if (MaxTop()) {
             int y, h;
