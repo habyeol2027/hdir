@@ -150,6 +150,7 @@ public:
     }
 
     int differences() const { return (int)blocks_.size(); }
+    int caretSide() const { return side_; }  // the side of the cursor: 0 left, 1 right
     int current() const {  // the difference at the cursor, or -1
         for (size_t i = 0; i < blocks_.size(); ++i) if (cursor_ >= blocks_[i].from && cursor_ < blocks_[i].to) return (int)i;
         return -1;
@@ -897,9 +898,9 @@ private:
         space_ = AddCheck(D_SPACE, Mark(L"Ignore spaces"), false);
         case_ = AddCheck(D_CASE, Mark(L"Ignore case"), false);
         edit_ = AddCheck(D_EDIT, Mark(L"Edit"), false);
-        save_ = Button(D_SAVE, Mark(L"Save"));
+        save_ = Button(D_SAVE, kSave[0]);
         EnableWindow(save_, FALSE);
-        view_.onMove = [this] { Summary(); };
+        view_.onMove = [this] { SaveButton(); Summary(); };
         view_.onEdit = [this] { Count(); Dirty(); Summary(); };
         view_.onStep = [this](bool back) { Step(back); };
         view_.Create(hwnd_);
@@ -913,7 +914,7 @@ private:
         Place(pickR_, x + each + S(12) + each - dots, y, dots, e);
         Place(go_, right - bw, y - 1, bw, S(28));
         y += S(36);
-        int pw = ButtonWidth(prev_, 86), nw = ButtonWidth(next_, 86), sw = ButtonWidth(swap_, 100), vw = ButtonWidth(save_, 86, {kSave[0], kSave[1], kSave[2], kSave[3]});
+        int pw = ButtonWidth(prev_, 86), nw = ButtonWidth(next_, 86), sw = ButtonWidth(swap_, 100), vw = ButtonWidth(save_, 86, {kSave[0], kSave[1]});
         Place(prev_, x, y, pw, S(27));
         Place(next_, x + pw + S(6), y, nw, S(27));
         Place(swap_, right - sw, y, sw, S(27));
@@ -951,7 +952,7 @@ private:
                 SetFocus(view_.hwnd());
                 break;
             }
-            case D_SAVE: Save(); break;
+            case D_SAVE: Save(1 << view_.caretSide()); break;
             case D_ONLY: view_.Fold(IsOn(only_)); break;
             case D_PREV: Step(true); break;
             case D_NEXT: Step(false); break;
@@ -1041,15 +1042,20 @@ private:
     }
     void Dirty() {
         const int now = view_.edits().Changed(0) + 2 * view_.edits().Changed(1);
+        SaveButton();
         if (now == dirty_) return;
         dirty_ = now;
-        SetLabel(save_, kSave[now]);  // says which file will be written
-        EnableWindow(save_, now != 0);
         UpdateTitle();
+    }
+    // One button, for the side of the cursor: it says which file it writes, and is on when that one has changes.
+    void SaveButton() {
+        const int s = view_.caretSide();
+        if (shownSave_ != s) { shownSave_ = s; SetLabel(save_, kSave[s]); }
+        EnableWindow(save_, view_.edits().Changed(s));
     }
     bool Shortcut(WPARAM key) override {
         if (key != 'S') return false;
-        if (dirty_) Save();
+        if (view_.edits().Changed(view_.caretSide())) Save(1 << view_.caretSide());
         return true;
     }
     int Ask(const std::wstring& text, const std::wstring& yes, const std::wstring& no = L"") {
@@ -1063,11 +1069,12 @@ private:
         return RunDialog(hwnd_, d);
     }
     // false: something is still not saved.
-    bool Save() {
+    // sides: 1 the left, 2 the right, 3 both; only what was changed is written.
+    bool Save(int sides = 3) {
         if (running_) return false;
         static const wchar_t* enc[] = {L"UTF-8", L"UTF-16 LE", L"UTF-16 BE", L"CP949"};
         for (int i = 0; i < 2; ++i) {
-            if (!view_.edits().Changed(i)) continue;
+            if (!(sides & (1 << i)) || !view_.edits().Changed(i)) continue;
             const std::wstring& path = i ? shownR_ : shownL_;
             TextSide& s = view_.side(i);
             const Encoding was = s.enc;
@@ -1150,11 +1157,12 @@ private:
 
     std::wstring left_, right_, shownL_, shownR_;
     HWND leftE_, rightE_, pickL_, pickR_, go_, prev_, next_, swap_, save_;
+    int shownSave_ = 0;  // the side the save button is for
+    static constexpr Msg kSave[] = {Mark(L"Save left"), Mark(L"Save right")};
     Check only_, space_, case_, edit_;
     DiffView view_;
     DiffOptions opt_;
     bool running_ = false, again_ = false;
-    static constexpr Msg kSave[] = {Mark(L"Save"), Mark(L"Save left"), Mark(L"Save right"), Mark(L"Save both")};
     int dirty_ = 0;  // 1: the left one is not saved, 2: the right one
     unsigned run_ = 0;
     int changed_ = 0, onlyL_ = 0, onlyR_ = 0;

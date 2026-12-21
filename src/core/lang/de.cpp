@@ -215,7 +215,6 @@ const Translation kGerman[] = {
     {L"Click ← →: copy the line, ×: remove it, Alt+← / Alt+→: the whole difference, Ctrl+Z: undo, F3: next", L"← → anklicken: Zeile kopieren, ×: Zeile entfernen, Alt+← / Alt+→: ganzer Unterschied, Strg+Z: rückgängig, F3: weiter"},
     {L"Save left", L"Links speichern"},
     {L"Save right", L"Rechts speichern"},
-    {L"Save both", L"Beide speichern"},
     {L"Not saved yet", L"Noch nicht gespeichert"},
     {L"Save the changes?", L"Änderungen speichern?"},
     {L"Don't save", L"Nicht speichern"},

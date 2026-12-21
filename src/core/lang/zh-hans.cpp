@@ -215,7 +215,6 @@ const Translation kChineseSimplified[] = {
     {L"Click ← →: copy the line, ×: remove it, Alt+← / Alt+→: the whole difference, Ctrl+Z: undo, F3: next", L"单击 ← →：复制该行，×：删除该行，Alt+← / Alt+→：整处差异，Ctrl+Z：撤销，F3：下一处"},
     {L"Save left", L"保存左侧"},
     {L"Save right", L"保存右侧"},
-    {L"Save both", L"保存两侧"},
     {L"Not saved yet", L"尚未保存"},
     {L"Save the changes?", L"要保存更改吗？"},
     {L"Don't save", L"不保存"},

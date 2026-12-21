@@ -215,7 +215,6 @@ const Translation kRussian[] = {
     {L"Click ← →: copy the line, ×: remove it, Alt+← / Alt+→: the whole difference, Ctrl+Z: undo, F3: next", L"Щелчок по ← →: копировать строку, ×: удалить её, Alt+← / Alt+→: всё различие, Ctrl+Z: отменить, F3: далее"},
     {L"Save left", L"Сохранить слева"},
     {L"Save right", L"Сохранить справа"},
-    {L"Save both", L"Сохранить оба"},
     {L"Not saved yet", L"Не сохранено"},
     {L"Save the changes?", L"Сохранить изменения?"},
     {L"Don't save", L"Не сохранять"},

@@ -215,7 +215,6 @@ const Translation kSpanish[] = {
     {L"Click ← →: copy the line, ×: remove it, Alt+← / Alt+→: the whole difference, Ctrl+Z: undo, F3: next", L"Clic en ← →: copiar la línea, ×: quitarla, Alt+← / Alt+→: toda la diferencia, Ctrl+Z: deshacer, F3: siguiente"},
     {L"Save left", L"Guardar izquierda"},
     {L"Save right", L"Guardar derecha"},
-    {L"Save both", L"Guardar ambos"},
     {L"Not saved yet", L"Sin guardar"},
     {L"Save the changes?", L"¿Guardar los cambios?"},
     {L"Don't save", L"No guardar"},
