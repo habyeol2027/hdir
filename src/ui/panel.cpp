@@ -1602,6 +1602,7 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
         }
         case WM_LBUTTONDBLCLK:
         case WM_LBUTTONDOWN: {
+            btns_.Press(pt);
             if (const Button* b = btns_.Hit(pt); b && b->id == ID_CLOSE) {  // the panel does not become the active one
                 if (onClose) onClose();
                 return 0;

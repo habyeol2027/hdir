@@ -120,13 +120,15 @@ void ButtonRow::Paint(HDC dc) const {
         const Button& b = items[i];
         if (b.rc.right <= b.rc.left) continue;
         bool hot = (int)i == hot_ && b.enabled;
-        if (Classic()) {  // raised, or pressed in while it is on
+        bool in = Classic() && (b.checked || (int)i == pressed_);
+        if (Classic()) {  // raised, or pressed in while it is on or held down
             Fill(dc, b.rc, b.checked ? Mix(t.window, t.surface, 50) : t.window);
-            Bevel(dc, b.rc, !b.checked);
+            Bevel(dc, b.rc, !in);
         } else if (g.style == Style::Lines) Round(dc, b.rc, b.checked ? t.accentBg : hot ? t.inactiveBg : t.window, b.checked ? t.accent : t.border);
         else if (b.checked) Round(dc, b.rc, t.accentBg, t.accentBg);
         else if (hot) Round(dc, b.rc, t.inactiveBg, t.inactiveBg);
         RECT r = b.rc;
+        if (in) OffsetRect(&r, std::max(1, S(1)), std::max(1, S(1)));  // what is pressed in moves a little
         if ((b.glyph || b.picture) && b.text.empty()) {
             icon(b, r, DT_CENTER);
         } else {
@@ -162,6 +164,40 @@ void ButtonRow::MouseMove(POINT p) {
     TRACKMOUSEEVENT tm{sizeof tm, TME_LEAVE, parent_, 0};
     TrackMouseEvent(&tm);
 }
+static ButtonRow* gPressed = nullptr;  // only one button is held down at a time
+constexpr UINT_PTR kWatch = 0x4857;
+
+void ButtonRow::Press(POINT p) {
+    const Button* b = Hit(p);
+    if (!Classic() || !b || !b->enabled) return;
+    if (gPressed && gPressed != this) gPressed->Release();
+    pressed_ = (int)(b - items.data());
+    gPressed = this;
+    InvalidateRect(parent_, &b->rc, FALSE);
+    UpdateWindow(parent_);  // at once, as what the button does may take a while
+    SetTimer(parent_, kWatch, 50, Watch);  // a timer runs in the loops of menus as well
+}
+
+void CALLBACK ButtonRow::Watch(HWND h, UINT, UINT_PTR, DWORD) {
+    if (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) return;
+    GUITHREADINFO gui{};
+    gui.cbSize = sizeof gui;
+    if (g.listDone || (GetGUIThreadInfo(GetCurrentThreadId(), &gui) && (gui.flags & GUI_INMENUMODE))) return;  // a menu of the button is open
+    KillTimer(h, kWatch);
+    if (gPressed) gPressed->Release();
+}
+
+void ButtonRow::Release() {
+    if (gPressed == this) gPressed = nullptr;
+    if (pressed_ < 0) return;
+    if ((size_t)pressed_ < items.size()) InvalidateRect(parent_, &items[(size_t)pressed_].rc, FALSE);
+    pressed_ = -1;
+}
+
+ButtonRow::~ButtonRow() {
+    if (gPressed == this) gPressed = nullptr;
+}
+
 void ButtonRow::MouseLeave() {
     if (hot_ < 0) return;
     hot_ = -1;

@@ -2177,6 +2177,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             [[fallthrough]];  // elsewhere, two quick clicks are just two clicks
         case WM_LBUTTONDOWN:
             if (const Button* b = btns_.Hit(pt)) {
+                btns_.Press(pt);
                 if (b->enabled) Command(b->id);
             } else if (toolbar_.Down(pt)) {
                 SetCapture(hwnd_);
