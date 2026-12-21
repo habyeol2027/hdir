@@ -289,7 +289,7 @@ private:
         Summary();
     }
 
-    // An arrow copies at once. The rest is changed, as by Space, until there is an arrow.
+    // An arrow copies, after asking. The rest is changed, as by Space, until there is an arrow.
     void Act(int i) {
         const CompareLine& l = lines_[i];
         if (l.idle || running_) return;
@@ -304,11 +304,8 @@ private:
             auto l = std::find_if(all.begin(), all.end(), [&](auto& x) { return x.rel == rel; });
             if (l != all.end() && !l->idle && !l->mixed && (l->action == SyncAction::ToRight || l->action == SyncAction::ToLeft)) {
                 const auto part = RowsOf(rows_, *l);
-                const bool newer = std::any_of(part.begin(), part.end(), [](auto& r) {
-                    return (r.diff == Diff::RightNewer && r.action == SyncAction::ToRight) || (r.diff == Diff::LeftNewer && r.action == SyncAction::ToLeft);
-                });
                 touched_ = RowsTouched(rows_, *l);
-                if (Start(part, newer)) return;
+                if (Start(part, true, Mark(L"Copy"))) return;  // a click is easily made by mistake
                 touched_.clear();
             }
             if (!waiting_.empty()) waiting_.erase(waiting_.begin());
@@ -349,7 +346,7 @@ private:
             for (auto& l : sel) for (int i : RowsTouched(rows_, l)) at.insert(i);
             touched_.assign(at.begin(), at.end());
         }
-        if (!Start(rows, del || newer, del)) {
+        if (!Start(rows, del || newer, del ? Mark(L"Delete") : Mark(L"Copy"))) {
             touched_.clear();
             keep_ = false;
         }
@@ -390,13 +387,14 @@ private:
         if (running_ || busy_) return;
         Status(Tr(L"→ {0}   ← {1}   delete {2}   ·   copy {3}   ·   same {4}", c.right, c.left, c.remove, FormatSize(c.bytes), c.same) +
                (c.blocked ? L"   ·   " + Tr(L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", c.blocked) : L"") +
-               L"   ·   " + Tr(L"Click an arrow: copy now, Space or right click: change the action, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer"));
+               L"   ·   " + Tr(L"Click an arrow: copy, Space or right click: change the action, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer"));
     }
 
     // false: there was nothing to do, or the user did not want it.
-    bool Start(const std::vector<CompareRow>& rows, bool ask, bool deleting = false) {
+    // button: what the question calls going ahead.
+    bool Start(const std::vector<CompareRow>& rows, bool ask, Msg button = Mark(L"Synchronize")) {
         auto ops = PlanSync(rows, left_, right_);
-        if (ops.empty() || busy_ || running_ || (ask && !Agreed(rows, ops, deleting))) return false;
+        if (ops.empty() || busy_ || running_ || (ask && !Agreed(rows, ops, button))) return false;
         busy_ = true;
         EnableWindow(syncB_, FALSE);
         Status(Tr(L"Synchronizing… The HDir window shows the progress at the bottom."));
@@ -405,7 +403,7 @@ private:
         });
         return true;
     }
-    bool Agreed(const std::vector<CompareRow>& rows, const std::vector<SyncOp>& ops, bool deleting) {
+    bool Agreed(const std::vector<CompareRow>& rows, const std::vector<SyncOp>& ops, Msg button) {
         Count c = Total(rows);
         const auto dirs = std::count_if(ops.begin(), ops.end(), [](auto& o) { return o.remove && o.expect.isDir(); });
         Dialog d;
@@ -416,7 +414,7 @@ private:
         if (c.remove) d.text += L"\n" + Tr(L"Delete (to the Recycle Bin): {0} {0:file|files}", c.remove);
         if (dirs) d.text += L"\n" + Tr(L"Delete with all that is in them (to the Recycle Bin): {0} {0:folder|folders}", dirs);
         if (c.over) d.text += L"\n\n" + Tr(L"{0} of these {0:overwrites|overwrite} an existing file. Overwritten files cannot be restored.", c.over);
-        d.buttons = {{IDOK, deleting ? Tr(L"Delete") : Tr(L"Synchronize")}, {IDCANCEL, Tr(L"Cancel")}};
+        d.buttons = {{IDOK, Tr(button)}, {IDCANCEL, Tr(L"Cancel")}};
         d.defaultId = c.remove || dirs || c.over ? IDCANCEL : IDOK;
         return RunDialog(hwnd_, d) == IDOK;
     }

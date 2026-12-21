@@ -165,7 +165,7 @@ const Translation kJapanese[] = {
     {L"Comparing…", L"比較しています…"},
     {L"→ {0}   ← {1}   delete {2}   ·   copy {3}   ·   same {4}", L"→ {0}   ← {1}   削除 {2}   ·   コピー {3}   ·   同一 {4}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"除外 {0} 個 (読み取り不可、オンライン専用、リンク、またはファイルとフォルダーが同名)"},
-    {L"Click an arrow: copy now, Space or right click: change the action, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"矢印をクリック: すぐにコピー、Space または右クリック: 動作を変更、Enter: テキストを比較、Ctrl+R / Ctrl+L: 選択を右 / 左へコピー、Del: 選択を削除、Ctrl+Shift+R / Ctrl+Shift+L: 新しいものをすべてコピー"},
+    {L"Click an arrow: copy, Space or right click: change the action, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"矢印をクリック: コピー、Space または右クリック: 動作を変更、Enter: テキストを比較、Ctrl+R / Ctrl+L: 選択を右 / 左へコピー、Del: 選択を削除、Ctrl+Shift+R / Ctrl+Shift+L: 新しいものをすべてコピー"},
     {L"There is nothing selected on this side to copy.", L"この側にコピーするものが選択されていません。"},
     {L"There is nothing selected on this side to delete.", L"この側に削除するものが選択されていません。"},
     {L"There is nothing newer on the left to copy.", L"左側にコピーする新しいものはありません。"},
