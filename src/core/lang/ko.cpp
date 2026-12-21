@@ -446,7 +446,7 @@ const Translation kKorean[] = {
     {L"Press F3 to view a file inside an archive.", L"압축 파일 안의 파일은 F3으로 볼 수 있습니다."},
     {L"This file is online-only. Opening it would download it, so there is no preview.", L"온라인 전용 파일입니다. 열면 내려받으므로 미리 보지 않습니다."},
     {L"There are no files to rename.", L"이름을 바꿀 파일이 없습니다."},
-    {L"Select two files to compare.", L"비교할 파일을 두 개 선택하세요."},
+    {L"Select two files to compare.", L"비교할 파일을 두 개 선택해주세요."},
     {L"Select a file to compare.", L"비교할 파일을 선택하세요."},
     {L"Compress {0} {0:item|items} to this ZIP file:", L"{0}개 항목을 다음 ZIP 파일로 압축합니다."},
     {L"Compress", L"압축"},
