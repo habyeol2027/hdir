@@ -17,11 +17,9 @@ using namespace core;
 namespace {
 
 constexpr UINT WM_COMPARED = WM_APP + 1, WM_CHECKED = WM_APP + 2;
-enum { M_LEFT = 100, M_RIGHT, M_SUB, M_CONTENT, M_SAME, M_MODE, M_COMPARE, M_SYNC, M_COPY, M_DELETE };
-const std::vector<Msg> kModes{Mark(L"Both ways: the newer files win"), Mark(L"Left → right: copy newer files only"), Mark(L"Left ← right: copy newer files only"),
-                              Mark(L"Make the right like the left (deletes too)"), Mark(L"Make the left like the right (deletes too)")};
-constexpr int kAction = 3;  // the column between the two sides
-constexpr const wchar_t* kDrop = L"  ▾";
+enum { M_LEFT = 100, M_RIGHT, M_SUB, M_CONTENT, M_SAME, M_COMPARE, M_COPY, M_DELETE };
+constexpr int kAction = 3;  // the column between the two sides: where the newer file goes, if one is newer
+constexpr SyncMode kShown = SyncMode::Both;  // what that column shows
 
 std::wstring Leaf(const std::wstring& rel) { return rel.substr(rel.rfind(L'\\') + 1); }  // LeafName is for whole paths
 
@@ -63,13 +61,9 @@ private:
         arrow_ = Label(L"↔");
         rightE_ = Edit(M_RIGHT, right_);
         compareB_ = Button(M_COMPARE, Mark(L"Compare"), true);
-        modeB_ = Button(M_MODE, {});
-        SetLabel(modeB_, kModes[0], kDrop);
         sub_ = AddCheck(M_SUB, Mark(L"Include subfolders"), true);
         content_ = AddCheck(M_CONTENT, Mark(L"Compare the content"), true);
         same_ = AddCheck(M_SAME, Mark(L"Show equal files too"), true);
-        syncB_ = Button(M_SYNC, Mark(L"Synchronize"));
-        EnableWindow(syncB_, FALSE);
         copyB_ = Button(M_COPY, {});
         deleteB_ = Button(M_DELETE, Mark(L"Delete"));
         ButtonIcon(deleteB_, L"delete");
@@ -189,18 +183,15 @@ private:
 
     void Layout(int w, int h) override {
         int x = S(14), y = S(12), right = w - S(14);
-        int bw = std::max(ButtonWidth(compareB_, 90, {Mark(L"Compare"), Mark(L"Stop")}), ButtonWidth(syncB_, 90)), each = (right - x - bw - S(40)) / 2, e = S(26);
+        int bw = ButtonWidth(compareB_, 90, {Mark(L"Compare"), Mark(L"Stop")}), each = (right - x - bw - S(40)) / 2, e = S(26);
         const int cw = std::max(ButtonWidth(copyB_, 90), ButtonWidth(copyB_, 90, {Mark(L"Copy to the right"), Mark(L"Copy to the left")})), dw = ButtonWidth(deleteB_, 70);
         Place(leftE_, x, y, each, e);
         Place(arrow_, x + each + S(8), y, S(16), e);
         Place(rightE_, x + each + S(30), y, each, e);
         Place(compareB_, right - bw, y - 1, bw, S(28));
         y += S(36);
-        int mw = ButtonWidth(modeB_, 250, kModes, kDrop);
-        Place(modeB_, x, y, mw, S(27));
-        Place(syncB_, right - bw, y - 1, bw, S(28));
-        const int by = y;
-        int cx = x + mw + S(12), hand = right - bw - S(16) - dw - S(6) - cw;  // the buttons for what is selected
+        const int by = y + S(1);
+        int cx = x, hand = right - dw - S(6) - cw;  // the buttons for what is selected
         if (cx + CheckW(sub_) + CheckW(content_) + CheckW(same_) > hand - S(8)) { cx = x; y += S(32); }  // a line of their own
         Place(copyB_, hand, by - 1, cw, S(28));
         Place(deleteB_, hand + cw + S(6), by - 1, dw, S(28));
@@ -220,16 +211,6 @@ private:
             case M_SUB:
             case M_CONTENT: Compare(); break;
             case M_SAME: Show(true); break;
-            case M_MODE: {
-                int i = PopupUnder(modeB_, kModes, mode_);
-                if (i < 0) break;
-                mode_ = i;
-                SetLabel(modeB_, kModes[i], kDrop);
-                for (auto& r : rows_) r.action = DefaultAction(r.diff, (SyncMode)mode_);
-                Show(true);
-                break;
-            }
-            case M_SYNC: Start(rows_, true); break;
             case M_COPY: Manual(side_ ? SyncAction::ToLeft : SyncAction::ToRight); break;
             case M_DELETE: Manual(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft); break;
         }
@@ -337,11 +318,11 @@ private:
         auto all = rows_;
         for (auto& r : all) r.action = DefaultAction(r.diff, key == 'R' ? SyncMode::UpdateRight : SyncMode::UpdateLeft);
         if (PlanSync(all, left_, right_).empty()) Status(key == 'R' ? Tr(L"There is nothing newer on the left to copy.") : Tr(L"There is nothing newer on the right to copy."));
-        else Start(all, true);
+        else Start(all, true, Mark(L"Copy"));
         return true;
     }
 
-    struct Count { int right = 0, left = 0, remove = 0, over = 0, same = 0, blocked = 0; unsigned long long bytes = 0; };
+    struct Count { int right = 0, left = 0, remove = 0, over = 0, same = 0, differ = 0, blocked = 0; unsigned long long bytes = 0; };
     static Count Total(const std::vector<CompareRow>& rows) {
         Count c;
         for (auto& r : rows) {
@@ -351,25 +332,24 @@ private:
             if (r.action == SyncAction::ToRight) { ++c.right; c.bytes += r.left.size; c.over += r.right.exists(); }
             if (r.action == SyncAction::ToLeft) { ++c.left; c.bytes += r.right.size; c.over += r.left.exists(); }
             if (r.action == SyncAction::DeleteLeft || r.action == SyncAction::DeleteRight) ++c.remove;
+            c.differ += r.action == SyncAction::None && r.diff != Diff::Same && r.diff != Diff::Blocked;
         }
         return c;
     }
     void Summary() {
         Count c = Total(rows_);
-        EnableWindow(syncB_, !running_ && !busy_ && !PlanSync(rows_, left_, right_).empty());
         if (running_ || busy_) return;
-        Status(Tr(L"→ {0}   ← {1}   delete {2}   ·   copy {3}   ·   same {4}", c.right, c.left, c.remove, FormatSize(c.bytes), c.same) +
+        Status(Tr(L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", c.right, c.left, c.differ, c.same) +
                (c.blocked ? L"   ·   " + Tr(L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", c.blocked) : L"") +
                L"   ·   " + Tr(L"Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer"));
     }
 
     // false: there was nothing to do, or the user did not want it.
     // button: what the question calls going ahead.
-    bool Start(const std::vector<CompareRow>& rows, bool ask, Msg button = Mark(L"Synchronize")) {
+    bool Start(const std::vector<CompareRow>& rows, bool ask, Msg button) {
         auto ops = PlanSync(rows, left_, right_);
         if (ops.empty() || busy_ || running_ || (ask && !Agreed(rows, ops, button))) return false;
         busy_ = true;
-        EnableWindow(syncB_, FALSE);
         Status(Tr(L"Synchronizing… The HDir window shows the progress at the bottom."));
         run_(ops, [self = this] {  // this window may be closed by then
             for (CompareWindow* w : all_) if (w == self) { w->Synced(); return; }
@@ -400,7 +380,7 @@ private:
             KillTimer(hwnd_, 1);
             SetLabel(compareB_, Mark(L"Compare"));
             rows_ = std::move(d->r.rows);
-            for (auto& r : rows_) r.action = DefaultAction(r.diff, (SyncMode)mode_);
+            for (auto& r : rows_) r.action = DefaultAction(r.diff, kShown);
             grid_.empty = Mark(L"The two folders have the same content.");
             if (d->r.error) grid_.empty = d->r.error == ERROR_CANCELLED ? Mark(L"The comparison was stopped.") : Mark(L"The comparison failed.");
             Show(keep_);
@@ -410,7 +390,7 @@ private:
             std::unique_ptr<Checked> c((Checked*)l);
             for (size_t i = 0; i < c->at.size(); ++i) {
                 CompareRow &now = rows_[c->at[i]], &x = c->rows[i];
-                x.action = x.diff == Diff::Same || x.diff == Diff::Blocked ? SyncAction::None : x.diff == now.diff ? now.action : DefaultAction(x.diff, (SyncMode)mode_);
+                x.action = x.diff == Diff::Same || x.diff == Diff::Blocked ? SyncAction::None : x.diff == now.diff ? now.action : DefaultAction(x.diff, kShown);
                 now = std::move(x);
             }
             busy_ = false;
@@ -423,9 +403,8 @@ private:
 
     std::wstring left_, right_;
     std::function<void(const std::vector<SyncOp>&, std::function<void()>)> run_;
-    HWND leftE_, rightE_, arrow_, compareB_, modeB_, syncB_, copyB_, deleteB_;
+    HWND leftE_, rightE_, arrow_, compareB_, copyB_, deleteB_;
     Check sub_, content_, same_;
-    int mode_ = 0;
     bool running_ = false, busy_ = false;
     unsigned gen_ = 0;
     std::vector<CompareRow> rows_;
