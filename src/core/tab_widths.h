@@ -25,4 +25,10 @@ inline std::vector<int> TabWidths(std::vector<int> wish, int room, int open, int
     return wish;
 }
 
+// The tab that Alt and a digit opens: Alt+1 the first, Alt+9 the ninth, Alt+0 the tenth. -1: there is no such tab.
+inline int TabOfDigit(int digit, int count) {
+    int i = digit == 0 ? 9 : digit - 1;
+    return digit >= 0 && digit <= 9 && i < count ? i : -1;
+}
+
 }  // namespace core

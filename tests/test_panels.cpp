@@ -169,6 +169,10 @@ static void TestTabs() {
             for (int w : TabWidths({80, 95, 170, 133, 170}, room, open, 100)) sum += w;
             CHECK(sum <= room && (room < 648 || sum == 648));
         }
+    // Alt+1 to Alt+9, then Alt+0 for the tenth.
+    CHECK(TabOfDigit(1, 3) == 0 && TabOfDigit(3, 3) == 2 && TabOfDigit(4, 3) == -1 && TabOfDigit(0, 3) == -1);
+    CHECK(TabOfDigit(9, 10) == 8 && TabOfDigit(0, 10) == 9 && TabOfDigit(0, 12) == 9 && TabOfDigit(1, 0) == -1);
+    CHECK(TabOfDigit(-1, 12) == -1 && TabOfDigit(10, 12) == -1);
 }
 
 int wmain() {
