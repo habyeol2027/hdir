@@ -637,7 +637,7 @@ void MainWindow::Paint() {
             RECT q{b.left, tool.top, b.right, tool.bottom};
             Fill(p.dc, q, t.window);
             Bevel(p.dc, q, !(hot && GetKeyState(VK_LBUTTON) < 0));
-            Text(p.dc, std::wstring(1, hit == HTCLOSE ? 0xE8BB : hit == HTMINBUTTON ? 0xE921 : IsZoomed(hwnd_) ? 0xE923 : 0xE922), q, t.text, g.glyph, DT_CENTER);
+            Text(p.dc, std::wstring(1, hit == HTCLOSE ? 0xE8BB : hit == HTMINBUTTON ? 0xE921 : IsZoomed(hwnd_) ? 0xE923 : 0xE922), q, t.text, g.caption, DT_CENTER);  // small, as in Windows
             continue;
         }
         if (hot) Fill(p.dc, b, red ? RGB(196, 43, 28) : t.inactiveBg);
