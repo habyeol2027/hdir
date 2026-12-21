@@ -282,6 +282,39 @@ static void TestCompare() {
 }
 
 // One line copied at a time, with the list staying as it is
+// Chosen by hand on one side: copy or delete only that
+static void TestPickRows() {
+    for (auto d : {L"pl", L"pg", L"pl\\d", L"pg\\d", L"pl\\only"}) Dir(P(d));
+    Put(P(L"pl\\d\\x"), "x"); Put(P(L"pl\\d\\y"), "y"); Put(P(L"pg\\d\\y"), "y"); Put(P(L"pg\\d\\z"), "z");
+    Put(P(L"pl\\f"), "new"); Put(P(L"pg\\f"), "old!"); Put(P(L"pl\\lo"), "l"); Put(P(L"pg\\ro"), "r"); Put(P(L"pl\\only\\in"), "i");
+    Touch(P(L"pl\\d\\y"), 50); Touch(P(L"pg\\d\\y"), 50);
+    const wstring l = P(L"pl"), g = P(L"pg");
+    auto rows = CompareFolders(l, g, {true, true}, no).rows;
+    auto lines = CompareLines(rows, true, {});
+    auto line = [&](const wchar_t* rel) { for (auto& x : lines) if (x.rel == rel) return x; return CompareLine{}; };
+    auto plan = [&](std::vector<CompareLine> sel, SyncAction a) {
+        wstring s;
+        for (auto& o : PlanSync(PickRows(rows, sel, a, l, g), l, g)) s += (o.remove ? L"-" + o.dst.substr(l.size() - 2) : o.src.substr(l.size() - 2) + L">" + o.dst.substr(l.size() - 2)) + L" ";
+        return s;
+    };
+    // a folder both sides have: what differs goes over, the equal file and what the other side has alone stay
+    CHECK(plan({line(L"d")}, SyncAction::ToRight) == L"pl\\d\\x>pg\\d\\x ");
+    CHECK(plan({line(L"d")}, SyncAction::ToLeft) == L"pg\\d\\z>pl\\d\\z ");
+    // deleting it takes it as a whole, on that side only
+    CHECK(plan({line(L"d")}, SyncAction::DeleteLeft) == L"-pl\\d ");
+    CHECK(plan({line(L"d"), line(L"d\\x")}, SyncAction::DeleteLeft) == L"-pl\\d ");  // once
+    // an equal file can be deleted on one side
+    CHECK(plan({line(L"d\\y")}, SyncAction::DeleteRight) == L"-pg\\d\\y ");
+    // what the side does not have is not there to copy or delete
+    CHECK(plan({line(L"ro")}, SyncAction::ToRight).empty() && plan({line(L"ro")}, SyncAction::DeleteLeft).empty());
+    CHECK(plan({line(L"lo"), line(L"ro")}, SyncAction::DeleteRight) == L"-pg\\ro ");
+    // a folder on one side only, copied with what is in it, and several lines at once
+    CHECK(plan({line(L"only"), line(L"f")}, SyncAction::ToRight) == L"pl\\only>pg\\only pl\\only\\in>pg\\only\\in pl\\f>pg\\f ");
+    CHECK(plan({line(L"only")}, SyncAction::DeleteLeft) == L"-pl\\only ");
+    // nothing selected, nothing done
+    CHECK(PickRows(rows, {}, SyncAction::ToRight, l, g).empty());
+}
+
 static void TestCheckAgain() {
     for (auto d : {L"cl", L"cg", L"cl\\new", L"cl\\new\\sub"}) Dir(P(d));
     Put(P(L"cl\\a"), "a"); Put(P(L"cl\\new\\n"), "n"); Put(P(L"cl\\new\\sub\\m"), "m");
@@ -917,6 +950,7 @@ int wmain() {
     TestCompare();
     TestCompareLines();
     TestCheckAgain();
+    TestPickRows();
     TestZip();
     TestZipPassword();
     TestDeflate64();  // after it, for this one tells the program a password

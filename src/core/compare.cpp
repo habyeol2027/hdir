@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <map>
+#include <tuple>
 
 #include "core/dir_listing.h"
 #include "core/path_util.h"
@@ -278,21 +279,61 @@ std::vector<int> RowsTouched(const std::vector<CompareRow>& rows, const CompareL
     return v;
 }
 
+std::vector<CompareRow> PickRows(const std::vector<CompareRow>& rows, const std::vector<CompareLine>& lines, SyncAction action,
+                                 const std::wstring& left, const std::wstring& right) {
+    const bool del = action == SyncAction::DeleteLeft || action == SyncAction::DeleteRight;
+    const bool onLeft = action == SyncAction::ToRight || action == SyncAction::DeleteLeft;
+    auto has = [&](const CompareRow& r) { return (onLeft ? r.left : r.right).exists(); };
+    // In the order of the rows; a folder of both sides, which has none, right before what is in it, the outer one first.
+    struct Pick { int at, kind, depth, line; };  // kind 0: a folder of both sides, 1: a row
+    std::vector<Pick> picks;
+    for (int k = 0; k < (int)lines.size(); ++k) {
+        const CompareLine& l = lines[k];
+        if (l.row >= 0) {
+            const CompareRow& r = rows[l.row];
+            if (!has(r) || r.diff == Diff::Blocked) continue;
+            picks.push_back({l.row, 1, 0, -1});
+        } else if (del) picks.push_back({l.from, 0, l.depth, k});
+        for (int i = l.from; i < l.to; ++i) picks.push_back({i, 1, 0, -1});
+    }
+    std::sort(picks.begin(), picks.end(), [](const Pick& a, const Pick& b) { return std::tie(a.at, a.kind, a.depth) < std::tie(b.at, b.kind, b.depth); });
+    picks.erase(std::unique(picks.begin(), picks.end(), [](const Pick& a, const Pick& b) { return a.at == b.at && a.kind == b.kind && a.depth == b.depth; }), picks.end());
+    std::vector<CompareRow> v;
+    for (const Pick& p : picks) {
+        if (p.kind == 0) {
+            CompareRow r;
+            r.rel = lines[p.line].rel;
+            r.left = Stat(JoinPath(left, r.rel));
+            r.right = Stat(JoinPath(right, r.rel));
+            r.action = action;
+            v.push_back(std::move(r));
+            continue;
+        }
+        CompareRow r = rows[p.at];
+        const bool ok = r.diff != Diff::Blocked && (del || (has(r) && r.diff != Diff::Same));
+        r.action = ok ? action : SyncAction::None;
+        v.push_back(std::move(r));
+    }
+    return v;
+}
+
 std::vector<SyncOp> PlanSync(const std::vector<CompareRow>& rows, const std::wstring& left, const std::wstring& right) {
     std::vector<SyncOp> ops;
     auto deletes = [](SyncAction a) { return a == SyncAction::DeleteLeft || a == SyncAction::DeleteRight; };
     for (size_t i = 0; i < rows.size(); ++i) {
         const CompareRow& r = rows[i];
-        if (r.action == SyncAction::None || r.diff == Diff::Same || r.diff == Diff::Blocked) continue;
+        if (r.action == SyncAction::None || r.diff == Diff::Blocked || (r.diff == Diff::Same && !deletes(r.action))) continue;
         std::wstring l = JoinPath(left, r.rel), g = JoinPath(right, r.rel);
         if (deletes(r.action)) {
             bool onLeft = r.action == SyncAction::DeleteLeft;
+            auto there = [&](const CompareRow& x) { return (onLeft ? x.left : x.right).exists(); };
+            if (!there(r)) continue;
             size_t end = i + 1;
-            if (r.isDir()) {
-                // The folder goes as a whole only if everything in it goes.
+            if ((onLeft ? r.left : r.right).isDir()) {
+                // The folder goes as a whole only if everything in it goes; what is on the other side only does not matter.
                 std::wstring prefix = r.rel + L"\\";
                 bool all = true;
-                for (; end < rows.size() && rows[end].rel.rfind(prefix, 0) == 0; ++end) all = all && rows[end].action == r.action;
+                for (; end < rows.size() && rows[end].rel.rfind(prefix, 0) == 0; ++end) all = all && (rows[end].action == r.action || !there(rows[end]));
                 if (!all) continue;
             }
             ops.push_back({L"", onLeft ? l : g, onLeft ? r.left : r.right, true});
