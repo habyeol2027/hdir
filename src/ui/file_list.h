@@ -89,7 +89,7 @@ private:
     int Cols() const;
     core::Grid Cells() const { return {Cols(), (int)items_.size()}; }
     RECT CellRect(int i) const;
-    int HeadH() const { return Margin(26, 22); }
+    int HeadH() const { return Margin(26, 22, 20); }
     static int HeadGap() { return S(5); }  // the line between two headings is that far before the text of the second
     int Visible() const;
     int HitRow(int x, int y) const;

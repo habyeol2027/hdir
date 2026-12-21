@@ -155,10 +155,10 @@ private:
     void StopMeasuring();
     Tab& tab() { return tabs_[tab_]; }
     const Tab& tab() const { return tabs_[tab_]; }
-    int TabsH() const { return Margin(33, 30); }
-    int Pad() const { return Margin(5, 3); }  // above and below the buttons under the tabs
+    int TabsH() const { return Margin(5, 2) + BarSize(28); }
+    int Pad() const { return Margin(5, 3, 2); }  // above and below the buttons under the tabs
     int Edge() const { return quad_ || Classic() ? std::max(2, S(2)) : 1; }  // width of the border
-    int HeadH() const { return TabsH() + Pad() + S(28) + Pad(); }
+    int HeadH() const { return TabsH() + Pad() + BarSize(28) + Pad(); }
 
     void FillTree();
     void FillFavourites(HTREEITEM fav);

@@ -583,10 +583,10 @@ void Panel::LayoutTabs(int width) {
     ReleaseDC(hwnd_, dc);
     tabRects_.clear();
     for (int w : core::TabWidths(wish, width - S(6) - S(36) - keep, tab_, S(100))) {
-        tabRects_.push_back({x, Margin(5, 2), x + w, TabsH()});
+        tabRects_.push_back({x, Margin(5, 2), x + w, TabsH()});  // as high as the buttons below
         x += w;
     }
-    btns_.Find(ID_NEWTAB)->rc = {x + S(4), Margin(5, 2), x + S(30), Margin(5, 2) + S(24)};
+    btns_.Find(ID_NEWTAB)->rc = {x + S(4), Margin(5, 2), x + S(4) + BarSize(26), Margin(5, 2) + BarSize(24)};
     hotTab_ = -1;
     AskTabIcons();
 }
@@ -599,7 +599,8 @@ int Panel::TabAt(POINT p) const {
 RECT Panel::CloseRect(int i) const {
     const RECT& r = tabRects_[i];
     if (tabs_.size() < 2 || (i != tab_ && r.right - r.left < S(80))) return {};
-    return {r.right - S(25), r.top + S(5), r.right - S(5), r.top + S(25)};
+    int s = BarSize(20), y = (r.top + r.bottom - s) / 2;
+    return {r.right - S(5) - s, y, r.right - S(5), y + s};
 }
 
 void Panel::PaintTabs(HDC dc, int width) {
@@ -719,7 +720,7 @@ void Panel::EditPath() {
     if (edit_) return;
     RECT c;
     GetClientRect(hwnd_, &c);
-    int x = (int)btns_.Find(ID_DRIVE)->rc.right + S(8), y = TabsH() + Pad() + S(5);
+    int x = (int)btns_.Find(ID_DRIVE)->rc.right + S(8), y = TabsH() + Pad() + (BarSize(28) - S(19)) / 2;
     c.right = btns_.Find(ID_VIEW)->rc.left;
     edit_ = CreateWindowExW(0, L"EDIT", path().c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, x, y,
                             (int)c.right - x - S(8), S(19), hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
@@ -1023,7 +1024,7 @@ void Panel::LayoutCrumbs() {
     crumbs_.clear();
     RECT c;
     GetClientRect(hwnd_, &c);
-    int x0 = (int)btns_.Find(ID_DRIVE)->rc.right + S(6), right = (int)btns_.Find(ID_VIEW)->rc.left - S(6), y = TabsH() + Pad(), h = S(28);
+    int x0 = (int)btns_.Find(ID_DRIVE)->rc.right + S(6), right = (int)btns_.Find(ID_VIEW)->rc.left - S(6), y = TabsH() + Pad(), h = BarSize(28);
     HDC dc = GetDC(hwnd_);
     auto v = Breadcrumbs(path());
     std::vector<int> w;
@@ -1051,19 +1052,20 @@ void Panel::Layout() {
     GetClientRect(hwnd_, &c);
     int W = c.right, H = c.bottom, top = TabsH();
     Button *side = btns_.Find(ID_SIDE), *drive = btns_.Find(ID_DRIVE);
-    side->rc = {S(5), top + Pad(), S(35), top + Pad() + S(28)};
+    const int bw = BarSize(28) + S(2), y0 = top + Pad(), y1 = y0 + BarSize(28);  // the size of the buttons
+    side->rc = {S(5), y0, S(5) + bw, y1};
     side->checked = sidebar_;
     bool unc = path().rfind(L"\\\\", 0) == 0;
     std::wstring scheme = path().substr(0, path().find(L':'));
     CharUpperW(scheme.data());
     drive->text = (remote() ? scheme : unc ? std::wstring(L"UNC") : path().substr(0, 2)) + L"  ▾";
-    drive->rc = {S(39), top + Pad(), S(91), top + Pad() + S(28)};
+    drive->rc = {side->rc.right + S(4), y0, side->rc.right + S(4) + BarSize(52), y1};
     Button *star = btns_.Find(ID_STAR), *filter = btns_.Find(ID_FILTER);
-    star->rc = {W - S(35), top + Pad(), W - S(5), top + Pad() + S(28)};
-    filter->rc = {W - S(67), top + Pad(), W - S(37), top + Pad() + S(28)};
+    star->rc = {W - S(5) - bw, y0, W - S(5), y1};
+    filter->rc = {star->rc.left - S(2) - bw, y0, star->rc.left - S(2), y1};
     filter->checked = filter_ != nullptr;
     Button* view = btns_.Find(ID_VIEW);
-    view->rc = {W - S(99), top + Pad(), W - S(69), top + Pad() + S(28)};
+    view->rc = {filter->rc.left - S(2) - bw, y0, filter->rc.left - S(2), y1};
     view->checked = thumbs();
     bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
     star->glyph = fav ? 0xE735 : 0xE734;
@@ -1104,14 +1106,14 @@ void Panel::Paint() {
     PaintTabs(p.dc, p.rc.right);
     btns_.Paint(p.dc);
     // A field of its own for the path, as in the Explorer. While it is edited, it looks like one to type in.
-    RECT field{btns_.Find(ID_DRIVE)->rc.right + S(2), TabsH() + Pad(), btns_.Find(ID_VIEW)->rc.left - S(4), TabsH() + Pad() + S(28)};
+    RECT field{btns_.Find(ID_DRIVE)->rc.right + S(2), TabsH() + Pad(), btns_.Find(ID_VIEW)->rc.left - S(4), TabsH() + Pad() + BarSize(28)};
     if (field.right <= field.left + S(16)) {
     } else if (Classic()) {
         Fill(p.dc, field, t.surface);
         Bevel(p.dc, field, false);
     } else Round(p.dc, field, edit_ ? t.surface : t.inactiveBg, edit_ ? t.accent : t.border);
     if (!edit_) {
-        int y = TabsH() + Pad(), h = S(28);
+        int y = TabsH() + Pad(), h = BarSize(28);
         if (elided_) {
             int x = (int)btns_.Find(ID_DRIVE)->rc.right + S(6);
             Text(p.dc, L"…", {x, y, x + S(18), y + h}, t.dim, g.font, DT_CENTER);

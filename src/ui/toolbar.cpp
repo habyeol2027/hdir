@@ -76,14 +76,14 @@ int Toolbar::Layout(int x, int y, int h, int right) {
         const ToolItem& t = items[i];
         if (t.kind == ToolItem::Separator) w[i] = apart ? 0 : S(11);
         else if (t.kind != ToolItem::Command || OfferOf(t))
-            w[i] = t.showName ? std::min(S(150), S(44) + TextWidth(dc, NameOf(t), g.font)) : S(36);
+            w[i] = t.showName ? std::min(S(150), S(44) + TextWidth(dc, NameOf(t), g.font)) : h + S(4);
         if (w[i]) apart = t.kind == ToolItem::Separator;
         total += w[i];
     }
     ReleaseDC(hwnd_, dc);
-    right -= S(36);  // for the button that adds others
+    right -= h + S(4);  // for the button that adds others
     bool more = x + total > right;
-    if (more) right -= S(36);
+    if (more) right -= h + S(4);
     for (size_t i = 0; i < items.size(); ++i) {
         if (more && x + w[i] > right) { hidden_ = i; break; }
         if (!w[i]) continue;
@@ -96,11 +96,11 @@ int Toolbar::Layout(int x, int y, int h, int right) {
         row_.items.push_back(std::move(b));
     }
     if (more) {
-        row_.items.push_back({kMore, 0xE712, L"", Tr(L"More tools"), {x, y, x + S(34), y + h}});
-        x += S(36);
+        row_.items.push_back({kMore, 0xE712, L"", Tr(L"More tools"), {x, y, x + h + S(2), y + h}});
+        x += h + S(4);
     }
-    row_.items.push_back({kAdd, 0xE710, L"", Tr(L"Toolbar settings"), {x, y, x + S(34), y + h}});
-    x += S(36);
+    row_.items.push_back({kAdd, 0xE710, L"", Tr(L"Toolbar settings"), {x, y, x + h + S(2), y + h}});
+    x += h + S(4);
     area_.right = x;
     row_.UpdateTips();
     return x;
@@ -119,7 +119,7 @@ void Toolbar::Paint(HDC dc) {
         const Offer* o = OfferOf(t);
         if (o) b.checked = isOn(o->id);
         b.picture = o ? Picture(*o) : Picture(t.kind == ToolItem::Folder ? L"folder" : t.pass ? L"program" : L"document");
-        b.size = {S(kIcon), S(kIcon)};
+        b.size = {BarSize(kIcon), BarSize(kIcon)};
         if (t.kind != ToolItem::Program || !icons_) continue;
         Entry e;
         e.name = LeafName(t.target);
@@ -128,7 +128,7 @@ void Toolbar::Paint(HDC dc) {
         who.push_back(&b);
     }
     if (icons_) {
-        auto got = WantThumbs(hwnd_, wishes, S(kIcon));
+        auto got = WantThumbs(hwnd_, wishes, BarSize(kIcon));
         for (size_t i = 0; i < got.size(); ++i)
             if (got[i] && got[i]->bmp) {
                 who[i]->picture = got[i]->bmp;
@@ -153,7 +153,7 @@ void Toolbar::Paint(HDC dc) {
 }
 
 HBITMAP Toolbar::Picture(const std::wstring& name) {
-    int px = S(kIcon);
+    int px = BarSize(kIcon);
     if (px != pictureSize_) {
         for (auto& p : pictures_) if (p.second) DeleteObject(p.second);
         pictures_.clear();

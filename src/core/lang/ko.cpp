@@ -309,6 +309,7 @@ const Translation kKorean[] = {
     {L"Very dense row spacing", L"줄 간격 더 촘촘하게"},
     {L"Normal margins", L"화면 여백 보통"},
     {L"Narrow margins", L"화면 여백 좁게"},
+    {L"Very narrow margins", L"화면 여백 더 좁게"},
     {L"Standard design", L"기본 디자인"},
     {L"Clear lines design", L"선명한 선 디자인"},
     {L"Classic design", L"클래식 디자인"},

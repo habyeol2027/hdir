@@ -30,12 +30,12 @@ struct App {
     ThemeMode mode = ThemeMode::System;
     Style style = Style::Standard;
     UINT dpi = 96;
-    HFONT font = nullptr, bold = nullptr, glyph = nullptr, caption = nullptr;  // caption: small glyphs, to close the window and such
+    HFONT font = nullptr, bold = nullptr, glyph = nullptr, smallGlyph = nullptr, caption = nullptr;  // smallGlyph: on small buttons  // caption: small glyphs, to close the window and such
     HIMAGELIST icons = nullptr;  // owned by the shell
     int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
     bool showHidden = false, git = true;
     int density = 0;  // of the rows in all lists: 0 normal, 1 dense, 2 very dense
-    bool narrow = false;  // narrow margins around the bars: the toolbar, the tabs, the paths, the column heads and the status line
+    int margins = 0;  // around the bars: the toolbar, the tabs, the paths, the column heads and the status line. 0 normal, 1 narrow, 2 very narrow
     HWND main = nullptr;
     std::vector<Favourite> favs;
     std::vector<std::wstring> recent;  // folders opened in any panel, the latest first
@@ -46,8 +46,10 @@ extern App g;
 
 inline int S(int px) { return MulDiv(px, (int)g.dpi, 96); }
 inline bool Classic() { return g.style == Style::Classic; }
-// A size that depends on the margins chosen in the View menu: the buttons in the bars keep their size.
-inline int Margin(int normal, int narrow) { return S(g.narrow ? narrow : normal); }
+// A size that depends on the margins chosen in the View menu. veryNarrow -1: as narrow.
+inline int Margin(int normal, int narrow, int veryNarrow = -1) { return S(g.margins == 2 && veryNarrow >= 0 ? veryNarrow : g.margins ? narrow : normal); }
+// The size of a button or an icon in the bars: with very narrow margins, they are smaller as well.
+inline int BarSize(int px) { return S(g.margins == 2 ? px * 4 / 5 : px); }
 // The height of a row. The closest one leaves one pixel above and below the icons.
 inline int RowHeight(int normal) { return S(g.density == 2 ? 18 : g.density ? 21 : normal); }
 
