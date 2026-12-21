@@ -184,7 +184,6 @@ const Translation kJapanese[] = {
     {L"Right file", L"右のファイル"},
     {L"Previous", L"前の差分"},
     {L"Next", L"次の差分"},
-    {L"Swap sides", L"左右入れ替え"},
     {L"Only differences", L"差分のみ"},
     {L"Ignore spaces", L"空白を無視"},
     {L"Ignore case", L"大/小文字を無視"},

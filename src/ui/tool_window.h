@@ -102,6 +102,13 @@ protected:
     HWND Edit(int id, const std::wstring& text, core::Msg cue = {});
     HWND Button(int id, core::Msg text, bool main = false);
     void ButtonIcon(HWND button, const wchar_t* art);  // one of core/icon_art.h, before the text; again for another one
+    // A big icon over its text, without a frame until the pointer is on it. toggle: each click turns it on or off, and on it is tinted.
+    // Command(id) after a click. Its text is set by SetLabel, as a button's.
+    HWND Tile(int id, core::Msg text, const wchar_t* art, bool toggle = false);
+    static bool TileOn(HWND tile);
+    static void SetTileOn(HWND tile, bool on);
+    static int TileWidth(HWND tile, const std::vector<core::Msg>& others = {});  // for its text, or the longest of these
+    static int TileHeight();
     struct Check { HWND box, label; };
     Check AddCheck(int id, core::Msg text, bool on);  // Command(id) when it changes
     void SetLabel(HWND h, core::Msg text, const wchar_t* after = L"");  // follows the language from then on

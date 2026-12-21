@@ -184,7 +184,6 @@ const Translation kGerman[] = {
     {L"Right file", L"Rechte Datei"},
     {L"Previous", L"Vorheriger"},
     {L"Next", L"Nächster"},
-    {L"Swap sides", L"Seiten tauschen"},
     {L"Only differences", L"Nur Unterschiede"},
     {L"Ignore spaces", L"Leerzeichen ignorieren"},
     {L"Ignore case", L"Groß-/Kleinschreibung ignorieren"},

@@ -184,7 +184,6 @@ const Translation kChineseTraditional[] = {
     {L"Right file", L"右側檔案"},
     {L"Previous", L"上一處"},
     {L"Next", L"下一處"},
-    {L"Swap sides", L"左右互換"},
     {L"Only differences", L"僅顯示差異"},
     {L"Ignore spaces", L"忽略空格"},
     {L"Ignore case", L"忽略大小寫"},

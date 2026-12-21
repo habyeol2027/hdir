@@ -184,7 +184,6 @@ const Translation kKorean[] = {
     {L"Right file", L"오른쪽 파일"},
     {L"Previous", L"이전 차이"},
     {L"Next", L"다음 차이"},
-    {L"Swap sides", L"좌우 바꾸기"},
     {L"Only differences", L"다른 곳만 표시"},
     {L"Ignore spaces", L"공백 무시"},
     {L"Ignore case", L"대소문자 무시"},

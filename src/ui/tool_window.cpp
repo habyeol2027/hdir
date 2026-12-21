@@ -3,6 +3,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cstring>
 
 #include "core/icon_art.h"
 #include "ui/scrollbars.h"
@@ -549,6 +550,115 @@ void ToolWindow::PutIcon(Icon& i) {  // again at another scale
     if (i.list) ImageList_Destroy(i.list);
     i.list = list;
 }
+namespace {
+struct TileState { std::wstring art; bool toggle = false, on = false, hover = false, down = false; };
+TileState* StateOf(HWND h) { return (TileState*)GetWindowLongPtrW(h, GWLP_USERDATA); }
+
+LRESULT CALLBACK TileProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    TileState* s = StateOf(h);
+    switch (m) {
+        case WM_NCCREATE: SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW*)l)->lpCreateParams); break;
+        case WM_NCDESTROY: delete s; SetWindowLongPtrW(h, GWLP_USERDATA, 0); break;
+        case WM_ERASEBKGND: return 1;
+        case WM_SETTEXT:
+        case WM_ENABLE: {
+            LRESULT r = DefWindowProcW(h, m, w, l);
+            InvalidateRect(h, nullptr, FALSE);
+            return r;
+        }
+        case WM_MOUSEMOVE:
+            if (!s->hover) {
+                s->hover = true;
+                TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
+                TrackMouseEvent(&t);
+                InvalidateRect(h, nullptr, FALSE);
+            }
+            return 0;
+        case WM_MOUSELEAVE: s->hover = false; InvalidateRect(h, nullptr, FALSE); return 0;
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDBLCLK: s->down = true; SetCapture(h); InvalidateRect(h, nullptr, FALSE); return 0;
+        case WM_LBUTTONUP: {
+            if (!s->down) return 0;
+            s->down = false;
+            ReleaseCapture();
+            RECT c;
+            GetClientRect(h, &c);
+            POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+            InvalidateRect(h, nullptr, FALSE);
+            if (!PtInRect(&c, p) || !IsWindowEnabled(h)) return 0;
+            if (s->toggle) s->on = !s->on;
+            SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(h), BN_CLICKED), (LPARAM)h);
+            return 0;
+        }
+        case WM_CAPTURECHANGED: if (s->down) { s->down = false; InvalidateRect(h, nullptr, FALSE); } return 0;
+        case WM_PAINT: {
+            Painter p(h);
+            const Theme& t = g.th;
+            const bool on = IsWindowEnabled(h);
+            Fill(p.dc, p.rc, t.window);
+            COLORREF fill = t.window, line = t.window;
+            if (s->on) { fill = Mix(t.window, t.accent, t.dark ? 30 : 16); line = Mix(t.window, t.accent, t.dark ? 60 : 45); }
+            if (on && (s->hover || s->down)) {
+                fill = Mix(fill, t.text, s->down ? 16 : 8);
+                if (!s->on) line = t.border;
+            }
+            if (fill != t.window || line != t.window) Round(p.dc, p.rc, fill, line, S(4));
+            const int px = S(24), top = S(6);
+            auto pixels = core::DrawIcon(s->art, px);
+            if (!pixels.empty()) {
+                BITMAPINFO bi{};
+                bi.bmiHeader = {sizeof(BITMAPINFOHEADER), px, -px, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+                void* bits = nullptr;
+                if (HBITMAP b = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0)) {
+                    memcpy(bits, pixels.data(), pixels.size() * 4);
+                    HDC mem = CreateCompatibleDC(p.dc);
+                    HGDIOBJ old = SelectObject(mem, b);
+                    AlphaBlend(p.dc, (p.rc.right - px) / 2, top, px, px, mem, 0, 0, px, px, {AC_SRC_OVER, 0, (BYTE)(on ? 255 : 80), AC_SRC_ALPHA});
+                    SelectObject(mem, old);
+                    DeleteDC(mem);
+                    DeleteObject(b);
+                }
+            }
+            std::wstring text(GetWindowTextLengthW(h) + 1, L'\0');
+            text.resize(GetWindowTextW(h, text.data(), (int)text.size()));
+            Text(p.dc, text, {S(4), top + px + S(2), p.rc.right - S(4), p.rc.bottom - S(4)}, on ? t.text : t.dim, g.font, DT_CENTER);
+            return 0;
+        }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+}  // namespace
+
+HWND ToolWindow::Tile(int id, Msg text, const wchar_t* art, bool toggle) {
+    static ATOM cls = [] {
+        WNDCLASSW wc{};
+        wc.style = CS_DBLCLKS;
+        wc.lpfnWndProc = TileProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = L"HDirTile";
+        return RegisterClassW(&wc);
+    }();
+    HWND h = CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, hwnd_, (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr),
+                             new TileState{art, toggle});
+    SetLabel(h, text);
+    return h;
+}
+bool ToolWindow::TileOn(HWND tile) { return StateOf(tile)->on; }
+void ToolWindow::SetTileOn(HWND tile, bool on) {
+    if (StateOf(tile)->on == on) return;
+    StateOf(tile)->on = on;
+    InvalidateRect(tile, nullptr, FALSE);
+}
+int ToolWindow::TileWidth(HWND tile, const std::vector<Msg>& others) {
+    HDC dc = GetDC(tile);
+    int w = TextWidth(dc, TextOf(tile), g.font);
+    for (Msg m : others) w = std::max(w, TextWidth(dc, Tr(m), g.font));
+    ReleaseDC(tile, dc);
+    return std::max(S(56), w + S(20));
+}
+int ToolWindow::TileHeight() { return S(52); }
+
 HWND ToolWindow::Button(int id, Msg t, bool main) {
     if (main) defId_ = id;
     HWND h = Add(L"BUTTON", L"", WS_TABSTOP | (main ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), id);
