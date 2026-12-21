@@ -497,8 +497,13 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
         const auto& e = items_[i];
         RECT c = CellRect(i);
         InflateRect(&c, -S(1), -S(1));
-        COLORREF bg = i == drop_ ? t.accentBg : e.marked ? (active_ ? t.accentBg : t.inactiveBg) : i == hot_ ? t.hover : t.surface;
-        if (i == cursor_) Round(dc, c, bg, active_ ? t.accent : t.border, 3);
+        COLORREF bg = i == drop_ ? t.accentBg : e.marked ? SelBack(active_) : i == hot_ ? t.hover : t.surface;
+        bool white = e.marked && i != drop_ && Classic() && active_;
+        if (Classic() && i == cursor_) {
+            Fill(dc, c, bg);
+            if (active_) DrawFocusRect(dc, &c);
+            else Round(dc, c, bg, t.border);
+        } else if (i == cursor_) Round(dc, c, bg, active_ ? t.accent : t.border, 3);
         else if (bg != t.surface) Fill(dc, c, bg);
 
         int mid = (c.left + c.right) / 2, y = c.top + S(3);
@@ -528,7 +533,7 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
         }
         RECT r{c.left + S(2), y + side + S(2), c.right - S(2), c.bottom};
         HGDIOBJ f = SelectObject(dc, e.marked ? g.bold : g.font);
-        SetTextColor(dc, e.marked ? t.accent : e.isHidden() ? t.dim : t.text);
+        SetTextColor(dc, white ? RGB(255, 255, 255) : e.marked && !Classic() ? t.accent : e.isHidden() ? t.dim : t.text);
         DrawTextW(dc, e.name.c_str(), (int)e.name.size(), &r, DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS | DT_NOPREFIX);
         SelectObject(dc, f);
     }
@@ -586,9 +591,14 @@ void FileList::Paint() {
     for (int i = top_, y = hh; i < (int)items_.size() && y < p.rc.bottom; ++i, y += rh) {
         const auto& e = items_[i];
         RECT row{S(4), y, w - S(4), y + rh};
-        COLORREF bg = e.marked ? (active_ ? t.accentBg : t.inactiveBg) : i == hot_ ? t.hover : t.surface;
+        COLORREF bg = e.marked ? SelBack(active_) : i == hot_ ? t.hover : t.surface;
         if (i == drop_) bg = t.accentBg;
-        if (i == cursor_) Round(p.dc, row, bg == t.surface && !active_ ? t.surface : bg, active_ ? t.accent : t.border, 3);
+        bool white = e.marked && i != drop_ && Classic() && active_;  // on dark blue
+        if (Classic() && i == cursor_) {  // the dotted frame of old Windows where the focus is
+            Fill(p.dc, row, bg);
+            if (active_) DrawFocusRect(p.dc, &row);
+            else Round(p.dc, row, bg, t.border);
+        } else if (i == cursor_) Round(p.dc, row, bg == t.surface && !active_ ? t.surface : bg, active_ ? t.accent : t.border, 3);
         else if (bg != t.surface) Fill(p.dc, row, bg);
 
         int icon = IconFor(e);
@@ -597,7 +607,8 @@ void FileList::Paint() {
             ImageList_DrawEx(g.icons, icon, p.dc, x0, y + (rh - ih) / 2, 0, 0, CLR_NONE, bg,
                              ILD_TRANSPARENT | (e.isHidden() ? ILD_BLEND50 : 0));  // faded towards the row colour
         }
-        COLORREF c = e.marked ? t.accent : e.isHidden() ? t.dim : t.text;
+        COLORREF c = white ? RGB(255, 255, 255) : e.marked && !Classic() ? t.accent : e.isHidden() ? t.dim : t.text;
+        const COLORREF dim = white ? RGB(255, 255, 255) : t.dim;
         int nameEnd = xSize - S(6);
         if ((allNew_ || !git_.empty()) && !e.isParent()) {
             nameEnd -= S(18);
@@ -607,9 +618,9 @@ void FileList::Paint() {
         }
         Text(p.dc, e.name, {x0 + iw + S(8), y, nameEnd, y + rh}, c, e.marked ? g.bold : g.font);
         if (e.isParent()) continue;
-        if (e.sizing == core::Entry::Counting) Text(p.dc, L"…", {xSize, y, sizeEnd, y + rh}, t.dim, g.font, DT_RIGHT);
-        else if (!e.isDir() || e.sizing == core::Entry::Known) Text(p.dc, core::FormatSize(e.size), {xSize, y, sizeEnd, y + rh}, t.dim, g.font, DT_RIGHT);
-        if (e.place == core::Entry::Folder) Text(p.dc, DateText(e.mtime), {xDate, y, dateEnd, y + rh}, t.dim, g.font);
+        if (e.sizing == core::Entry::Counting) Text(p.dc, L"…", {xSize, y, sizeEnd, y + rh}, dim, g.font, DT_RIGHT);
+        else if (!e.isDir() || e.sizing == core::Entry::Known) Text(p.dc, core::FormatSize(e.size), {xSize, y, sizeEnd, y + rh}, dim, g.font, DT_RIGHT);
+        if (e.place == core::Entry::Folder) Text(p.dc, DateText(e.mtime), {xDate, y, dateEnd, y + rh}, dim, g.font);
     }
     PaintBand(p.dc, p.rc);
 }

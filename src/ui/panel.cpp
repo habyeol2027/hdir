@@ -1375,8 +1375,9 @@ LRESULT Panel::Notify(NMHDR* n) {
         if (d->nmcd.dwDrawStage != CDDS_ITEMPREPAINT) return CDRF_DODEFAULT;
         UINT& s = d->nmcd.uItemState;
         bool drop = TreeView_GetItemState(tree_, (HTREEITEM)d->nmcd.dwItemSpec, TVIS_DROPHILITED) & TVIS_DROPHILITED;
-        d->clrText = g.th.text;
-        d->clrTextBk = drop ? g.th.accentBg : s & CDIS_SELECTED ? (GetFocus() == tree_ ? g.th.accentBg : g.th.inactiveBg)
+        const bool focused = GetFocus() == tree_;
+        d->clrText = s & CDIS_SELECTED && !drop ? SelInk(focused, g.th.text) : g.th.text;
+        d->clrTextBk = drop ? g.th.accentBg : s & CDIS_SELECTED ? SelBack(focused)
                      : s & CDIS_HOT ? g.th.hover : g.th.surface;
         Fill(d->nmcd.hdc, d->nmcd.rc, d->clrTextBk);
         s &= ~(CDIS_SELECTED | CDIS_HOT | CDIS_FOCUS | CDIS_DROPHILITED);

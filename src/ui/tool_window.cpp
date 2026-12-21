@@ -112,10 +112,15 @@ void Grid::Paint() {
     int y = HeadH();
     for (int r = top_; r < rows_ && y < p.rc.bottom; ++r, y += RowH()) {
         bool on = marked && marked(r);
-        COLORREF bg = on ? (focused ? t.accentBg : t.inactiveBg) : t.surface;
-        if (mark && r == cursor_) Round(p.dc, {S(2), y, p.rc.right - S(2), y + RowH()}, bg, focused ? t.accent : t.border, 3);
+        COLORREF bg = on ? SelBack(focused) : t.surface;
+        bool white = !back && (mark ? on : r == cursor_) && Classic() && focused;  // on dark blue
+        RECT line{S(2), y, p.rc.right - S(2), y + RowH()};
+        if (mark && r == cursor_ && Classic()) {
+            Fill(p.dc, line, bg);
+            if (focused) DrawFocusRect(p.dc, &line);
+        } else if (mark && r == cursor_) Round(p.dc, line, bg, focused ? t.accent : t.border, 3);
         else if (back) for (size_t c = 0; c < columns.size(); ++c) Fill(p.dc, {x[c], y, c + 1 < columns.size() ? x[c + 1] : p.rc.right, y + RowH()}, back(r, (int)c));
-        else if (mark ? on : r == cursor_) Fill(p.dc, {0, y, p.rc.right, y + RowH()}, focused ? t.accentBg : t.inactiveBg);
+        else if (mark ? on : r == cursor_) Fill(p.dc, {0, y, p.rc.right, y + RowH()}, SelBack(focused));
         for (size_t c = 0; c < columns.size(); ++c) {
             if (columns[c].off) continue;
             RECT q = cell((int)c, y, RowH());
@@ -148,7 +153,8 @@ void Grid::Paint() {
                 Text(p.dc, s, {q.left + w, y, q.right, y + RowH()}, t.dim, g.font, DT_RIGHT);
                 continue;
             }
-            Text(p.dc, text(r, (int)c), q, color ? color(r, (int)c) : c ? t.dim : on ? t.accent : t.text, g.font, columns[c].align);
+            COLORREF ink = white ? RGB(255, 255, 255) : color ? color(r, (int)c) : c ? t.dim : on && !Classic() ? t.accent : t.text;
+            Text(p.dc, text(r, (int)c), q, ink, g.font, columns[c].align);
         }
         if (back && r == cursor_)
             for (int at : {y, y + RowH() - 1}) Fill(p.dc, {0, at, p.rc.right, at + 1}, focused ? t.accent : t.border);
