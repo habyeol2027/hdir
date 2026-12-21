@@ -309,10 +309,21 @@ private:
     }
     // A click on the arrow in a row. to: the side that changes.
     void Arrow(int at, int to) {
-        if (at >= (int)shown_.size() || shown_[at] < 0 || c_.rows[shown_[at]].same || !CanEdit(to)) return;
-        int a = std::min(anchor_, cursor_), b = std::max(anchor_, cursor_);
-        if (edit_ || a == b || at < a || at > b) a = b = cursor_ = anchor_ = at;  // or else all the lines marked
+        if (!CanEdit(to)) return;
+        int a, b;
+        if (!Marked(a, b) || at < a || at > b) {  // the line itself, or else all the lines marked
+            if (at >= (int)shown_.size() || shown_[at] < 0 || c_.rows[shown_[at]].same) return;
+            a = b = cursor_ = anchor_ = at;
+        }
         CopyShown(a, b, to);
+    }
+    // The lines marked, when there are several with a difference among them: they share one pair of arrows.
+    bool Marked(int& a, int& b) const {
+        a = std::min(anchor_, cursor_);
+        b = std::min(std::max(anchor_, cursor_), (int)shown_.size() - 1);
+        if (edit_ || a >= b) return false;
+        for (int i = a; i <= b; ++i) if (shown_[i] >= 0 && !c_.rows[shown_[i]].same) return true;
+        return false;
     }
     void CopyShown(int a, int b, int to) {
         while (a <= b && shown_[a] < 0) ++a;
@@ -529,6 +540,8 @@ private:
         const COLORREF red = SideTone(true, false), green = SideTone(false, true), blue = SideTone(true, true);
         const bool focused = GetFocus() == hwnd_;
         const int a = std::min(anchor_, cursor_), b = std::max(anchor_, cursor_), here = current();
+        int ma = 0, mb = -1;
+        const bool together = Marked(ma, mb);
         for (int i = top_, y = 0; i < (int)shown_.size() && y < p.rc.bottom; ++i, y += rowH_) {
             if (shown_[i] < 0) {
                 RECT r{0, y, wide, y + rowH_};
@@ -558,7 +571,7 @@ private:
                      {x + gutter_, y, x + half - S(4), y + rowH_});
             }
             // To the left: copies to it, or takes away the line that only it has. And the same to the right.
-            for (int k = 0; k < 2 && !d.same; ++k) {
+            for (int k = 0; k < 2 && !d.same && !(together && i >= ma && i <= mb); ++k) {
                 if (!CanEdit(k)) continue;
                 RECT r{half + k * (mid / 2), y, k ? half + mid : half + mid / 2, y + rowH_};
                 const bool gone = (k ? d.left : d.right) < 0;
@@ -570,6 +583,18 @@ private:
                 Fill(p.dc, {0, y + rowH_ - 1, wide, y + rowH_}, focused ? t.accent : t.border);
             }
             if (here >= 0 && i >= blocks_[here].from && i < blocks_[here].to) Fill(p.dc, {0, y, S(3), y + rowH_}, t.accent);
+        }
+        if (together && mb >= top_) {  // one pair of arrows for all the lines marked, in the middle of what shows of them
+            const int y0 = std::max(0, (ma - top_) * rowH_), y1 = std::min((int)p.rc.bottom, (mb + 1 - top_) * rowH_);
+            for (int k = 0; k < 2 && y0 < y1; ++k) {
+                if (!CanEdit(k)) continue;
+                bool gone = true;  // only lines of the side that changes: they go
+                for (int i = ma; i <= mb; ++i)
+                    if (shown_[i] >= 0 && !c_.rows[shown_[i]].same && (k ? c_.rows[shown_[i]].left : c_.rows[shown_[i]].right) >= 0) gone = false;
+                RECT r{half + k * (mid / 2) + S(2), y0 + S(2), (k ? half + mid : half + mid / 2) - S(2), y1 - S(2)};
+                Round(p.dc, r, hot_ >= ma && hot_ <= mb && hotTo_ == k ? t.inactiveBg : t.surface, gone ? red : t.accent, 3);
+                Text(p.dc, gone ? L"×" : k ? L"→" : L"←", r, gone ? red : t.accent, g.font, DT_CENTER);
+            }
         }
         for (int x : {half, half + mid - 1}) Fill(p.dc, {x, 0, x + 1, p.rc.bottom}, t.border);
         // Where in the file the differences are
