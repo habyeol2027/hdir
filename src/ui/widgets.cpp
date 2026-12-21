@@ -108,7 +108,7 @@ void ButtonRow::Paint(HDC dc) const {
     const Theme& t = g.th;
     auto color = [&](const Button& b) { return !b.enabled ? t.border : b.tint != CLR_INVALID ? b.tint : b.checked ? t.accent : t.text; };
     auto icon = [&](const Button& b, RECT r, UINT fmt) {
-        if (!b.picture) return Text(dc, std::wstring(1, b.glyph), r, color(b), g.glyph, fmt);
+        if (!b.picture) return Text(dc, std::wstring(1, b.glyph), r, color(b), b.rc.bottom - b.rc.top < S(26) ? g.smallGlyph : g.glyph, fmt);
         HDC mem = CreateCompatibleDC(dc);
         HGDIOBJ old = SelectObject(mem, b.picture);
         int x = fmt == DT_CENTER ? (r.left + r.right - b.size.cx) / 2 : r.left, y = (r.top + r.bottom - b.size.cy) / 2;

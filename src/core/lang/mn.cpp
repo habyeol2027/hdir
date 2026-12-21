@@ -309,6 +309,7 @@ const Translation kMongolian[] = {
     {L"Very dense row spacing", L"Мөрийн зай: маш шигүү"},
     {L"Normal margins", L"Захын зай: энгийн"},
     {L"Narrow margins", L"Захын зай: нарийн"},
+    {L"Very narrow margins", L"Захын зай: маш нарийн"},
     {L"Standard design", L"Загвар: энгийн"},
     {L"Clear lines design", L"Загвар: тод зураас"},
     {L"Classic design", L"Загвар: сонгодог"},

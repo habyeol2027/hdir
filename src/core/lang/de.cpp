@@ -309,6 +309,7 @@ const Translation kGerman[] = {
     {L"Very dense row spacing", L"Sehr enger Zeilenabstand"},
     {L"Normal margins", L"Normale Ränder"},
     {L"Narrow margins", L"Schmale Ränder"},
+    {L"Very narrow margins", L"Sehr schmale Ränder"},
     {L"Standard design", L"Standarddesign"},
     {L"Clear lines design", L"Design mit klaren Linien"},
     {L"Classic design", L"Klassisches Design"},

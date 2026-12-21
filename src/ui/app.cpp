@@ -102,10 +102,10 @@ static bool HasFont(const wchar_t* face) {
 static const wchar_t* fontOf = nullptr;  // the language font last asked for
 
 void UpdateFonts() {
-    for (HFONT* f : {&g.font, &g.bold, &g.glyph, &g.caption})
+    for (HFONT* f : {&g.font, &g.bold, &g.glyph, &g.smallGlyph, &g.caption})
         if (*f) DeleteObject(*f);
-    auto make = [](const wchar_t* face, int px, int weight) {
-        return CreateFontW(-S(px), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, face);
+    auto make = [](const wchar_t* face, int px, int weight, DWORD quality = CLEARTYPE_QUALITY) {
+        return CreateFontW(-S(px), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, quality, 0, face);
     };
     const wchar_t* face = fontOf = core::CurrentLanguage().font;
     if (wcscmp(face, L"Segoe UI") && !HasFont(face)) face = L"Segoe UI";
@@ -113,6 +113,7 @@ void UpdateFonts() {
     g.bold = make(face, 12, FW_SEMIBOLD);
     bool fluent = HasFont(L"Segoe Fluent Icons");  // Windows 11 only; Windows 10 has MDL2 with the same code points
     g.glyph = make(fluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets", 16, FW_NORMAL);
+    g.smallGlyph = make(fluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets", 13, FW_NORMAL, ANTIALIASED_QUALITY);  // no coloured fringes on thin lines
     g.caption = make(fluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets", 10, FW_NORMAL);
 }
 

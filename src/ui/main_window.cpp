@@ -30,7 +30,7 @@ enum Cmd {
     C_BACK = 100, C_FWD, C_REFRESH, C_MENU, C_SEARCH,
     C_VIEW, C_EDIT, C_COPY, C_MOVE, C_NEWDIR, C_DELETE,
     C_SWITCH, C_UP, C_ROOT, C_PATH, C_SIDEBAR, C_SWAP, C_HIDDEN, C_ROWS, C_ROWS_LAST = C_ROWS + 2,  // in the order of g.density
-    C_MARGINS, C_MARGINS_NARROW, C_STYLE, C_STYLE_LAST = C_STYLE + kStyles - 1,  // in the order of Style
+    C_MARGINS, C_MARGINS_LAST = C_MARGINS + 2, C_STYLE, C_STYLE_LAST = C_STYLE + kStyles - 1,  // in the order of Style
     C_TAB_NEW, C_TAB_CLOSE, C_TAB_NEXT, C_TAB_PREV, C_DRIVE_L, C_DRIVE_R,
     C_SORT_NAME, C_SORT_EXT, C_SORT_DATE, C_SORT_SIZE,
     C_THEME_SYS, C_THEME_LAST = C_THEME_SYS + kThemes - 1,  // in the order of ThemeMode
@@ -97,7 +97,8 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_ROWS + 1, Mark(L"Dense row spacing"), L""},
     {C_ROWS + 2, Mark(L"Very dense row spacing"), L""},
     {C_MARGINS, Mark(L"Normal margins"), L""},
-    {C_MARGINS_NARROW, Mark(L"Narrow margins"), L""},
+    {C_MARGINS + 1, Mark(L"Narrow margins"), L""},
+    {C_MARGINS + 2, Mark(L"Very narrow margins"), L""},
     {C_STYLE, Mark(L"Standard design"), L""},
     {C_STYLE + 1, Mark(L"Clear lines design"), L""},
     {C_STYLE + 2, Mark(L"Classic design"), L""},
@@ -149,8 +150,8 @@ static const struct { const KNOWNFOLDERID* id; Msg label; } kKnown[] = {
     {&FOLDERID_Desktop, Mark(L"Desktop")}, {&FOLDERID_Downloads, Mark(L"Downloads")}, {&FOLDERID_Documents, Mark(L"Documents")},
     {&FOLDERID_Pictures, Mark(L"Pictures")}, {&FOLDERID_Music, Mark(L"Music")}, {&FOLDERID_Videos, Mark(L"Videos")}};
 
-static int TopH() { return Margin(48, 42); }
-static int BottomH() { return Margin(32, 28); }
+static int TopH() { return Margin(48, 42, 33); }
+static int BottomH() { return Margin(32, 28, 24); }
 static const char* const kPanelKeys[] = {"left.", "right.", "panel3.", "panel4."};  // in the settings file
 
 bool MainWindow::Create(const StartOptions& o, int show) {
@@ -162,7 +163,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.style = (Style)std::clamp(set_.GetInt("design", 0), 0, kStyles - 1);
     g.showHidden = set_.GetInt("showHidden", 0) != 0;
     g.density = std::clamp(set_.GetInt("compact", 0), 0, 2);
-    g.narrow = set_.GetInt("narrowMargins", 0) != 0;
+    g.margins = std::clamp(set_.GetInt("narrowMargins", 0), 0, 2);
     g.thumb = std::clamp(set_.GetInt("thumb", 128), 32, 256);
     split_ = std::clamp(set_.GetInt("split", 500), 150, 850);
     splitRows_ = std::clamp(set_.GetInt("splitRows", 500), 200, 800);
@@ -368,7 +369,7 @@ void MainWindow::Save() {
     if (!language_.empty()) s.Set("language", language_);
     s.SetInt("showHidden", g.showHidden);
     s.SetInt("compact", g.density);
-    s.SetInt("narrowMargins", g.narrow);
+    s.SetInt("narrowMargins", g.margins);
     s.SetInt("thumb", g.thumb);
     s.SetInt("split", split_);
     s.SetInt("splitRows", splitRows_);
@@ -564,10 +565,10 @@ void MainWindow::Layout() {
     RECT c;
     GetClientRect(hwnd_, &c);
     int CW = c.right, CH = c.bottom;
-    int y = Margin(8, 5), h = S(32), x = S(10);
+    int y = Margin(8, 5, 4), h = BarSize(32), x = S(10);
     auto put = [&](int id, bool shown) {
-        btns_.Find(id)->rc = shown ? RECT{x, y, x + S(34), y + h} : RECT{};
-        if (shown) x += S(36);
+        btns_.Find(id)->rc = shown ? RECT{x, y, x + h + S(2), y + h} : RECT{};
+        if (shown) x += h + S(4);
     };
     put(C_MENU, true);
     for (auto& f : toolbar_.fixed) put(f.id, f.shown);
@@ -575,9 +576,9 @@ void MainWindow::Layout() {
     int right = (int)CaptionButton(HTMINBUTTON).left - S(11);
     // Between the button to search and those of the window, some room always stays free to move the window by.
     int end = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, right - S(60) - S(43)) + S(9) : toolbar_.Layout(x, y, h, x);
-    btns_.Find(C_FIND)->rc = {end, y, end + S(34), y + h};
+    btns_.Find(C_FIND)->rc = {end, y, end + h + S(2), y + h};
 
-    int by = CH - BottomH() + Margin(3, 1), bh = S(26);
+    int bh = BarSize(26), by = CH - (BottomH() + bh) / 2;
     btns_.Find(C_QUICK_MENU)->rc = {CW - S(42), by, CW - S(10), by + bh};
     status_ = {S(14), by, CW - S(54), by + bh};
     btns_.Find(C_CANCEL_JOBS)->rc = {};
@@ -697,7 +698,7 @@ void MainWindow::MainMenu() {
         HMENU sub = CreatePopupMenu();
         for (int id : group.ids) {
             if (id == C_ROWS) choice(sub, C_ROWS, C_ROWS_LAST, C_ROWS + g.density, Mark(L"Row spacing"));
-            else if (id == C_MARGINS) choice(sub, C_MARGINS, C_MARGINS_NARROW, g.narrow ? C_MARGINS_NARROW : C_MARGINS, Mark(L"Margins"));
+            else if (id == C_MARGINS) choice(sub, C_MARGINS, C_MARGINS_LAST, C_MARGINS + g.margins, Mark(L"Margins"));
             else if (id == C_STYLE) choice(sub, C_STYLE, C_STYLE_LAST, C_STYLE + (int)g.style, Mark(L"Design"));
             else if (id == C_THEME_SYS) choice(sub, C_THEME_SYS, C_THEME_LAST, C_THEME_SYS + (int)g.mode, Mark(L"Theme"));
             else if (id == C_LANG_SYS) {
@@ -806,8 +807,9 @@ void MainWindow::Command(int id) {
             Restyle(g.dpi);
             break;
         case C_MARGINS:
-        case C_MARGINS_NARROW:
-            g.narrow = id == C_MARGINS_NARROW;
+        case C_MARGINS + 1:
+        case C_MARGINS_LAST:
+            g.margins = id - C_MARGINS;
             Restyle(g.dpi);
             break;
         case C_TOOLBAR:
@@ -1977,7 +1979,7 @@ RECT MainWindow::CaptionButton(int hit) const {
     RECT c;
     GetClientRect(hwnd_, &c);
     if (Classic()) {  // as in old Windows: minimize and maximize side by side, the close button a little apart, all as big as the tools
-        int w = S(34), x = c.right - S(10) - w - (hit == HTCLOSE ? 0 : S(4) + w * (hit == HTMAXBUTTON ? 1 : 2));
+        int w = BarSize(32) + S(2), x = c.right - S(10) - w - (hit == HTCLOSE ? 0 : S(4) + w * (hit == HTMAXBUTTON ? 1 : 2));
         return {x, 0, x + w, TopH()};
     }
     int x = c.right - S(46) * (hit == HTCLOSE ? 1 : hit == HTMAXBUTTON ? 2 : 3);

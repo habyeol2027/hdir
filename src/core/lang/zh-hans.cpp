@@ -309,6 +309,7 @@ const Translation kChineseSimplified[] = {
     {L"Very dense row spacing", L"行间距：非常紧凑"},
     {L"Normal margins", L"边距：标准"},
     {L"Narrow margins", L"边距：窄"},
+    {L"Very narrow margins", L"边距：很窄"},
     {L"Standard design", L"外观：标准"},
     {L"Clear lines design", L"外观：清晰线条"},
     {L"Classic design", L"外观：经典"},

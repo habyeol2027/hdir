@@ -309,6 +309,7 @@ const Translation kJapanese[] = {
     {L"Very dense row spacing", L"行の間隔: とても狭い"},
     {L"Normal margins", L"余白: 標準"},
     {L"Narrow margins", L"余白: 狭い"},
+    {L"Very narrow margins", L"余白: とても狭い"},
     {L"Standard design", L"デザイン: 標準"},
     {L"Clear lines design", L"デザイン: くっきり線"},
     {L"Classic design", L"デザイン: クラシック"},

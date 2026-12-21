@@ -309,6 +309,7 @@ const Translation kFrench[] = {
     {L"Very dense row spacing", L"Espacement des lignes très réduit"},
     {L"Normal margins", L"Marges normales"},
     {L"Narrow margins", L"Marges étroites"},
+    {L"Very narrow margins", L"Marges très étroites"},
     {L"Standard design", L"Apparence standard"},
     {L"Clear lines design", L"Apparence à lignes nettes"},
     {L"Classic design", L"Apparence classique"},

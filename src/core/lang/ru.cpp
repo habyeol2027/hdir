@@ -309,6 +309,7 @@ const Translation kRussian[] = {
     {L"Very dense row spacing", L"Очень плотный интервал между строками"},
     {L"Normal margins", L"Обычные поля"},
     {L"Narrow margins", L"Узкие поля"},
+    {L"Very narrow margins", L"Очень узкие поля"},
     {L"Standard design", L"Стандартное оформление"},
     {L"Clear lines design", L"Оформление с чёткими линиями"},
     {L"Classic design", L"Классическое оформление"},

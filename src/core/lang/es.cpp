@@ -309,6 +309,7 @@ const Translation kSpanish[] = {
     {L"Very dense row spacing", L"Espaciado de filas muy compacto"},
     {L"Normal margins", L"Márgenes normales"},
     {L"Narrow margins", L"Márgenes estrechos"},
+    {L"Very narrow margins", L"Márgenes muy estrechos"},
     {L"Standard design", L"Diseño estándar"},
     {L"Clear lines design", L"Diseño de líneas claras"},
     {L"Classic design", L"Diseño clásico"},
