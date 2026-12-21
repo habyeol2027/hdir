@@ -337,16 +337,13 @@ private:
         for (int i : grid_.Selected()) sel.push_back(lines_[i]);
         auto rows = PickRows(rows_, sel, a, left_, right_);
         if (PlanSync(rows, left_, right_).empty()) return Status(del ? Tr(L"There is nothing selected on this side to delete.") : Tr(L"There is nothing selected on this side to copy."));
-        const bool newer = std::any_of(rows.begin(), rows.end(), [](auto& r) {
-            return (r.diff == Diff::RightNewer && r.action == SyncAction::ToRight) || (r.diff == Diff::LeftNewer && r.action == SyncAction::ToLeft);
-        });
         if (del) keep_ = true;  // compared again as a whole: a folder of both sides may be gone on one
         else {
             std::set<int> at;
             for (auto& l : sel) for (int i : RowsTouched(rows_, l)) at.insert(i);
             touched_.assign(at.begin(), at.end());
         }
-        if (!Start(rows, del || newer, del ? Mark(L"Delete") : Mark(L"Copy"))) {
+        if (!Start(rows, true, del ? Mark(L"Delete") : Mark(L"Copy"))) {  // always asked, as for an arrow
             touched_.clear();
             keep_ = false;
         }
