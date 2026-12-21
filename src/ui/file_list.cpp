@@ -20,6 +20,9 @@ using core::Tr;
 using core::SortBy;
 constexpr UINT WM_END_RENAME = WM_APP + 20;
 constexpr UINT_PTR TIMER_RENAME = 1, TIMER_BAND = 2, TIMER_HOLD = 3;
+// Holding the right button opens the menu after kHoldMs; the row starts to fill only after kHoldQuiet, so that a plain
+// click does not flicker.
+constexpr ULONGLONG kHoldMs = 700, kHoldQuiet = 150;
 
 void FileList::Create(HWND parent) {
     static ATOM cls = [] {
@@ -299,6 +302,20 @@ void FileList::ScrollTo(int t) {
 void FileList::ClearMarks() { for (auto& e : items_) e.marked = false; }
 void FileList::Toggle(int i) { if (!items_[i].isParent()) items_[i].marked = !items_[i].marked; }
 
+double FileList::HoldPart() const {
+    if (right_.from < 0 || right_.dragging) return 0;
+    ULONGLONG t = GetTickCount64() - right_.since;
+    return t <= kHoldQuiet ? 0 : std::min(1.0, double(t - kHoldQuiet) / double(kHoldMs - kHoldQuiet));
+}
+
+void FileList::DrawHold(HDC dc, int i, RECT r, COLORREF bg) {
+    double part = i == right_.from ? HoldPart() : 0;
+    if (part <= 0) return;
+    InflateRect(&r, -S(1), -S(1));
+    r.right = r.left + int((r.right - r.left) * part);
+    Fill(dc, r, Mix(bg, Classic() ? g.th.dim : g.th.accent, 30));
+}
+
 // The right button is let go, or held long enough for the menu (apply false), or the press is lost.
 void FileList::EndRight(bool apply) {
     RightPress r = right_;
@@ -518,6 +535,7 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
             else Round(dc, c, bg, t.border);
         } else if (i == cursor_) Round(dc, c, bg, active_ ? t.accent : t.border, 3);
         else if (bg != t.surface) Fill(dc, c, bg);
+        DrawHold(dc, i, c, bg);
         if (e.marked && i != drop_) SelBar(dc, c, active_);
 
         int mid = (c.left + c.right) / 2, y = c.top + S(3);
@@ -614,6 +632,7 @@ void FileList::Paint() {
             else Round(p.dc, row, bg, t.border);
         } else if (i == cursor_) Round(p.dc, row, bg == t.surface && !active_ ? t.surface : bg, active_ ? t.accent : t.border, 3);
         else if (bg != t.surface) Fill(p.dc, row, bg);
+        DrawHold(p.dc, i, row, bg);
         if (e.marked && i != drop_) SelBar(p.dc, row, active_);
 
         int icon = IconFor(e);
@@ -765,9 +784,11 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 DragBand(p);
                 return 0;
             }
-            if (w == TIMER_HOLD) {  // held for a second: the menu after all, for the row that was pressed
+            if (w == TIMER_HOLD) {  // held long enough: the menu after all, for the row that was pressed
                 if (right_.from < 0 || right_.dragging) { KillTimer(hwnd_, TIMER_HOLD); return 0; }
+                if (GetTickCount64() - right_.since < kHoldMs) { InvalidateRect(hwnd_, nullptr, FALSE); return 0; }  // fills on
                 EndRight(false);
+                InvalidateRect(hwnd_, nullptr, FALSE);
                 POINT p;
                 GetCursorPos(&p);
                 if (onMenu) onMenu(p, false);
@@ -829,10 +850,10 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 int i = HitRow(x, y);
                 if (i >= 0 && !items_[i].isParent()) {  // marks it once let go; held, it opens the menu
                     EndBand(true);
-                    right_ = {i, i, false, false};
+                    right_ = {i, i, false, false, GetTickCount64()};
                     cursor_ = anchor_ = i;
                     SetCapture(hwnd_);
-                    SetTimer(hwnd_, TIMER_HOLD, 1000, nullptr);
+                    SetTimer(hwnd_, TIMER_HOLD, 16, nullptr);
                     Changed();
                     return 0;
                 }
