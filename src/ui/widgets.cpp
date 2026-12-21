@@ -89,6 +89,18 @@ void DrawSign(HDC dc, const RECT& r, Sign s, COLORREF c) {
     DeleteDC(mem);
     DeleteObject(b);
 }
+void DrawBand(HDC dc, const RECT& r) {
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP dot = CreateCompatibleBitmap(dc, 1, 1);
+    HGDIOBJ old = SelectObject(mem, dot);
+    SetPixel(mem, 0, 0, g.th.accent);
+    AlphaBlend(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, mem, 0, 0, 1, 1, {AC_SRC_OVER, 0, 50, 0});
+    SelectObject(mem, old);
+    DeleteObject(dot);
+    DeleteDC(mem);
+    SetDCBrushColor(dc, g.th.accent);
+    FrameRect(dc, &r, (HBRUSH)GetStockObject(DC_BRUSH));
+}
 void Round(HDC dc, const RECT& r, COLORREF fill, COLORREF line, int rad) {
     HGDIOBJ p = SelectObject(dc, GetStockObject(DC_PEN)), b = SelectObject(dc, GetStockObject(DC_BRUSH));
     SetDCPenColor(dc, line);
