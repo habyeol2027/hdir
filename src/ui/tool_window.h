@@ -87,13 +87,14 @@ protected:
     virtual bool MayClose() { return true; }
     virtual void Edited(int id) { (void)id; }
     virtual bool Shortcut(WPARAM key) { (void)key; return false; }  // with Ctrl, wherever the keyboard is; true: handled
+    virtual bool ShiftShortcut(WPARAM key) { (void)key; return false; }  // with Ctrl and Shift
     virtual bool FunctionKey(WPARAM key) { (void)key; return false; }  // F1 to F24 without Ctrl or Alt, wherever the keyboard is
     virtual void Message(UINT m, WPARAM w, LPARAM l) { (void)m; (void)w; (void)l; }  // WM_APP.. and WM_TIMER
 
     HWND Label(core::Msg text);
     HWND Edit(int id, const std::wstring& text, core::Msg cue = {});
     HWND Button(int id, core::Msg text, bool main = false);
-    void ButtonIcon(HWND button, const wchar_t* art);  // one of core/icon_art.h, before the text
+    void ButtonIcon(HWND button, const wchar_t* art);  // one of core/icon_art.h, before the text; again for another one
     struct Check { HWND box, label; };
     Check AddCheck(int id, core::Msg text, bool on);  // Command(id) when it changes
     void SetLabel(HWND h, core::Msg text, const wchar_t* after = L"");  // follows the language from then on

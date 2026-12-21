@@ -63,6 +63,13 @@ void CycleAction(std::vector<CompareRow>& rows, const CompareLine& line, SyncMod
 std::vector<CompareRow> RowsOf(const std::vector<CompareRow>& rows, const CompareLine& line);  // it and all that is in it
 std::vector<int> RowsTouched(const std::vector<CompareRow>& rows, const CompareLine& line);     // these, and the folders it is in
 
+// What is selected, chosen by hand on one side, to copy or delete at once. action: ToRight or DeleteLeft for what is on
+// the left, ToLeft or DeleteRight for what is on the right. Copying leaves out what is equal; deleting takes a folder that
+// both sides have as a whole, with a row of its own. What the side does not have, or is left out, is never touched.
+std::vector<CompareRow> PickRows(const std::vector<CompareRow>& rows, const std::vector<CompareLine>& lines, SyncAction action,
+                                 const std::wstring& left, const std::wstring& right);
+
+// Deleting may take equal files too, as PickRows gives them; what the side does not have is not deleted there.
 std::vector<SyncOp> PlanSync(const std::vector<CompareRow>& rows, const std::wstring& left, const std::wstring& right);
 
 }  // namespace core

@@ -116,10 +116,10 @@ void Grid::Paint() {
         COLORREF bg = on ? SelBack(focused) : t.surface;
         bool white = !back && (mark ? on : r == cursor_) && Classic() && focused;  // on dark blue
         RECT line{S(2), y, p.rc.right - S(2), y + RowH()};
-        if (mark && r == cursor_ && Classic()) {
+        if (mark && !back && r == cursor_ && Classic()) {
             Fill(p.dc, line, bg);
             if (focused) DrawFocusRect(p.dc, &line);
-        } else if (mark && r == cursor_) Round(p.dc, line, bg, focused ? t.accent : t.border, 3);
+        } else if (mark && !back && r == cursor_) Round(p.dc, line, bg, focused ? t.accent : t.border, 3);
         else if (back) for (size_t c = 0; c < columns.size(); ++c) Fill(p.dc, {x[c], y, c + 1 < columns.size() ? x[c + 1] : p.rc.right, y + RowH()}, back(r, (int)c));
         else if (mark ? on : r == cursor_) Fill(p.dc, {0, y, p.rc.right, y + RowH()}, SelBack(focused));
         if (mark && on && !back) SelBar(p.dc, line, focused);
@@ -307,6 +307,8 @@ bool ToolWindow::Translate(MSG* m) {
         if (m->hwnd == h || IsChild(h, m->hwnd)) {
             if (m->message == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_MENU) >= 0 &&
                 ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->Shortcut(m->wParam)) return true;
+            if (m->message == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_SHIFT) < 0 && GetKeyState(VK_MENU) >= 0 &&
+                ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->ShiftShortcut(m->wParam)) return true;
             if (m->message == WM_KEYDOWN && m->wParam >= VK_F1 && m->wParam <= VK_F24 && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0 &&
                 ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->FunctionKey(m->wParam)) return true;
             return IsDialogMessageW(h, m) != 0;
@@ -442,6 +444,11 @@ ToolWindow::~ToolWindow() {
     for (auto& i : icons_) if (i.list) ImageList_Destroy(i.list);
 }
 void ToolWindow::ButtonIcon(HWND button, const wchar_t* art) {
+    for (auto& i : icons_)
+        if (i.h == button) {
+            if (i.art != art) { i.art = art; PutIcon(i); }
+            return;
+        }
     icons_.push_back({button, art, nullptr});
     SetWindowLongPtrW(button, GWL_STYLE, GetWindowLongPtrW(button, GWL_STYLE) | BS_LEFT);  // the text right after the icon
     PutIcon(icons_.back());

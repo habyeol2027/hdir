@@ -17,7 +17,7 @@ using namespace core;
 namespace {
 
 constexpr UINT WM_COMPARED = WM_APP + 1, WM_CHECKED = WM_APP + 2;
-enum { M_LEFT = 100, M_RIGHT, M_SUB, M_CONTENT, M_SAME, M_MODE, M_COMPARE, M_SYNC };
+enum { M_LEFT = 100, M_RIGHT, M_SUB, M_CONTENT, M_SAME, M_MODE, M_COMPARE, M_SYNC, M_COPY, M_DELETE };
 const std::vector<Msg> kModes{Mark(L"Both ways: the newer files win"), Mark(L"Left → right: copy newer files only"), Mark(L"Left ← right: copy newer files only"),
                               Mark(L"Make the right like the left (deletes too)"), Mark(L"Make the left like the right (deletes too)")};
 constexpr int kAction = 3;  // the column between the two sides
@@ -70,6 +70,10 @@ private:
         same_ = AddCheck(M_SAME, Mark(L"Show equal files too"), true);
         syncB_ = Button(M_SYNC, Mark(L"Synchronize"));
         EnableWindow(syncB_, FALSE);
+        copyB_ = Button(M_COPY, {});
+        deleteB_ = Button(M_DELETE, Mark(L"Delete"));
+        ButtonIcon(deleteB_, L"delete");
+        Side(0);
         grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {Mark(L"Action"), 80, DT_CENTER, true},
                          {Mark(L"Name"), 0, DT_LEFT, true}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}};
         grid_.text = [this](int i, int c) { return c == kAction ? ActionText(lines_[i]) : Cell(lines_[i], c > kAction, c % (kAction + 1)); };
@@ -92,6 +96,19 @@ private:
             if (!(c > kAction ? r.right : r.left).exists()) return g.th.window;
             return r.diff == Diff::Same || r.diff == Diff::Blocked ? g.th.surface : SideBack(SideTone(r.left.exists(), r.right.exists()));
         };
+        // What is selected shows on its side only: the copy and delete buttons work on that side.
+        grid_.back = [this, plain = grid_.back](int i, int c) {
+            const COLORREF b = plain(i, c);
+            const bool mine = side_ ? c > kAction : c < kAction;
+            return mine && (marks_ ? marked_[i] : i == grid_.cursor()) ? Mix(b, g.th.accent, Classic() ? 40 : 30) : b;
+        };
+        grid_.marked = [this](int i) { return i < (int)marked_.size() && marked_[i]; };
+        grid_.mark = [this](int i, bool on) {
+            if (i >= (int)marked_.size() || (bool)marked_[i] == on) return;
+            marked_[i] = on;
+            marks_ += on ? 1 : -1;
+        };
+        grid_.onMarks = [this] { grid_.Redraw(); };
         grid_.lead = [this](int i, int c) {
             const CompareLine& l = lines_[i];
             Grid::Lead a{l.depth, -1, !l.folder ? 0 : l.open ? 1 : -1};
@@ -107,6 +124,7 @@ private:
         // A folder opens or closes by a click on its arrow, or by a double click elsewhere; a click on the name only selects it.
         grid_.onClick = [this](int i, int c) {
             clicked_ = c;
+            if (c != kAction) Side(c > kAction);
             if (c == kAction) { if (!grid_.twice()) Act(i); }  // a double click does not go on to what the first one has brought
             else if (grid_.onFold()) Fold(i, !lines_[i].open);  // each click on the arrow, a quick second one too
         };
@@ -124,6 +142,7 @@ private:
             clicked_ = -1;
             const CompareLine l = lines_[i];
             if (k == VK_SPACE) Cycle(i);
+            else if (k == VK_DELETE) Manual(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft);
             else if (k == VK_RIGHT) { if (l.folder) Fold(i, true); }
             else if (k == VK_LEFT) {  // closes it, or goes to the folder it is in
                 if (l.folder && l.open) Fold(i, false);
@@ -157,6 +176,7 @@ private:
     void Layout(int w, int h) override {
         int x = S(14), y = S(12), right = w - S(14);
         int bw = std::max(ButtonWidth(compareB_, 90, {Mark(L"Compare"), Mark(L"Stop")}), ButtonWidth(syncB_, 90)), each = (right - x - bw - S(40)) / 2, e = S(26);
+        const int cw = std::max(ButtonWidth(copyB_, 90), ButtonWidth(copyB_, 90, {Mark(L"Copy to the right"), Mark(L"Copy to the left")})), dw = ButtonWidth(deleteB_, 70);
         Place(leftE_, x, y, each, e);
         Place(arrow_, x + each + S(8), y, S(16), e);
         Place(rightE_, x + each + S(30), y, each, e);
@@ -165,8 +185,11 @@ private:
         int mw = ButtonWidth(modeB_, 250, kModes, kDrop);
         Place(modeB_, x, y, mw, S(27));
         Place(syncB_, right - bw, y - 1, bw, S(28));
-        int cx = x + mw + S(12);
-        if (cx + CheckW(sub_) + CheckW(content_) + CheckW(same_) > right - bw) { cx = x; y += S(32); }  // a line of their own
+        const int by = y;
+        int cx = x + mw + S(12), hand = right - bw - S(16) - dw - S(6) - cw;  // the buttons for what is selected
+        if (cx + CheckW(sub_) + CheckW(content_) + CheckW(same_) > hand - S(8)) { cx = x; y += S(32); }  // a line of their own
+        Place(copyB_, hand, by - 1, cw, S(28));
+        Place(deleteB_, hand + cw + S(6), by - 1, dw, S(28));
         cx = PlaceCheck(sub_, cx, y);
         cx = PlaceCheck(content_, cx, y);
         PlaceCheck(same_, cx, y);
@@ -193,6 +216,8 @@ private:
                 break;
             }
             case M_SYNC: Start(rows_, true); break;
+            case M_COPY: Manual(side_ ? SyncAction::ToLeft : SyncAction::ToRight); break;
+            case M_DELETE: Manual(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft); break;
         }
     }
 
@@ -200,11 +225,13 @@ private:
         if (busy_) return;
         if (live_) live_->cancel = true;
         std::wstring l = NormalizePath(TextOf(leftE_), left_), r = NormalizePath(TextOf(rightE_), right_);
-        if (!SamePath(l, left_) || !SamePath(r, right_)) closed_.clear();
-        rows_.clear();
+        if (!SamePath(l, left_) || !SamePath(r, right_)) { closed_.clear(); keep_ = false; }
         waiting_.clear();
-        grid_.empty = {};
-        Show(false);
+        if (!keep_) {  // after deleting by hand, the list stays where it was until the new one is there
+            rows_.clear();
+            grid_.empty = {};
+            Show(false);
+        }
         left_ = l;
         right_ = r;
         auto inside = [](const std::wstring& a, const std::wstring& b) {
@@ -234,6 +261,8 @@ private:
 
     void Show(bool keep) {
         lines_ = CompareLines(rows_, IsOn(same_), closed_);
+        marked_.assign(lines_.size(), 0);
+        marks_ = 0;
         grid_.SetRows((int)lines_.size(), keep);
         Summary();
     }
@@ -287,7 +316,44 @@ private:
         }).detach();
     }
 
+    // The side the selection is on, which the copy button names.
+    void Side(int s) {
+        if (side_ == s && shownSide_ == s) return;
+        side_ = shownSide_ = s;
+        SetLabel(copyB_, s ? Mark(L"Copy to the left") : Mark(L"Copy to the right"));
+        ButtonIcon(copyB_, s ? L"copy-left" : L"copy");
+        grid_.Redraw();
+    }
+    // Copy or delete what is selected, at once: the lines marked, or else the one at the cursor.
+    void Manual(SyncAction a) {
+        if (busy_ || running_ || lines_.empty()) return;
+        const bool del = a == SyncAction::DeleteLeft || a == SyncAction::DeleteRight;
+        std::vector<CompareLine> sel;
+        for (int i : grid_.Selected()) sel.push_back(lines_[i]);
+        auto rows = PickRows(rows_, sel, a, left_, right_);
+        if (PlanSync(rows, left_, right_).empty()) return Status(del ? Tr(L"There is nothing selected on this side to delete.") : Tr(L"There is nothing selected on this side to copy."));
+        const bool newer = std::any_of(rows.begin(), rows.end(), [](auto& r) {
+            return (r.diff == Diff::RightNewer && r.action == SyncAction::ToRight) || (r.diff == Diff::LeftNewer && r.action == SyncAction::ToLeft);
+        });
+        if (del) keep_ = true;  // compared again as a whole: a folder of both sides may be gone on one
+        else {
+            std::set<int> at;
+            for (auto& l : sel) for (int i : RowsTouched(rows_, l)) at.insert(i);
+            touched_.assign(at.begin(), at.end());
+        }
+        if (!Start(rows, del || newer, del)) {
+            touched_.clear();
+            keep_ = false;
+        }
+    }
+
+    // Ctrl+R and Ctrl+L copy what is selected, as in the text comparison; with Shift, all that is newer.
     bool Shortcut(WPARAM key) override {
+        if (key != 'R' && key != 'L') return false;
+        Manual(key == 'R' ? SyncAction::ToRight : SyncAction::ToLeft);
+        return true;
+    }
+    bool ShiftShortcut(WPARAM key) override {
         if (key != 'R' && key != 'L') return false;
         if (busy_ || running_) return true;
         auto all = rows_;
@@ -316,13 +382,13 @@ private:
         if (running_ || busy_) return;
         Status(Tr(L"→ {0}   ← {1}   delete {2}   ·   copy {3}   ·   same {4}", c.right, c.left, c.remove, FormatSize(c.bytes), c.same) +
                (c.blocked ? L"   ·   " + Tr(L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", c.blocked) : L"") +
-               L"   ·   " + Tr(L"Click an arrow: copy now, Space or right click: change the action, Enter: compare the text, Ctrl+R / Ctrl+L: synchronize to the right / left"));
+               L"   ·   " + Tr(L"Click an arrow: copy now, Space or right click: change the action, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer"));
     }
 
     // false: there was nothing to do, or the user did not want it.
-    bool Start(const std::vector<CompareRow>& rows, bool ask) {
+    bool Start(const std::vector<CompareRow>& rows, bool ask, bool deleting = false) {
         auto ops = PlanSync(rows, left_, right_);
-        if (ops.empty() || busy_ || running_ || (ask && !Agreed(rows, ops))) return false;
+        if (ops.empty() || busy_ || running_ || (ask && !Agreed(rows, ops, deleting))) return false;
         busy_ = true;
         EnableWindow(syncB_, FALSE);
         Status(Tr(L"Synchronizing… The HDir window shows the progress at the bottom."));
@@ -331,7 +397,7 @@ private:
         });
         return true;
     }
-    bool Agreed(const std::vector<CompareRow>& rows, const std::vector<SyncOp>& ops) {
+    bool Agreed(const std::vector<CompareRow>& rows, const std::vector<SyncOp>& ops, bool deleting) {
         Count c = Total(rows);
         const auto dirs = std::count_if(ops.begin(), ops.end(), [](auto& o) { return o.remove && o.expect.isDir(); });
         Dialog d;
@@ -342,7 +408,7 @@ private:
         if (c.remove) d.text += L"\n" + Tr(L"Delete (to the Recycle Bin): {0} {0:file|files}", c.remove);
         if (dirs) d.text += L"\n" + Tr(L"Delete with all that is in them (to the Recycle Bin): {0} {0:folder|folders}", dirs);
         if (c.over) d.text += L"\n\n" + Tr(L"{0} of these {0:overwrites|overwrite} an existing file. Overwritten files cannot be restored.", c.over);
-        d.buttons = {{IDOK, Tr(L"Synchronize")}, {IDCANCEL, Tr(L"Cancel")}};
+        d.buttons = {{IDOK, deleting ? Tr(L"Delete") : Tr(L"Synchronize")}, {IDCANCEL, Tr(L"Cancel")}};
         d.defaultId = c.remove || dirs || c.over ? IDCANCEL : IDOK;
         return RunDialog(hwnd_, d) == IDOK;
     }
@@ -358,7 +424,8 @@ private:
             for (auto& r : rows_) r.action = DefaultAction(r.diff, (SyncMode)mode_);
             grid_.empty = Mark(L"The two folders have the same content.");
             if (d->r.error) grid_.empty = d->r.error == ERROR_CANCELLED ? Mark(L"The comparison was stopped.") : Mark(L"The comparison failed.");
-            Show(false);
+            Show(keep_);
+            keep_ = false;
             if (d->r.error) Status(d->r.error == ERROR_CANCELLED ? Tr(L"Stopped") : ErrorText(d->r.error), d->r.error != ERROR_CANCELLED);
         } else if (m == WM_CHECKED) {
             std::unique_ptr<Checked> c((Checked*)l);
@@ -379,7 +446,7 @@ private:
 
     std::wstring left_, right_;
     std::function<void(const std::vector<SyncOp>&, std::function<void()>)> run_;
-    HWND leftE_, rightE_, arrow_, compareB_, modeB_, syncB_;
+    HWND leftE_, rightE_, arrow_, compareB_, modeB_, syncB_, copyB_, deleteB_;
     Check sub_, content_, same_;
     int mode_ = 0;
     bool running_ = false, busy_ = false;
@@ -390,6 +457,10 @@ private:
     std::vector<std::wstring> waiting_; // lines to copy one after another; the first is under way
     std::vector<int> touched_;          // rows to look at again after that
     int clicked_ = -1;                  // the column
+    int side_ = 0, shownSide_ = -1;     // of the selection: 0 left, 1 right
+    std::vector<char> marked_;          // of the lines
+    int marks_ = 0;                     // how many are marked
+    bool keep_ = false;                 // the next comparison keeps the place in the list
     std::shared_ptr<Live> live_;
 };
 
