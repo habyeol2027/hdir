@@ -104,7 +104,7 @@ struct Walker {
         for (auto& [k, p] : all) order.push_back(&p);
         std::sort(order.begin(), order.end(), [](Pair* a, Pair* b) {
             bool x = a->l.isDir() || a->r.isDir(), y = b->l.isDir() || b->r.isDir();
-            if (x != y) return y;  // files first, so that a folder is followed by its own content only
+            if (x != y) return x;  // folders first, as in the panels; each is followed by all that is in it
             int c = a->key.compare(b->key);
             return c ? c < 0 : a->name < b->name;
         });
