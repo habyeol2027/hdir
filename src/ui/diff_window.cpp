@@ -299,6 +299,7 @@ private:
     }
     // After a change of the rows. top: what was the first one in sight.
     void Renew(int top) {
+        gap_ = -1;
         Fold(only_);
         top_ = top;
         Bars();
@@ -383,11 +384,28 @@ private:
         }
         Renew(top);
     }
-    void Type(const std::wstring& s) { Change(std::min(caret_, mark_), std::max(caret_, mark_), s); }
+    void Type(const std::wstring& s) {
+        if (gap_ >= 0 && gap_ < (int)shown_.size() && shown_[gap_] >= 0 && caret_ == mark_ && !s.empty()) {
+            // A new line in the gap: after the line of this side before it, or else as the first one.
+            int before = -1;
+            for (int r = shown_[gap_]; r-- > 0;) if (LineAt(r) >= 0) { before = LineAt(r); break; }
+            const std::wstring text = s == L"\n" ? L"" : s;
+            if (LinesOf(side_).empty()) return Change({}, {}, text);
+            if (before >= 0) {
+                const Pos end{before, (int)LinesOf(side_)[before].size()};
+                return Change(end, end, L"\n" + text);
+            }
+            Change({}, {}, text + L"\n");
+            if (text.find_first_of(L"\r\n") == std::wstring::npos) Go({0, (int)text.size()}, false);
+            return;
+        }
+        Change(std::min(caret_, mark_), std::max(caret_, mark_), s);
+    }
     void Change(Pos from, Pos to, const std::wstring& s) {
         if (!edit_ || (from == to && s.empty())) return;
         if (!CanEdit(side_)) { MessageBeep(MB_OK); return; }  // a document, for example
         if (to < from) std::swap(from, to);
+        gap_ = -1;
         caret_ = mark_ = edits_.Replace(side_, from, to, s);
         for (int i = from.line; i <= caret_.line && i < (int)LinesOf(side_).size(); ++i) cells_ = std::max(cells_, Cells(LinesOf(side_)[i]));
         wantX_ = -1;
@@ -421,7 +439,7 @@ private:
     }
     void PlaceCaret() {
         if (!hasCaret_) return;
-        const int x = CaretX() - left_, y = (cursor_ - top_) * rowH_ + S(1);
+        const int x = (gap_ >= 0 ? 0 : CaretX()) - left_, y = ((gap_ >= 0 ? gap_ : cursor_) - top_) * rowH_ + S(1);
         const bool out = x < 0 || x > TextW() || y < 0;
         SetCaretPos(out ? -S(100) : LeftOf(side_) + gutter_ + x, out ? -S(100) : y);
     }
@@ -445,6 +463,7 @@ private:
         PlaceCaret();
     }
     void Go(Pos p, bool extend, bool keepX = false) {
+        gap_ = -1;
         caret_ = p;
         if (!extend) mark_ = p;
         if (!keepX) wantX_ = -1;
@@ -502,6 +521,7 @@ private:
             const int line = std::clamp(caret_.line + n, 0, last);
             Go({line, ColAt(line, wantX_)}, shift, true);
         };
+        if (gap_ >= 0 && (w == VK_BACK || w == VK_DELETE)) return true;  // nothing there to take away
         switch (w) {
             case VK_UP: vertical(-1); return true;
             case VK_DOWN: vertical(1); return true;
@@ -716,6 +736,12 @@ private:
                     onMap_ = false;
                     SetCapture(hwnd_);
                     Go(PosAt(x, y), (w & MK_SHIFT) != 0);
+                    // In a gap of this side: the caret waits there, at its start, for a new line.
+                    if (const int i = top_ + y / rowH_; !(w & MK_SHIFT) && i < (int)shown_.size() && shown_[i] >= 0 && LineAt(shown_[i]) < 0 && CanEdit(side_)) {
+                        gap_ = cursor_ = anchor_ = i;
+                        PlaceCaret();
+                        Redraw();
+                    }
                     return 0;
                 }
                 if (shown_.empty()) return 0;
@@ -825,6 +851,7 @@ private:
     DiffOptions opt_;
     bool edit_ = false, locked_ = false, hasCaret_ = false;
     Pos caret_, mark_;           // on side_; what is between them is marked
+    int gap_ = -1;               // the row, shown, where the caret is in a gap of side_: what is typed there is a new line
     int wantX_ = -1;             // while going up and down
     int hot_ = -1, hotTo_ = -1;  // the arrow under the mouse
     LONG clicked_ = 0;
