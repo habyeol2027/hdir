@@ -1648,8 +1648,7 @@ void MainWindow::CompareText() {
     if (!here.empty() || !there.empty()) {
         Dialog d;
         d.title = Tr(L"Compare text");
-        d.text = Tr(L"Select two files to compare: two in one panel, or one in each.\n\nSelected now: {0} on the left, {1} on the right.",
-                    onRight ? there.size() : here.size(), onRight ? here.size() : there.size());
+        d.text = Tr(L"Select two files to compare.");
         d.buttons = {{IDOK, Tr(L"OK")}};
         RunDialog(hwnd_, d);
         return;

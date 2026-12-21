@@ -446,7 +446,7 @@ const Translation kGerman[] = {
     {L"Press F3 to view a file inside an archive.", L"Drücken Sie F3, um eine Datei in einem Archiv anzuzeigen."},
     {L"This file is online-only. Opening it would download it, so there is no preview.", L"Diese Datei ist nur online verfügbar. Beim Öffnen würde sie heruntergeladen, daher gibt es keine Vorschau."},
     {L"There are no files to rename.", L"Es gibt keine Dateien zum Umbenennen."},
-    {L"Select two files to compare: two in one panel, or one in each.\n\nSelected now: {0} on the left, {1} on the right.", L"Wählen Sie zwei Dateien zum Vergleichen aus: zwei in einem Bereich oder je eine in beiden.\n\nJetzt ausgewählt: links {0}, rechts {1}."},
+    {L"Select two files to compare.", L"Wählen Sie zwei Dateien zum Vergleichen aus."},
     {L"Select a file to compare.", L"Wählen Sie eine Datei zum Vergleichen aus."},
     {L"Compress {0} {0:item|items} to this ZIP file:", L"{0} {0:Element|Elemente} in diese ZIP-Datei komprimieren:"},
     {L"Compress", L"Komprimieren"},

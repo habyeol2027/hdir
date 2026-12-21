@@ -446,7 +446,7 @@ const Translation kRussian[] = {
     {L"Press F3 to view a file inside an archive.", L"Нажмите F3, чтобы просмотреть файл внутри архива."},
     {L"This file is online-only. Opening it would download it, so there is no preview.", L"Этот файл доступен только в сети. При открытии он был бы скачан, поэтому просмотра нет."},
     {L"There are no files to rename.", L"Нет файлов для переименования."},
-    {L"Select two files to compare: two in one panel, or one in each.\n\nSelected now: {0} on the left, {1} on the right.", L"Выберите два файла для сравнения: два на одной панели или по одному на каждой.\n\nСейчас выбрано: слева {0}, справа {1}."},
+    {L"Select two files to compare.", L"Выберите два файла для сравнения."},
     {L"Select a file to compare.", L"Выберите файл для сравнения."},
     {L"Compress {0} {0:item|items} to this ZIP file:", L"Сжать {0} {0:элемент|элемента|элементов} в этот ZIP-файл:"},
     {L"Compress", L"Сжать"},

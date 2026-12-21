@@ -446,7 +446,7 @@ const Translation kMongolian[] = {
     {L"Press F3 to view a file inside an archive.", L"Архив доторх файлыг харахын тулд F3 дарна уу."},
     {L"This file is online-only. Opening it would download it, so there is no preview.", L"Энэ файл зөвхөн онлайнд байна. Нээвэл татагдах тул урьдчилан харуулахгүй."},
     {L"There are no files to rename.", L"Нэр солих файл алга."},
-    {L"Select two files to compare: two in one panel, or one in each.\n\nSelected now: {0} on the left, {1} on the right.", L"Харьцуулах хоёр файл сонгоно уу: нэг самбараас хоёрыг, эсвэл самбар бүрээс нэгийг.\n\nОдоо сонгосон: зүүн {0}, баруун {1}."},
+    {L"Select two files to compare.", L"Харьцуулах хоёр файл сонгоно уу."},
     {L"Select a file to compare.", L"Харьцуулах файлаа сонгоно уу."},
     {L"Compress {0} {0:item|items} to this ZIP file:", L"{0} зүйлийг энэ ZIP файл болгон шахах:"},
     {L"Compress", L"Шахах"},
