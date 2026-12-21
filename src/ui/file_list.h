@@ -117,7 +117,9 @@ private:
     bool pressed_ = false, clearOnUp_ = false;
     // Marking with the right button: the row it was pressed on, the last one passed while dragging, and the state that
     // the dragging gives to the rows. from -1: not held.
-    struct RightPress { int from = -1, last = -1; bool dragging = false, to = false; } right_;
+    struct RightPress { int from = -1, last = -1; bool dragging = false, to = false; ULONGLONG since = 0; } right_;
+    double HoldPart() const;                            // how far the right button is held toward the menu, 0 to 1
+    void DrawHold(HDC dc, int i, RECT r, COLORREF bg);  // fills that part of row i from the left
     void EndRight(bool apply);
     // A click on the name of the item that is selected already renames it, as in Explorer. It waits for
     // the time of a double click, which opens the item instead.
