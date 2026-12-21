@@ -145,7 +145,7 @@ const Translation kGerman[] = {
     {L"unreadable", L"nicht lesbar"},
     {L"without {0} unreadable {0:folder|folders}", L"ohne {0} nicht {0:lesbaren|lesbare} Ordner"},
     // ui/compare_window.cpp
-    {L"Compare and synchronize folders", L"Ordner vergleichen und synchronisieren"},
+    {L"Compare folders", L"Ordner vergleichen"},
     {L"Compare", L"Vergleichen"},
     {L"Include subfolders", L"Unterordner einbeziehen"},
     {L"Compare the content", L"Inhalt vergleichen"},
@@ -254,7 +254,7 @@ const Translation kGerman[] = {
     // ui/main_window.cpp
     {L"Search for files", L"Dateien suchen"},
     {L"Rename multiple files", L"Mehrere Dateien umbenennen"},
-    {L"Compare and synchronize the two folders", L"Die beiden Ordner vergleichen und synchronisieren"},
+    {L"Compare the two folders", L"Die beiden Ordner vergleichen"},
     {L"Compare the text of two files", L"Den Text zweier Dateien vergleichen"},
     {L"Disk usage", L"Speicherplatzbelegung"},
     {L"Compress to ZIP", L"In ZIP komprimieren"},

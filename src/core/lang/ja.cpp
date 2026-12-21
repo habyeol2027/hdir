@@ -145,7 +145,7 @@ const Translation kJapanese[] = {
     {L"unreadable", L"読み取り不可"},
     {L"without {0} unreadable {0:folder|folders}", L"読み取れないフォルダー {0} 個を除く"},
     // ui/compare_window.cpp
-    {L"Compare and synchronize folders", L"フォルダーの比較と同期"},
+    {L"Compare folders", L"フォルダーの比較"},
     {L"Compare", L"比較"},
     {L"Include subfolders", L"サブフォルダーを含む"},
     {L"Compare the content", L"内容も比較"},
@@ -254,7 +254,7 @@ const Translation kJapanese[] = {
     // ui/main_window.cpp
     {L"Search for files", L"ファイルの検索"},
     {L"Rename multiple files", L"複数のファイル名の変更"},
-    {L"Compare and synchronize the two folders", L"左右のフォルダーの比較と同期"},
+    {L"Compare the two folders", L"左右のフォルダーの比較"},
     {L"Compare the text of two files", L"2 つのファイルのテキストを比較"},
     {L"Disk usage", L"ディスク使用量"},
     {L"Compress to ZIP", L"ZIP に圧縮"},

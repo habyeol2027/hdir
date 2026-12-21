@@ -145,7 +145,7 @@ const Translation kRussian[] = {
     {L"unreadable", L"не читается"},
     {L"without {0} unreadable {0:folder|folders}", L"без нечитаемых папок: {0}"},
     // ui/compare_window.cpp
-    {L"Compare and synchronize folders", L"Сравнение и синхронизация папок"},
+    {L"Compare folders", L"Сравнение папок"},
     {L"Compare", L"Сравнить"},
     {L"Include subfolders", L"Включая подпапки"},
     {L"Compare the content", L"Сравнивать содержимое"},
@@ -254,7 +254,7 @@ const Translation kRussian[] = {
     // ui/main_window.cpp
     {L"Search for files", L"Поиск файлов"},
     {L"Rename multiple files", L"Переименовать несколько файлов"},
-    {L"Compare and synchronize the two folders", L"Сравнить и синхронизировать две папки"},
+    {L"Compare the two folders", L"Сравнить две папки"},
     {L"Compare the text of two files", L"Сравнить текст двух файлов"},
     {L"Disk usage", L"Использование диска"},
     {L"Compress to ZIP", L"Сжать в ZIP"},

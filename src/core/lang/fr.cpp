@@ -145,7 +145,7 @@ const Translation kFrench[] = {
     {L"unreadable", L"illisible"},
     {L"without {0} unreadable {0:folder|folders}", L"sans {0} {0:dossier illisible|dossiers illisibles}"},
     // ui/compare_window.cpp
-    {L"Compare and synchronize folders", L"Comparer et synchroniser des dossiers"},
+    {L"Compare folders", L"Comparer des dossiers"},
     {L"Compare", L"Comparer"},
     {L"Include subfolders", L"Inclure les sous-dossiers"},
     {L"Compare the content", L"Comparer le contenu"},
@@ -254,7 +254,7 @@ const Translation kFrench[] = {
     // ui/main_window.cpp
     {L"Search for files", L"Rechercher des fichiers"},
     {L"Rename multiple files", L"Renommer plusieurs fichiers"},
-    {L"Compare and synchronize the two folders", L"Comparer et synchroniser les deux dossiers"},
+    {L"Compare the two folders", L"Comparer les deux dossiers"},
     {L"Compare the text of two files", L"Comparer le texte de deux fichiers"},
     {L"Disk usage", L"Utilisation du disque"},
     {L"Compress to ZIP", L"Compresser en ZIP"},

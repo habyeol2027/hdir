@@ -145,7 +145,7 @@ const Translation kMongolian[] = {
     {L"unreadable", L"уншигдахгүй"},
     {L"without {0} unreadable {0:folder|folders}", L"уншигдахгүй {0} хавтсыг оруулаагүй"},
     // ui/compare_window.cpp
-    {L"Compare and synchronize folders", L"Хавтас харьцуулах ба синхрончлох"},
+    {L"Compare folders", L"Хавтас харьцуулах"},
     {L"Compare", L"Харьцуулах"},
     {L"Include subfolders", L"Дэд хавтсыг оруулах"},
     {L"Compare the content", L"Агуулгыг харьцуулах"},
@@ -254,7 +254,7 @@ const Translation kMongolian[] = {
     // ui/main_window.cpp
     {L"Search for files", L"Файл хайх"},
     {L"Rename multiple files", L"Олон файлын нэр солих"},
-    {L"Compare and synchronize the two folders", L"Хоёр хавтсыг харьцуулж синхрончлох"},
+    {L"Compare the two folders", L"Хоёр хавтсыг харьцуулах"},
     {L"Compare the text of two files", L"Хоёр файлын текстийг харьцуулах"},
     {L"Disk usage", L"Дискний ашиглалт"},
     {L"Compress to ZIP", L"ZIP болгон шахах"},

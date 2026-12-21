@@ -145,7 +145,7 @@ const Translation kChineseTraditional[] = {
     {L"unreadable", L"無法讀取"},
     {L"without {0} unreadable {0:folder|folders}", L"不含 {0} 個無法讀取的資料夾"},
     // ui/compare_window.cpp
-    {L"Compare and synchronize folders", L"比較與同步資料夾"},
+    {L"Compare folders", L"比較資料夾"},
     {L"Compare", L"比較"},
     {L"Include subfolders", L"包含子資料夾"},
     {L"Compare the content", L"比較內容"},
@@ -254,7 +254,7 @@ const Translation kChineseTraditional[] = {
     // ui/main_window.cpp
     {L"Search for files", L"搜尋檔案"},
     {L"Rename multiple files", L"批次重新命名檔案"},
-    {L"Compare and synchronize the two folders", L"比較與同步兩個資料夾"},
+    {L"Compare the two folders", L"比較兩個資料夾"},
     {L"Compare the text of two files", L"比較兩個檔案的文字"},
     {L"Disk usage", L"磁碟使用量"},
     {L"Compress to ZIP", L"壓縮成 ZIP"},
