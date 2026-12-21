@@ -51,6 +51,7 @@ struct TextComparison {
     unsigned long long at = 0;  // the first byte that differs
 };
 // Text, or the text of Hangul documents. Other files are only compared byte for byte. Blocking.
+// With no right file, the left one alone: each of its lines is a row of its own, counted as equal.
 constexpr unsigned long long kMaxDiffSize = 64ull << 20;
 TextComparison CompareTexts(const std::wstring& left, const std::wstring& right, DiffOptions o, const std::atomic<bool>& cancel);
 

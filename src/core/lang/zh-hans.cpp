@@ -446,7 +446,7 @@ const Translation kChineseSimplified[] = {
     {L"Press F3 to view a file inside an archive.", L"按 F3 查看压缩文件中的文件。"},
     {L"This file is online-only. Opening it would download it, so there is no preview.", L"此文件仅联机可用。打开会下载该文件，因此不提供预览。"},
     {L"There are no files to rename.", L"没有可重命名的文件。"},
-    {L"Select two files to compare.", L"请选择两个要比较的文件。"},
+    {L"Select only two files to compare.", L"请只选择两个要比较的文件。"},
     {L"Select a file to compare.", L"请选择要比较的文件。"},
     {L"Compress {0} {0:item|items} to this ZIP file:", L"将 {0} 个项目压缩到此 ZIP 文件："},
     {L"Compress", L"压缩"},

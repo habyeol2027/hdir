@@ -879,7 +879,7 @@ public:
     DiffWindow(const std::wstring& l, const std::wstring& r) : left_(l), right_(r) {
         all_.push_back(this);
         Create(1160, 720);
-        if (!l.empty() && !r.empty()) Compare();
+        if (!l.empty()) Compare();
         else Status(Tr(L"Choose the two files, then press 'Compare'."));
     }
     ~DiffWindow() override {
@@ -906,7 +906,7 @@ public:
 private:
     HWND Body() const override { return view_.hwnd(); }
     std::wstring Title() const override {
-        return (dirty_ ? L"* " : L"") + (shownL_.empty() && !running_ ? std::wstring(Tr(L"Compare text")) : LeafName(left_) + L" ↔ " + LeafName(right_));
+        return (dirty_ ? L"* " : L"") + (shownL_.empty() && !running_ ? std::wstring(Tr(L"Compare text")) : LeafName(left_) + (right_.empty() ? L"" : L" ↔ " + LeafName(right_)));
     }
     void Relabel() override {
         if (running_) return;
@@ -1006,13 +1006,13 @@ private:
 
     void Compare() {
         std::wstring l = TextOf(leftE_), r = TextOf(rightE_);
-        if (l.empty() || r.empty()) return Status(Tr(L"Choose the two files to compare."), true);
-        if (MayClose()) Run(l, r);
+        if (l.empty()) return Status(Tr(L"Choose the two files to compare."), true);
+        if (MayClose()) Run(l, r);  // with no right file, the left one alone
     }
     void Run(const std::wstring& l, const std::wstring& r) {
         view_.Lock(true);
         left_ = NormalizePath(l, ParentPath(left_));
-        right_ = NormalizePath(r, ParentPath(right_));
+        right_ = r.empty() ? L"" : NormalizePath(r, ParentPath(right_));
         if (stop_) *stop_ = true;
         // The same files once more, after an edit or with other options: stay at the same place.
         again_ = SamePath(left_, shownL_) && SamePath(right_, shownR_);
@@ -1047,10 +1047,24 @@ private:
         Dirty();
         shownL_ = left_;
         shownR_ = right_;
+        Alone();
         if (again_) view_.Place(cursor, top);
         else view_.First();
         Summary();
         SetFocus(view_.hwnd());
+    }
+
+    // One file alone has nothing to fold, change or copy over.
+    bool OneFile() const { return !shownL_.empty() && shownR_.empty(); }
+    void Alone() {
+        const bool one = OneFile();
+        if (one && TileOn(edit_)) {
+            SetTileOn(edit_, false);
+            view_.SetEdit(false);
+        }
+        view_.Fold(!one && TileOn(only_) && !TileOn(edit_));
+        EnableWindow(edit_, !one);
+        EnableWindow(only_, !one && !TileOn(edit_));
     }
 
     void Count() {
@@ -1175,6 +1189,7 @@ private:
         EnableWindow(prev_, some);
         EnableWindow(next_, some);
         if (!c.compared) return Status(view_.empty, c.bytes < 0);
+        if (OneFile()) return Status(Tr(L"Choose the two files, then press 'Compare'."));
         static const wchar_t* enc[] = {L"UTF-8", L"UTF-16 LE", L"UTF-16 BE", L"CP949"};
         std::wstring s;
         if (!some) {
