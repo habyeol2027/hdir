@@ -86,6 +86,7 @@ protected:
     virtual bool MayClose() { return true; }
     virtual void Edited(int id) { (void)id; }
     virtual bool Shortcut(WPARAM key) { (void)key; return false; }  // with Ctrl, wherever the keyboard is; true: handled
+    virtual bool FunctionKey(WPARAM key) { (void)key; return false; }  // F1 to F24 without Ctrl or Alt, wherever the keyboard is
     virtual void Message(UINT m, WPARAM w, LPARAM l) { (void)m; (void)w; (void)l; }  // WM_APP.. and WM_TIMER
 
     HWND Label(core::Msg text);

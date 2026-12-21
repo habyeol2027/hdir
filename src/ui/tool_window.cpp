@@ -300,6 +300,8 @@ bool ToolWindow::Translate(MSG* m) {
         if (m->hwnd == h || IsChild(h, m->hwnd)) {
             if (m->message == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_MENU) >= 0 &&
                 ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->Shortcut(m->wParam)) return true;
+            if (m->message == WM_KEYDOWN && m->wParam >= VK_F1 && m->wParam <= VK_F24 && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0 &&
+                ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->FunctionKey(m->wParam)) return true;
             return IsDialogMessageW(h, m) != 0;
         }
     return false;

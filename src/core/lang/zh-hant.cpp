@@ -212,7 +212,7 @@ const Translation kChineseTraditional[] = {
     {L"{0} {0:difference|differences}", L"{0} 處差異"},
     {L"lines changed: {0}, only left: {1}, only right: {2}", L"變更的行：{0}，僅左側：{1}，僅右側：{2}"},
     {L"HWP document", L"HWP 文件"},
-    {L"Click ← →: copy the line, ×: remove it, Alt+← / Alt+→: the whole difference, Ctrl+Z: undo, F3: next", L"按一下 ← →：複製該行，×：刪除該行，Alt+← / Alt+→：整處差異，Ctrl+Z：復原，F3：下一處"},
+    {L"Click ← →: copy the line, ×: remove it, Ctrl+L / Ctrl+R: copy to the left / right, Ctrl+D: remove, Ctrl+N / Ctrl+P: next / previous, Ctrl+Z: undo", L"按一下 ← →：複製該行，×：刪除該行，Ctrl+L / Ctrl+R：複製到左邊 / 右邊，Ctrl+D：刪除，Ctrl+N / Ctrl+P：下一處 / 上一處，Ctrl+Z：復原"},
     {L"Save left", L"儲存左側"},
     {L"Save right", L"儲存右側"},
     {L"Not saved yet", L"尚未儲存"},
