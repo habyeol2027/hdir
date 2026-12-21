@@ -505,6 +505,7 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
             else Round(dc, c, bg, t.border);
         } else if (i == cursor_) Round(dc, c, bg, active_ ? t.accent : t.border, 3);
         else if (bg != t.surface) Fill(dc, c, bg);
+        if (e.marked && i != drop_) SelBar(dc, c, active_);
 
         int mid = (c.left + c.right) / 2, y = c.top + S(3);
         const Thumb* th = at[i - first] < 0 ? nullptr : thumbs[at[i - first]];
@@ -532,8 +533,8 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
             Text(dc, std::wstring(1, mark), m, k, mark == L'●' ? g.font : g.bold, DT_CENTER);
         }
         RECT r{c.left + S(2), y + side + S(2), c.right - S(2), c.bottom};
-        HGDIOBJ f = SelectObject(dc, e.marked ? g.bold : g.font);
-        SetTextColor(dc, white ? RGB(255, 255, 255) : e.marked && !Classic() ? t.accent : e.isHidden() ? t.dim : t.text);
+        HGDIOBJ f = SelectObject(dc, g.font);
+        SetTextColor(dc, white ? RGB(255, 255, 255) : e.isHidden() ? t.dim : t.text);
         DrawTextW(dc, e.name.c_str(), (int)e.name.size(), &r, DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS | DT_NOPREFIX);
         SelectObject(dc, f);
     }
@@ -600,6 +601,7 @@ void FileList::Paint() {
             else Round(p.dc, row, bg, t.border);
         } else if (i == cursor_) Round(p.dc, row, bg == t.surface && !active_ ? t.surface : bg, active_ ? t.accent : t.border, 3);
         else if (bg != t.surface) Fill(p.dc, row, bg);
+        if (e.marked && i != drop_) SelBar(p.dc, row, active_);
 
         int icon = IconFor(e);
         if (g.icons) {
@@ -607,7 +609,7 @@ void FileList::Paint() {
             ImageList_DrawEx(g.icons, icon, p.dc, x0, y + (rh - ih) / 2, 0, 0, CLR_NONE, bg,
                              ILD_TRANSPARENT | (e.isHidden() ? ILD_BLEND50 : 0));  // faded towards the row colour
         }
-        COLORREF c = white ? RGB(255, 255, 255) : e.marked && !Classic() ? t.accent : e.isHidden() ? t.dim : t.text;
+        COLORREF c = white ? RGB(255, 255, 255) : e.isHidden() ? t.dim : t.text;
         const COLORREF dim = white ? RGB(255, 255, 255) : t.dim;
         int nameEnd = xSize - S(6);
         if ((allNew_ || !git_.empty()) && !e.isParent()) {
@@ -616,7 +618,7 @@ void FileList::Paint() {
             if (wchar_t mark = GitMark(e, k))
                 Text(p.dc, std::wstring(1, mark), {nameEnd, y, nameEnd + S(16), y + rh}, k, mark == L'●' ? g.font : g.bold, DT_CENTER);
         }
-        Text(p.dc, e.name, {x0 + iw + S(8), y, nameEnd, y + rh}, c, e.marked ? g.bold : g.font);
+        Text(p.dc, e.name, {x0 + iw + S(8), y, nameEnd, y + rh}, c, g.font);  // the colours say enough
         if (e.isParent()) continue;
         if (e.sizing == core::Entry::Counting) Text(p.dc, L"…", {xSize, y, sizeEnd, y + rh}, dim, g.font, DT_RIGHT);
         else if (!e.isDir() || e.sizing == core::Entry::Known) Text(p.dc, core::FormatSize(e.size), {xSize, y, sizeEnd, y + rh}, dim, g.font, DT_RIGHT);

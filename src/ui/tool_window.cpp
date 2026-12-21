@@ -121,6 +121,7 @@ void Grid::Paint() {
         } else if (mark && r == cursor_) Round(p.dc, line, bg, focused ? t.accent : t.border, 3);
         else if (back) for (size_t c = 0; c < columns.size(); ++c) Fill(p.dc, {x[c], y, c + 1 < columns.size() ? x[c + 1] : p.rc.right, y + RowH()}, back(r, (int)c));
         else if (mark ? on : r == cursor_) Fill(p.dc, {0, y, p.rc.right, y + RowH()}, SelBack(focused));
+        if (mark && on && !back) SelBar(p.dc, line, focused);
         for (size_t c = 0; c < columns.size(); ++c) {
             if (columns[c].off) continue;
             RECT q = cell((int)c, y, RowH());
@@ -153,7 +154,7 @@ void Grid::Paint() {
                 Text(p.dc, s, {q.left + w, y, q.right, y + RowH()}, t.dim, g.font, DT_RIGHT);
                 continue;
             }
-            COLORREF ink = white ? RGB(255, 255, 255) : color ? color(r, (int)c) : c ? t.dim : on && !Classic() ? t.accent : t.text;
+            COLORREF ink = white ? RGB(255, 255, 255) : color ? color(r, (int)c) : c ? t.dim : t.text;
             Text(p.dc, text(r, (int)c), q, ink, g.font, columns[c].align);
         }
         if (back && r == cursor_)

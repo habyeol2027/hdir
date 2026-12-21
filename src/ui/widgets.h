@@ -34,6 +34,10 @@ inline COLORREF SelBack(bool focused) {
     return Classic() ? (focused ? g.th.accent : g.th.window) : focused ? g.th.accentBg : g.th.inactiveBg;
 }
 inline COLORREF SelInk(bool focused, COLORREF normal) { return Classic() && focused ? RGB(255, 255, 255) : normal; }
+// The other designs mark a selected row with a bar at its left edge as well, in the accent where the focus is.
+inline void SelBar(HDC dc, const RECT& row, bool focused) {
+    if (!Classic()) Fill(dc, {row.left, row.top, row.left + S(3), row.bottom}, focused ? g.th.accent : g.th.dim);
+}
 void Round(HDC dc, const RECT& r, COLORREF fill, COLORREF line, int radius = 4);
 void Text(HDC dc, const std::wstring& s, RECT r, COLORREF c, HFONT f, UINT fmt = DT_LEFT);
 // The edges of the classic design, inside r: raised like a button or sunken like a field. thin: one line on each side, else two.
