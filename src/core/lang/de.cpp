@@ -736,6 +736,8 @@ const Translation kGerman[] = {
     {L"Left folder", L"Linker Ordner"},
     {L"Right folder", L"Rechter Ordner"},
     {L"Choose a folder to compare", L"Ordner zum Vergleichen wählen"},
+    // ui/file_list.cpp
+    {L"Usual column widths", L"Übliche Spaltenbreiten"},
 };
 const size_t kGermanCount = std::size(kGerman);
 

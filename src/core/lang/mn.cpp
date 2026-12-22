@@ -736,6 +736,8 @@ const Translation kMongolian[] = {
     {L"Left folder", L"Зүүн хавтас"},
     {L"Right folder", L"Баруун хавтас"},
     {L"Choose a folder to compare", L"Харьцуулах хавтас сонгох"},
+    // ui/file_list.cpp
+    {L"Usual column widths", L"Баганын ердийн өргөн"},
 };
 const size_t kMongolianCount = std::size(kMongolian);
 

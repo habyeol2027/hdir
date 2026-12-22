@@ -736,6 +736,8 @@ const Translation kRussian[] = {
     {L"Left folder", L"Левая папка"},
     {L"Right folder", L"Правая папка"},
     {L"Choose a folder to compare", L"Выбрать папку для сравнения"},
+    // ui/file_list.cpp
+    {L"Usual column widths", L"Обычная ширина столбцов"},
 };
 const size_t kRussianCount = std::size(kRussian);
 

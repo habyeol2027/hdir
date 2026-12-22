@@ -481,6 +481,58 @@ static std::wstring DateText(const FILETIME& ft) {
     return b;
 }
 
+// As Paint lays them out: the name after the icon, with room for the mark of Git; the size to the right; the date to
+// the left. A column is never narrower than its heading.
+int FileList::Wanted(core::ColumnWidths::Line line) const {
+    using W = core::ColumnWidths;
+    HDC dc = GetDC(hwnd_);
+    HGDIOBJ old = SelectObject(dc, g.font);
+    auto width = [&](const std::wstring& s) {
+        SIZE z{};
+        GetTextExtentPoint32W(dc, s.c_str(), (int)s.size(), &z);
+        return (int)z.cx;
+    };
+    int most = 0;
+    bool any = false;
+    for (auto& e : items_) {
+        std::wstring s;
+        if (line == W::NameEnd) s = e.name;
+        else if (e.isParent()) continue;
+        else if (line == W::SizeEnd) { if (!e.isDir() || e.sizing == core::Entry::Known) s = core::FormatSize(e.size); }
+        else if (e.place == core::Entry::Folder) s = DateText(e.mtime);
+        if (s.empty()) continue;
+        any = true;
+        most = std::max(most, width(s));
+    }
+    const SortBy by = line == W::NameEnd ? (sort.by == SortBy::Ext ? SortBy::Ext : SortBy::Name) : line == W::SizeEnd ? SortBy::Size : SortBy::Date;
+    std::wstring head = line == W::NameEnd ? (by == SortBy::Ext ? Tr(L"Name (by extension)") : Tr(L"Name")) : line == W::SizeEnd ? Tr(L"Size") : Tr(L"Date modified");
+    if (sort.by == by) head += L" ↑";
+    const int heading = width(head);
+    SelectObject(dc, old);
+    ReleaseDC(hwnd_, dc);
+    if (!any) return 0;
+    const int pad = S(10);
+    int need = 0;
+    if (line == W::NameEnd) {
+        int iw = 16, ih = 16;
+        if (g.icons) ImageList_GetIconSize(g.icons, &iw, &ih);
+        need = std::max(pad + iw + S(8) + most + S(6) + ((allNew_ || !git_.empty()) ? S(18) : 0), pad + heading + pad);
+    } else {
+        need = std::max(most, heading) + pad + S(8);
+    }
+    return MulDiv(need, 96, (int)g.dpi) + 1;
+}
+
+void FileList::HeadMenu(POINT screen) {
+    HMENU m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING, 1, Tr(L"Usual column widths"));
+    int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, screen.x, screen.y, 0, hwnd_, nullptr);
+    DestroyMenu(m);
+    if (id != 1) return;
+    columns = {};
+    MetricsChanged();
+}
+
 wchar_t FileList::GitMark(const core::Entry& e, COLORREF& c) const {
     const Theme& t = g.th;
     if (e.isParent()) return 0;
@@ -735,7 +787,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             } else {
                 POINT c = p;
                 ScreenToClient(hwnd_, &c);
-                if (c.y >= 0 && c.y < HeadH()) return 0;
+                if (c.y >= 0 && c.y < HeadH()) { HeadMenu(p); return 0; }
                 i = HitRow(c.x, c.y);
             }
             bool background = i < 0 || i >= (int)items_.size() || items_[i].isParent();
@@ -922,8 +974,8 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             if (int i = HitRow(GET_X_LPARAM(l), GET_Y_LPARAM(l)); i >= 0 && onOpenTab) onOpenTab(i);
             return 0;
         case WM_LBUTTONDBLCLK: {
-            if (HeadLine(GET_X_LPARAM(l), GET_Y_LPARAM(l))) {  // back to the usual widths
-                columns = {};
+            if (auto line = HeadLine(GET_X_LPARAM(l), GET_Y_LPARAM(l))) {  // that column fitted to what it shows
+                columns = columns.Fit(line, Wanted(line));
                 MetricsChanged();
                 return 0;
             }
