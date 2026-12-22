@@ -5,6 +5,7 @@
 #include "core/columns.h"
 #include "core/dir_listing.h"
 #include "core/network.h"
+#include "core/path_complete.h"
 #include "core/path_util.h"
 #include "core/settings.h"
 
@@ -37,8 +38,28 @@ static void TestColumns() {
     CHECK(is(c.Drag(W::NameEnd, 0, 600), 0, 76, 124) && is(c.Drag(W::None, 50, 600), 0, 76, 124));
 }
 
+// Tab in the path bar, as in cmd.
+static void TestComplete() {
+    auto w = WordAt(L"a", 1);
+    CHECK(w.start == 0 && w.dir.empty() && w.prefix == L"a");
+    w = WordAt(L"notepad 2024\\ab", 15);
+    CHECK(w.start == 8 && w.dir == L"2024\\" && w.prefix == L"ab");
+    w = WordAt(L"\"C:\\Program Files\\Com", 21);  // a space inside quotes does not end the word
+    CHECK(w.start == 0 && w.dir == L"C:\\Program Files\\" && w.prefix == L"Com");
+    w = WordAt(L"copy a b.txt", 6);  // only what is before the caret
+    CHECK(w.start == 5 && w.prefix == L"a");
+    CHECK(WordAt(L"C:Win", 5).dir == L"C:" && WordAt(L"C:Win", 5).prefix == L"Win" && WordAt(L"x ", 2).prefix.empty());
+    std::vector<std::wstring> names{L"..", L"a.txt", L"B", L"a (2).txt", L"A2", L"b.txt", L"2024"};
+    CHECK(Matches(names, L"a") == std::vector<std::wstring>({L"a (2).txt", L"a.txt", L"A2"}));
+    CHECK(Matches(names, L"B") == std::vector<std::wstring>({L"B", L"b.txt"}) && Matches(names, L"zz").empty());
+    CHECK(Matches(names, L"").size() == 6 && Matches(names, L"")[0] == L"2024");
+    CHECK(CompletedWord(L"", L"a.txt") == L"a.txt" && CompletedWord(L"", L"a (2).txt") == L"\"a (2).txt\"");
+    CHECK(CompletedWord(L"C:\\Program Files\\", L"x") == L"\"C:\\Program Files\\x\"" && CompletedWord(L"d\\", L"a&b") == L"\"d\\a&b\"");
+}
+
 int wmain() {
     TestColumns();
+    TestComplete();
     // Paths
     CHECK(NormalizePath(L"c:") == L"C:\\");
     CHECK(NormalizePath(L" \"c:/ws/cpp/\" ") == L"C:\\ws\\cpp");

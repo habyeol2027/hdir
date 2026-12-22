@@ -699,6 +699,9 @@ const Translation kJapanese[] = {
     {L"The search was stopped.", L"検索を中止しました。"},
     {L"Not found any more: {0}", L"これ以上見つかりません: {0}"},
     // core/shortcuts.cpp, ui/shortcut_window.cpp
+    {L"Path bar", L"パス バー"},
+    {L"Complete the name", L"名前を補完"},
+    {L"The name before", L"前の名前"},
     {L"Switch panel", L"パネルの切り替え"},
     {L"Previous panel", L"前のパネル"},
     {L"Panel by number", L"番号でパネルを選択"},

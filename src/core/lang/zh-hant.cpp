@@ -699,6 +699,9 @@ const Translation kChineseTraditional[] = {
     {L"The search was stopped.", L"尋找已停止。"},
     {L"Not found any more: {0}", L"沒有更多結果：{0}"},
     // core/shortcuts.cpp, ui/shortcut_window.cpp
+    {L"Path bar", L"路徑列"},
+    {L"Complete the name", L"補全名稱"},
+    {L"The name before", L"上一個名稱"},
     {L"Switch panel", L"切換面板"},
     {L"Previous panel", L"上一個面板"},
     {L"Panel by number", L"依編號選擇面板"},

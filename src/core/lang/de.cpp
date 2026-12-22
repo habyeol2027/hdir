@@ -699,6 +699,9 @@ const Translation kGerman[] = {
     {L"The search was stopped.", L"Die Suche wurde angehalten."},
     {L"Not found any more: {0}", L"Keine weiteren Treffer: {0}"},
     // core/shortcuts.cpp, ui/shortcut_window.cpp
+    {L"Path bar", L"Pfadleiste"},
+    {L"Complete the name", L"Namen vervollständigen"},
+    {L"The name before", L"Vorheriger Name"},
     {L"Switch panel", L"Bereich wechseln"},
     {L"Previous panel", L"Vorheriger Bereich"},
     {L"Panel by number", L"Bereich nach Nummer"},

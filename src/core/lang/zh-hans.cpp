@@ -699,6 +699,9 @@ const Translation kChineseSimplified[] = {
     {L"The search was stopped.", L"查找已停止。"},
     {L"Not found any more: {0}", L"没有更多结果：{0}"},
     // core/shortcuts.cpp, ui/shortcut_window.cpp
+    {L"Path bar", L"路径栏"},
+    {L"Complete the name", L"补全名称"},
+    {L"The name before", L"上一个名称"},
     {L"Switch panel", L"切换面板"},
     {L"Previous panel", L"上一个面板"},
     {L"Panel by number", L"按编号选择面板"},

@@ -10,6 +10,7 @@
 #include "core/command_line.h"
 #include "core/i18n.h"
 #include "core/network.h"
+#include "core/path_complete.h"
 #include "core/tab_widths.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
@@ -718,6 +719,7 @@ void Panel::AskTabIcons() {
 
 void Panel::EditPath() {
     if (edit_) return;
+    completing_ = {};
     RECT c;
     GetClientRect(hwnd_, &c);
     int x = (int)btns_.Find(ID_DRIVE)->rc.right + S(8), y = TabsH() + Pad() + (BarSize(28) - S(19)) / 2;
@@ -763,8 +765,48 @@ void Panel::GoOrRun(const std::wstring& typed) {
     Go(to);
 }
 
+// As in cmd. A word with a folder in it looks in that folder; a server or an archive is only known as far as
+// the list shows it, as asking it again would make Tab wait.
+void Panel::Complete(bool back) {
+    HWND e = edit_;
+    std::wstring text(GetWindowTextLengthW(e), L'\0');
+    GetWindowTextW(e, text.data(), (int)text.size() + 1);
+    DWORD from = 0, caret = 0;
+    SendMessageW(e, EM_GETSEL, (WPARAM)&from, (LPARAM)&caret);
+    auto& c = completing_;
+    if (!c.names.empty() && text == c.text && caret == c.caret) {
+        size_t n = c.names.size();
+        c.at = (c.at + (back ? n - 1 : 1)) % n;
+    } else {
+        core::CompletionWord w = core::WordAt(text, caret);
+        std::vector<std::wstring> names;
+        const bool local = !remote() && !inArchive();
+        if (w.dir.empty() && !local) {
+            for (auto& i : list_.items()) names.push_back(i.name);
+        } else if (local) {
+            for (auto& i : core::ListDirectory(NormalizePath(w.dir, path()), {g.showHidden}).entries) names.push_back(i.name);
+        }
+        c.names = core::Matches(std::move(names), w.prefix);
+        if (c.names.empty()) return;
+        c.head = text.substr(0, w.start);
+        c.dir = w.dir;
+        c.tail = text.substr(std::min<size_t>(caret, text.size()));
+        c.at = back ? c.names.size() - 1 : 0;
+    }
+    std::wstring left = c.head + core::CompletedWord(c.dir, c.names[c.at]);
+    c.text = left + c.tail;
+    c.caret = (DWORD)left.size();
+    SetWindowTextW(e, c.text.c_str());
+    SendMessageW(e, EM_SETSEL, c.caret, c.caret);
+}
+
 LRESULT CALLBACK Panel::EditProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR d) {
     auto* self = (Panel*)d;
+    if (m == WM_KEYDOWN && w == VK_TAB && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0) {
+        self->Complete(GetKeyState(VK_SHIFT) < 0);
+        return 0;
+    }
+    if (m == WM_CHAR && w == L'\t') return 0;
     if (m == WM_KEYDOWN && (w == VK_RETURN || w == VK_ESCAPE)) {
         PostMessageW(self->hwnd_, WM_END_EDIT, w == VK_RETURN, 0);  // not from inside its own message
         return 0;

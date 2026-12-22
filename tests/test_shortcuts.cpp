@@ -33,15 +33,16 @@ static std::wstring Wide(const std::string& s) {
     return r;
 }
 
-// The keys of a sheet, each once; twice is a mistake.
+// The keys of a sheet, each once in a group; twice is a mistake. The path bar has Tab of its own.
 static std::set<std::wstring> KeysOf(const ShortcutSheet& s) {
     std::set<std::wstring> all;
     for (auto& grp : s.groups) {
+        std::set<std::wstring> mine;
         CHECK(!grp.title.empty() && !grp.lines.empty() && grp.column >= 0 && grp.column < s.columns);
         for (auto& l : grp.lines) {
             CHECK(!l.title.empty() && !l.keys.empty());
             for (auto& k : SplitKeys(l.keys.key))
-                if (!all.insert(k).second) printf("FAIL twice in a sheet: %s\n", Utf8(k).c_str()), ++fails;
+                if (all.insert(k), !mine.insert(k).second) printf("FAIL twice in a sheet: %s\n", Utf8(k).c_str()), ++fails;
         }
     }
     return all;

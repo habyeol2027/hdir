@@ -699,6 +699,9 @@ const Translation kRussian[] = {
     {L"The search was stopped.", L"Поиск остановлен."},
     {L"Not found any more: {0}", L"Больше ничего не найдено: {0}"},
     // core/shortcuts.cpp, ui/shortcut_window.cpp
+    {L"Path bar", L"Строка пути"},
+    {L"Complete the name", L"Дополнить имя"},
+    {L"The name before", L"Предыдущее имя"},
     {L"Switch panel", L"Переключить панель"},
     {L"Previous panel", L"Предыдущая панель"},
     {L"Panel by number", L"Панель по номеру"},

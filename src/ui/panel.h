@@ -152,6 +152,7 @@ private:
     void Leave();  // another tab is being opened: its path must never meet the old list
     void EndEdit(bool go);
     void GoOrRun(const std::wstring& typed);
+    void Complete(bool back);  // Tab in the path bar
     void MeasureNext();
     void StopMeasuring();
     Tab& tab() { return tabs_[tab_]; }
@@ -175,6 +176,12 @@ private:
     void SyncTree();
 
     HWND hwnd_ = nullptr, tree_ = nullptr, edit_ = nullptr, filter_ = nullptr;
+    struct Completing {  // the names that Tab goes through, while the text is the one it left
+        std::wstring head, dir, tail, text;
+        std::vector<std::wstring> names;
+        size_t at = 0;
+        DWORD caret = 0;
+    } completing_;
     UINT treeDpi_ = 0;  // the one that the font and the indent of the tree are for
     DropTarget listDrop_, treeDrop_;
     ULONG watch_ = 0;

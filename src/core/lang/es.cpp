@@ -699,6 +699,9 @@ const Translation kSpanish[] = {
     {L"The search was stopped.", L"La búsqueda se detuvo."},
     {L"Not found any more: {0}", L"No hay más coincidencias: {0}"},
     // core/shortcuts.cpp, ui/shortcut_window.cpp
+    {L"Path bar", L"Barra de ruta"},
+    {L"Complete the name", L"Completar el nombre"},
+    {L"The name before", L"Nombre anterior"},
     {L"Switch panel", L"Cambiar de panel"},
     {L"Previous panel", L"Panel anterior"},
     {L"Panel by number", L"Panel por número"},
