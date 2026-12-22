@@ -180,7 +180,7 @@ bool FileList::OnName(int i, POINT p) const {
         return p.y >= c.top + S(thumb_) + S(6) && p.x >= mid - half && p.x <= mid + half;
     }
     int x = S(10) + S(16) + S(8) - left_;
-    return p.x >= x - S(2) && p.x <= std::min<int>(x + w + S(2), Columns(c.right + S(4)).size - S(6));
+    return p.x >= x - S(2) && p.x <= std::min<int>(x + w + S(2), Columns(c.right + S(4)).right[core::ColumnWidths::Name] - S(6));
 }
 bool FileList::OnItem(int i, POINT p) const {
     if (OnName(i, p)) return true;
@@ -357,17 +357,28 @@ void FileList::Find(wchar_t c) {
 FileList::Edges FileList::Columns(int w) const {
     using W = core::ColumnWidths;
     const W& c = columns;
-    int size = S(c.size), date = S(c.date), name = c.name ? S(c.name) : std::max(S(W::kReadable), w - size - date);
-    return {name - left_, name + size - left_, name + size + date - left_};
+    int others = 0;
+    for (int k = W::Name + 1; k < W::kCols; ++k) if (c.Shows(k)) others += S(c.w[k]);
+    Edges e{};
+    int x = -left_;
+    for (int k = 0; k < W::kCols; ++k) {
+        e.left[k] = e.right[k] = x;
+        if (!c.Shows(k)) continue;
+        x += k == W::Name ? (c.w[k] ? S(c.w[k]) : std::max(S(W::kReadable), w - others)) : S(c.w[k]);
+        e.right[k] = x;
+    }
+    e.end = x;
+    return e;
 }
-core::ColumnWidths::Line FileList::HeadLine(int x, int y) const {
+int FileList::HeadLine(int x, int y) const {
     using W = core::ColumnWidths;
-    if (y < 0 || y >= HeadH()) return W::None;
+    if (y < 0 || y >= HeadH()) return -1;
     RECT r;
     GetClientRect(hwnd_, &r);
     Edges e = Columns(r.right);
-    auto at = [&](int edge) { return std::abs(x - (edge - HeadGap())) <= S(4); };
-    return at(e.end) ? W::DateEnd : at(e.date) ? W::SizeEnd : at(e.size) ? W::NameEnd : W::None;
+    for (int k = W::kCols - 1; k >= 0; --k)  // the last first: a column made very narrow leaves its end reachable
+        if (columns.Shows(k) && std::abs(x - (e.right[k] - HeadGap())) <= S(4)) return k;
+    return -1;
 }
 
 std::vector<std::wstring> FileList::Selected() const {
@@ -409,7 +420,7 @@ void FileList::BeginRename() {
     GetClientRect(hwnd_, &r);
     int text = 0, y = HeadH() + (cursor_ - top_) * RowH(), h = std::min(S(23), RowH()), x = S(10) + S(16) + S(4);
     editing_ = e.name;
-    RECT at{x, y + (RowH() - h) / 2, std::min<int>(Columns(r.right).size - S(6), r.right - S(4)), 0};
+    RECT at{x, y + (RowH() - h) / 2, std::min<int>(Columns(r.right).right[core::ColumnWidths::Name] - S(6), r.right - S(4)), 0};
     if (thumb_) {
         // Just over the name, with as many lines as that has; a longer one scrolls.
         HDC dc = GetDC(hwnd_);
@@ -481,9 +492,9 @@ static std::wstring DateText(const FILETIME& ft) {
     return b;
 }
 
-// As Paint lays them out: the name after the icon, with room for the mark of Git; the size to the right; the date to
-// the left. A column is never narrower than its heading.
-int FileList::Wanted(core::ColumnWidths::Line line) const {
+// As Paint lays them out: the name after the icon, with room for the mark of Git; the size to the right; the others
+// to the left. A column is never narrower than its heading.
+int FileList::Wanted(int col) const {
     using W = core::ColumnWidths;
     HDC dc = GetDC(hwnd_);
     HGDIOBJ old = SelectObject(dc, g.font);
@@ -495,25 +506,18 @@ int FileList::Wanted(core::ColumnWidths::Line line) const {
     int most = 0;
     bool any = false;
     for (auto& e : items_) {
-        std::wstring s;
-        if (line == W::NameEnd) s = e.name;
-        else if (e.isParent()) continue;
-        else if (line == W::SizeEnd) { if (!e.isDir() || e.sizing == core::Entry::Known) s = core::FormatSize(e.size); }
-        else if (e.place == core::Entry::Folder) s = DateText(e.mtime);
+        std::wstring s = col == W::Name ? e.name : CellText(e, col);
         if (s.empty()) continue;
         any = true;
         most = std::max(most, width(s));
     }
-    const SortBy by = line == W::NameEnd ? (sort.by == SortBy::Ext ? SortBy::Ext : SortBy::Name) : line == W::SizeEnd ? SortBy::Size : SortBy::Date;
-    std::wstring head = line == W::NameEnd ? (by == SortBy::Ext ? Tr(L"Name (by extension)") : Tr(L"Name")) : line == W::SizeEnd ? Tr(L"Size") : Tr(L"Date modified");
-    if (sort.by == by) head += L" ↑";
-    const int heading = width(head);
+    const int heading = width(HeadText(col) + (sort.by == SortOf(col) ? L"" : L" \u2191"));  // with room for the arrow
     SelectObject(dc, old);
     ReleaseDC(hwnd_, dc);
     if (!any) return 0;
     const int pad = S(10);
     int need = 0;
-    if (line == W::NameEnd) {
+    if (col == W::Name) {
         int iw = 16, ih = 16;
         if (g.icons) ImageList_GetIconSize(g.icons, &iw, &ih);
         need = std::max(pad + iw + S(8) + most + S(6) + ((allNew_ || !git_.empty()) ? S(18) : 0), pad + heading + pad);
@@ -523,13 +527,57 @@ int FileList::Wanted(core::ColumnWidths::Line line) const {
     return MulDiv(need, 96, (int)g.dpi) + 1;
 }
 
+std::wstring FileList::CellText(const core::Entry& e, int col) const {
+    using W = core::ColumnWidths;
+    if (e.isParent()) return L"";
+    switch (col) {
+        case W::Size:
+            if (e.sizing == core::Entry::Counting) return L"\u2026";
+            return !e.isDir() || e.sizing == core::Entry::Known ? core::FormatSize(e.size) : L"";
+        case W::Date: return e.place == core::Entry::Folder ? DateText(e.mtime) : L"";
+        case W::Created: return e.place == core::Entry::Folder && (e.ctime.dwLowDateTime || e.ctime.dwHighDateTime) ? DateText(e.ctime) : L"";
+        case W::Type: return e.place == core::Entry::Folder ? core::TypeName(e) : L"";
+        case W::Attr: return e.place == core::Entry::Folder ? core::AttrText(e.attr) : L"";
+    }
+    return L"";
+}
+
+core::SortBy FileList::SortOf(int col) const {
+    using W = core::ColumnWidths;
+    switch (col) {
+        case W::Type: return SortBy::Type;
+        case W::Size: return SortBy::Size;
+        case W::Date: return SortBy::Date;
+        case W::Created: return SortBy::Created;
+        case W::Attr: return SortBy::Attr;
+    }
+    return sort.by == SortBy::Ext ? SortBy::Ext : SortBy::Name;
+}
+
+std::wstring FileList::HeadText(int col) const {
+    using W = core::ColumnWidths;
+    static const core::Msg kTitles[W::kCols] = {core::Mark(L"Name"), core::Mark(L"Type"), core::Mark(L"Size"), core::Mark(L"Date modified"),
+                                                 core::Mark(L"Date created"), core::Mark(L"Attributes")};
+    std::wstring s = col == W::Name && sort.by == SortBy::Ext ? Tr(L"Name (by extension)") : Tr(kTitles[col]);
+    if (sort.by == SortOf(col)) s += sort.desc ? L" \u2193" : L" \u2191";
+    return s;
+}
+
+// The columns to show, as in the Explorer, and the usual widths.
 void FileList::HeadMenu(POINT screen) {
+    using W = core::ColumnWidths;
+    const std::pair<int, core::Msg> kChoices[] = {{W::Type, core::Mark(L"Type")}, {W::Size, core::Mark(L"Size")}, {W::Date, core::Mark(L"Date modified")},
+                                                  {W::Created, core::Mark(L"Date created")}, {W::Attr, core::Mark(L"Attributes")}};
+    enum { USUAL = 100 };
     HMENU m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING, 1, Tr(L"Usual column widths"));
+    for (auto& [col, title] : kChoices) AppendMenuW(m, MF_STRING | (columns.Shows(col) ? MF_CHECKED : 0), 1 + col, Tr(title));
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, USUAL, Tr(L"Usual column widths"));
     int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, screen.x, screen.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
-    if (id != 1) return;
-    columns = {};
+    if (id == USUAL) columns = columns.Usual();
+    else if (id > 1 && id <= W::kCols) columns.Show(id - 1, !columns.Shows(id - 1));
+    else return;
     MetricsChanged();
 }
 
@@ -620,32 +668,32 @@ void FileList::Paint() {
     Painter p(hwnd_);
     const Theme& t = g.th;
     int w = p.rc.right, rh = RowH(), hh = HeadH();
-    auto [xSize, xDate, xEnd] = Columns(w);
+    using W = core::ColumnWidths;
+    const Edges ed = Columns(w);
+    const int xSize = ed.right[W::Name], xEnd = ed.end;
     Fill(p.dc, p.rc, drop_ == DropAll ? t.hover : t.surface);
 
     if (Classic()) {  // a raised button for each heading
-        int edges[] = {0, xSize - HeadGap(), xDate - HeadGap(), xEnd - HeadGap(), std::max(w, (int)xEnd - HeadGap() + 1)};
-        for (int i = 0; i + 1 < 5; ++i) {
-            RECT b{edges[i], 0, edges[i + 1], HeadH()};
-            if (b.right <= b.left) continue;
-            Fill(p.dc, b, t.window);
-            Bevel(p.dc, b, true, true);
-        }
+        int from = 0;
+        auto button = [&](int to) {
+            RECT b{from, 0, to, HeadH()};
+            if (b.right > b.left) { Fill(p.dc, b, t.window); Bevel(p.dc, b, true, true); }
+            from = to;
+        };
+        for (int k = 0; k < W::kCols; ++k) if (columns.Shows(k)) button(ed.right[k] - HeadGap());
+        button(std::max(w, (int)xEnd - HeadGap() + 1));
     }
-    auto head = [&](const wchar_t* s, RECT r, SortBy by, UINT fmt) {
-        std::wstring x = s;
-        if (sort.by == by) x += sort.desc ? L" ↓" : L" ↑";
-        Text(p.dc, x, r, sort.by == by ? t.text : t.dim, g.font, fmt);
-    };
-    const int pad = S(10), sizeEnd = xDate - pad, dateEnd = xEnd - pad, x0 = pad - left_;
-    head(sort.by == SortBy::Ext ? Tr(L"Name (by extension)") : Tr(L"Name"), {x0, 0, xSize - pad, hh},
-         sort.by == SortBy::Ext ? SortBy::Ext : SortBy::Name, DT_LEFT);
-    head(Tr(L"Size"), {xSize, 0, sizeEnd, hh}, SortBy::Size, DT_RIGHT);
-    head(Tr(L"Date modified"), {xDate, 0, dateEnd, hh}, SortBy::Date, DT_LEFT);
+    const int pad = S(10), x0 = pad - left_;
+    auto align = [](int k) -> UINT { return k == W::Size ? DT_RIGHT : DT_LEFT; };
+    for (int k = 0; k < W::kCols; ++k) {
+        if (!columns.Shows(k)) continue;
+        RECT r{k == W::Name ? x0 : ed.left[k], 0, ed.right[k] - pad, hh};
+        Text(p.dc, HeadText(k), r, sort.by == SortOf(k) ? t.text : t.dim, g.font, align(k));
+    }
     if (!Classic()) {
         Fill(p.dc, {0, hh - 1, w, hh}, t.border);
         auto line = [&](int x) { Fill(p.dc, {x - HeadGap(), S(5), x - HeadGap() + std::max(1, S(1)), hh - S(5)}, t.border); };
-        for (int x : {xSize, xDate, xEnd}) line(x);
+        for (int k = 0; k < W::kCols; ++k) if (columns.Shows(k)) line(ed.right[k]);
     }
 
     if (items_.empty()) {
@@ -696,9 +744,11 @@ void FileList::Paint() {
         }
         Text(p.dc, e.name, {x0 + iw + S(8), y, nameEnd, y + rh}, c, g.font);  // the colours say enough
         if (e.isParent()) continue;
-        if (e.sizing == core::Entry::Counting) Text(p.dc, L"…", {xSize, y, sizeEnd, y + rh}, dim, g.font, DT_RIGHT);
-        else if (!e.isDir() || e.sizing == core::Entry::Known) Text(p.dc, core::FormatSize(e.size), {xSize, y, sizeEnd, y + rh}, dim, g.font, DT_RIGHT);
-        if (e.place == core::Entry::Folder) Text(p.dc, DateText(e.mtime), {xDate, y, dateEnd, y + rh}, dim, g.font);
+        for (int k = W::Name + 1; k < W::kCols; ++k) {
+            if (!columns.Shows(k) || ed.right[k] <= 0 || ed.left[k] >= w) continue;  // out of view when scrolled
+            std::wstring s = CellText(e, k);
+            if (!s.empty()) Text(p.dc, s, {ed.left[k], y, ed.right[k] - pad, y + rh}, dim, g.font, align(k));
+        }
     }
     PaintBand(p.dc, p.rc);
 }
@@ -798,17 +848,17 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             POINT c;
             GetCursorPos(&c);
             ScreenToClient(hwnd_, &c);
-            if (LOWORD(l) != HTCLIENT || !HeadLine(c.x, c.y)) break;
+            if (LOWORD(l) != HTCLIENT || HeadLine(c.x, c.y) < 0) break;
             SetCursor(LoadCursorW(nullptr, IDC_SIZEWE));
             return TRUE;
         }
-        case WM_CAPTURECHANGED: sizing_ = core::ColumnWidths::None; EndBand(true); if (right_.from >= 0) EndRight(false); return 0;
+        case WM_CAPTURECHANGED: sizing_ = -1; EndBand(true); if (right_.from >= 0) EndRight(false); return 0;
         case WM_RBUTTONUP:
             if (right_.from < 0) break;  // the menu, from Windows
             EndRight(true);
             return 0;
         case WM_LBUTTONUP:
-            if (sizing_) { ReleaseCapture(); return 0; }
+            if (sizing_ >= 0) { ReleaseCapture(); return 0; }
             pressed_ = false;
             EndBand(true);
             if (clearOnUp_) { clearOnUp_ = false; ClearMarks(); Changed(); }
@@ -853,7 +903,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             activating_ = GetActiveWindow() != GetAncestor(hwnd_, GA_ROOT);
             break;
         case WM_MOUSEMOVE: {
-            if (sizing_) {
+            if (sizing_ >= 0) {
                 columns = sizedFrom_.Drag(sizing_, MulDiv(GET_X_LPARAM(l) - press_.x, 96, (int)g.dpi), sizedIn_);
                 MetricsChanged();
                 return 0;
@@ -916,7 +966,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 if (m != WM_LBUTTONDOWN || !onSort) return 0;
                 RECT r;
                 GetClientRect(hwnd_, &r);
-                if (auto line = HeadLine(x, y)) {
+                if (int line = HeadLine(x, y); line >= 0) {
                     sizing_ = line;
                     sizedFrom_ = columns;
                     press_ = {x, y};
@@ -926,9 +976,8 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
                 }
                 Edges e = Columns(r.right);
                 x += HeadGap();
-                if (x < e.size) onSort(SortBy::Name);
-                else if (x < e.date) onSort(SortBy::Size);
-                else if (x < e.end) onSort(SortBy::Date);
+                for (int k = 0; k < core::ColumnWidths::kCols; ++k)
+                    if (columns.Shows(k) && x >= e.left[k] && x < e.right[k]) { onSort(k == core::ColumnWidths::Name ? SortBy::Name : SortOf(k)); break; }
                 return 0;
             }
             int i = HitRow(x, y);
@@ -974,7 +1023,7 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
             if (int i = HitRow(GET_X_LPARAM(l), GET_Y_LPARAM(l)); i >= 0 && onOpenTab) onOpenTab(i);
             return 0;
         case WM_LBUTTONDBLCLK: {
-            if (auto line = HeadLine(GET_X_LPARAM(l), GET_Y_LPARAM(l))) {  // that column fitted to what it shows
+            if (int line = HeadLine(GET_X_LPARAM(l), GET_Y_LPARAM(l)); line >= 0) {  // that column fitted to what it shows
                 columns = columns.Fit(line, Wanted(line));
                 MetricsChanged();
                 return 0;

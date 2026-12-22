@@ -775,6 +775,10 @@ const Translation kRussian[] = {
     {L"{0} {0:file matches|files match}", L"Совпало: {0} {0:файл|файла|файлов}"},
     {L"{0} {0:file|files}, {1}", L"{0} {0:файл|файла|файлов}, {1}"},
     {L"{0} {0:matches|match}", L"совпало: {0}"},
+    // ui/file_list.cpp
+    {L"Type", L"Тип"},
+    {L"Date created", L"Дата создания"},
+    {L"Attributes", L"Атрибуты"},
 };
 const size_t kRussianCount = std::size(kRussian);
 

@@ -24,24 +24,62 @@ static void Touch(const std::wstring& p, int bytes) {
 
 static void TestColumns() {
     using W = ColumnWidths;
-    auto is = [](W w, int name, int size, int date) { return w.name == name && w.size == size && w.date == date; };
+    auto is = [](W w, int name, int size, int date) { return w.w[W::Name] == name && w.w[W::Size] == size && w.w[W::Date] == date; };
+    auto make = [](int size, int date, int name) { W w; w.w[W::Size] = size; w.w[W::Date] = date; w.w[W::Name] = name; return w; };
     W c;
     CHECK(is(c.In(600), 400, 76, 124) && c.In(600).Total() == 600);  // fills the list
     CHECK(is(c.In(200), 180, 76, 124) && c.In(200).Total() == 380);  // a narrow one scrolls
-    W f{76, 124, 300};
+    W f = make(76, 124, 300);
     CHECK(is(f.In(200), 300, 76, 124) && is(f.In(900), 300, 76, 124));
     // Only the column before the line changes.
-    CHECK(is(c.Drag(W::NameEnd, -50, 600), 350, 76, 124) && is(c.Drag(W::NameEnd, 50, 600), 450, 76, 124));
-    CHECK(is(c.Drag(W::SizeEnd, 20, 600), 400, 96, 124) && is(c.Drag(W::DateEnd, 20, 600), 400, 76, 144));
-    CHECK(is(f.Drag(W::SizeEnd, -20, 200), 300, 56, 124) && is(f.Drag(W::DateEnd, -20, 200), 300, 76, 104));
-    CHECK(is(f.Drag(W::NameEnd, -9000, 600), 60, 76, 124) && is(f.Drag(W::NameEnd, 9000, 600), 2000, 76, 124));
-    CHECK(is(f.Drag(W::SizeEnd, -9000, 600), 300, 40, 124) && is(f.Drag(W::DateEnd, -9000, 600), 300, 76, 40));
-    CHECK(is(c.Drag(W::NameEnd, 0, 600), 0, 76, 124) && is(c.Drag(W::None, 50, 600), 0, 76, 124));
+    CHECK(is(c.Drag(W::Name, -50, 600), 350, 76, 124) && is(c.Drag(W::Name, 50, 600), 450, 76, 124));
+    CHECK(is(c.Drag(W::Size, 20, 600), 400, 96, 124) && is(c.Drag(W::Date, 20, 600), 400, 76, 144));
+    CHECK(is(f.Drag(W::Size, -20, 200), 300, 56, 124) && is(f.Drag(W::Date, -20, 200), 300, 76, 104));
+    CHECK(is(f.Drag(W::Name, -9000, 600), 60, 76, 124) && is(f.Drag(W::Name, 9000, 600), 2000, 76, 124));
+    CHECK(is(f.Drag(W::Size, -9000, 600), 300, 40, 124) && is(f.Drag(W::Date, -9000, 600), 300, 76, 40));
+    CHECK(is(c.Drag(W::Name, 0, 600), 0, 76, 124) && is(c.Drag(W::Type, 50, 600), 0, 76, 124));  // a column not shown
     // A double click on a line: that column fitted to what it shows, or its usual width when it shows nothing.
-    CHECK(is(c.Fit(W::NameEnd, 250), 250, 76, 124) && is(c.Fit(W::SizeEnd, 55), 0, 55, 124) && is(c.Fit(W::DateEnd, 110), 0, 76, 110));
-    CHECK(is(f.Fit(W::SizeEnd, 0), 300, 76, 124) && is(W{90, 150, 300}.Fit(W::DateEnd, 0), 300, 90, 124) && is(f.Fit(W::NameEnd, 0), 0, 76, 124));
-    CHECK(is(c.Fit(W::NameEnd, 10), 60, 76, 124) && is(c.Fit(W::SizeEnd, 5), 0, 40, 124) && is(c.Fit(W::DateEnd, 9000), 0, 76, 2000));
-    CHECK(is(f.Fit(W::None, 50), 300, 76, 124));
+    CHECK(is(c.Fit(W::Name, 250), 250, 76, 124) && is(c.Fit(W::Size, 55), 0, 55, 124) && is(c.Fit(W::Date, 110), 0, 76, 110));
+    CHECK(is(f.Fit(W::Size, 0), 300, 76, 124) && is(make(90, 150, 300).Fit(W::Date, 0), 300, 90, 124) && is(f.Fit(W::Name, 0), 0, 76, 124));
+    CHECK(is(c.Fit(W::Name, 10), 60, 76, 124) && is(c.Fit(W::Size, 5), 0, 40, 124) && is(c.Fit(W::Date, 9000), 0, 76, 2000));
+    CHECK(f.Fit(W::Created, 50).w[W::Created] == 124);  // not shown: nothing changes
+    // Columns turned on and off. The name stays; what is shown takes room from the name that fills the list.
+    W m = c;
+    m.Show(W::Type, true);
+    m.Show(W::Attr, true);
+    m.Show(W::Name, false);
+    CHECK(m.Shows(W::Name) && m.Shows(W::Type) && m.Shows(W::Attr) && !m.Shows(W::Created) && m.In(600).w[W::Name] == 600 - 130 - 76 - 124 - 60);
+    m.Show(W::Size, false);
+    CHECK(!m.Shows(W::Size) && m.In(600).Total() == 600 && m.Fit(W::Type, 90).w[W::Type] == 90);
+    m.w[W::Type] = 90;
+    W u = m.Usual();
+    CHECK(u.shown == m.shown && u.w[W::Type] == 130 && !c.Shows(W::Type) && c.shown == W::kUsualShown);
+}
+
+// The columns after the name: attributes as letters, the names Windows gives to kinds of files, and their orders.
+static void TestColumnTexts() {
+    CHECK(AttrText(0).empty() && AttrText(FILE_ATTRIBUTE_NORMAL).empty());
+    CHECK(AttrText(FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_READONLY) == L"RHA");
+    CHECK(AttrText(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | 0x00400000) == L"LO");
+    Entry txt, TXT, dir, none;
+    txt.name = L"a.txt";
+    TXT.name = L"B.TXT";
+    none.name = L"README";
+    dir.name = L"d";
+    dir.attr = FILE_ATTRIBUTE_DIRECTORY;
+    CHECK(!TypeName(txt).empty() && TypeName(txt) == TypeName(TXT) && !TypeName(dir).empty() && TypeName(dir) != TypeName(txt));
+    CHECK(!TypeName(none).empty());
+    // Sorted by type, the same kinds stay together, by name; by creation, oldest first.
+    Entry zip = txt;
+    zip.name = L"c.zip";
+    std::vector<Entry> v{zip, TXT, dir, txt};
+    SortEntries(v, {SortBy::Type, false});
+    CHECK(v[0].name == L"d" && (v[1].name == L"a.txt") == (v[2].name == L"B.TXT"));
+    for (int i = 0; i < 4; ++i) v[i].ctime.dwLowDateTime = 10 - i;
+    SortEntries(v, {SortBy::Created, false});
+    CHECK(v[0].name == L"d" && v[1].ctime.dwLowDateTime < v[2].ctime.dwLowDateTime && v[2].ctime.dwLowDateTime < v[3].ctime.dwLowDateTime);
+    SortEntries(v, {SortBy::Created, true});
+    CHECK(v[0].name == L"d" && v[1].ctime.dwLowDateTime > v[3].ctime.dwLowDateTime);
 }
 
 // Tab in the path bar, as in cmd.
@@ -74,6 +112,7 @@ static void TestSettle() {
 
 int wmain() {
     TestColumns();
+    TestColumnTexts();
     TestSettle();
     TestComplete();
     // Paths
@@ -151,6 +190,7 @@ int wmain() {
     CHECK(r.error == 0 && r.entries.size() == 4);
     SortEntries(r.entries, {});
     CHECK(r.entries[0].name == L"zdir");
+    CHECK(r.entries[0].ctime.dwHighDateTime && CompareFileTime(&r.entries[1].ctime, &r.entries[1].mtime) <= 0);  // when it was made, from the listing
     CHECK(r.entries[1].name == L"File2.txt" && r.entries[2].name == L"file10.txt");
     CHECK(r.entries[3].name == L"한글 파일.hwp");
     SortEntries(r.entries, {SortBy::Size, true});

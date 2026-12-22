@@ -121,6 +121,9 @@ void Panel::LanguageChanged() {
     StartGit();  // its note
 }
 
+// In the order of core::ColumnWidths::Col.
+static const char* const kWidthKeys[core::ColumnWidths::kCols] = {"nameWidth", "typeWidth", "sizeWidth", "dateWidth", "createdWidth", "attrWidth"};
+
 void Panel::LoadSettings(const Settings& s, const std::string& p, const std::wstring& start) {
     Leave();
     int n = std::clamp(s.GetInt(p + "tabs", 1), 1, 50);
@@ -129,16 +132,17 @@ void Panel::LoadSettings(const Settings& s, const std::string& p, const std::wst
         std::string k = p + "tab" + std::to_string(i);
         tabs_[i].path = KnownPath(s.Get(k), L"C:\\");
         tabs_[i].parked = IsRemote(tabs_[i].path);
-        tabs_[i].sort.by = (SortBy)std::clamp(s.GetInt(k + ".sort", 0), 0, 3);
+        tabs_[i].sort.by = (SortBy)std::clamp(s.GetInt(k + ".sort", 0), 0, (int)SortBy::Attr);
         tabs_[i].sort.desc = s.GetInt(k + ".desc", 0) != 0;
         if (int v = s.GetInt(k + ".thumb", 0); v > 0) tabs_[i].thumb = std::clamp(v, kThumbSizes[0], kThumbSizes[kThumbLast]);
     }
     tab_ = std::clamp(s.GetInt(p + "active", 0), 0, n - 1);
     sideW_ = std::clamp(s.GetInt(p + "sideWidth", 200), 100, 800);
-    core::ColumnWidths c;
-    c.size = std::clamp(s.GetInt(p + "sizeWidth", c.size), c.kMin, c.kMaxWidth);
-    c.date = std::clamp(s.GetInt(p + "dateWidth", c.date), c.kMin, c.kMaxWidth);
-    if (int w = s.GetInt(p + "nameWidth", 0); w > 0) c.name = std::clamp(w, c.kMinName, c.kMaxWidth);
+    using W = core::ColumnWidths;
+    W c;
+    for (int k = W::Name + 1; k < W::kCols; ++k) c.w[k] = std::clamp(s.GetInt(p + kWidthKeys[k], c.w[k]), W::kMin, W::kMaxWidth);
+    if (int w = s.GetInt(p + "nameWidth", 0); w > 0) c.w[W::Name] = std::clamp(w, W::kMinName, W::kMaxWidth);
+    c.shown = (unsigned)s.GetInt(p + "columns", (int)W::kUsualShown) | 1u << W::Name;
     list_.columns = c;
     if (!start.empty()) { tab().path = NormalizePath(start); tab().parked = false; }
     list_.sort = tab().sort;
@@ -159,9 +163,8 @@ void Panel::SaveSettings(Settings& s, const std::string& p) const {
     s.SetInt(p + "active", tab_);
     s.SetInt(p + "sidebar", sidebar_);
     s.SetInt(p + "sideWidth", sideW_);
-    s.SetInt(p + "nameWidth", list_.columns.name);
-    s.SetInt(p + "sizeWidth", list_.columns.size);
-    s.SetInt(p + "dateWidth", list_.columns.date);
+    for (int k = 0; k < core::ColumnWidths::kCols; ++k) s.SetInt(p + kWidthKeys[k], list_.columns.w[k]);
+    s.SetInt(p + "columns", (int)list_.columns.shown);
 }
 
 // ---- Navigation ----
@@ -483,7 +486,7 @@ void Panel::OpenItem(int i) {
 void Panel::SortByColumn(SortBy by) {
     SortSpec& s = tab().sort;
     if (s.by == by) s.desc = !s.desc;
-    else s = {by, by == SortBy::Size || by == SortBy::Date};  // largest and newest first
+    else s = {by, by == SortBy::Size || by == SortBy::Date || by == SortBy::Created};  // largest and newest first
     list_.Sort(s);
 }
 

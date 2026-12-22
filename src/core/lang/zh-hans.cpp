@@ -775,6 +775,10 @@ const Translation kChineseSimplified[] = {
     {L"{0} {0:file matches|files match}", L"{0} 个文件一致"},
     {L"{0} {0:file|files}, {1}", L"{0} 个文件，{1}"},
     {L"{0} {0:matches|match}", L"{0} 个一致"},
+    // ui/file_list.cpp
+    {L"Type", L"类型"},
+    {L"Date created", L"创建日期"},
+    {L"Attributes", L"属性"},
 };
 const size_t kChineseSimplifiedCount = std::size(kChineseSimplified);
 
