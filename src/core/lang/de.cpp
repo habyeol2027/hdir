@@ -152,7 +152,7 @@ const Translation kGerman[] = {
     {L"Show equal files too", L"Auch gleiche Dateien anzeigen"},
     {L"Synchronize", L"Synchronisieren"},
     {L"Folder", L"Ordner"},
-    {L"The folders are the same, or one is inside the other. Please choose two different folders.", L"Die Ordner sind identisch, oder einer liegt im anderen. Bitte wählen Sie zwei verschiedene Ordner."},
+    {L"The folders are the same, or one is inside the other: nothing is copied or deleted here.", L"Die Ordner sind gleich, oder einer liegt im anderen: Hier wird nichts kopiert oder gelöscht."},
     {L"Comparing…", L"Wird verglichen…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   gleich {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"ausgelassen: {0} (nicht lesbar, nur online, ein Link oder Datei und Ordner mit gleichem Namen)"},

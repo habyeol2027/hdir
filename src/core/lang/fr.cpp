@@ -152,7 +152,7 @@ const Translation kFrench[] = {
     {L"Show equal files too", L"Afficher aussi les fichiers identiques"},
     {L"Synchronize", L"Synchroniser"},
     {L"Folder", L"Dossier"},
-    {L"The folders are the same, or one is inside the other. Please choose two different folders.", L"Les dossiers sont identiques, ou l'un se trouve dans l'autre. Choisissez deux dossiers différents."},
+    {L"The folders are the same, or one is inside the other: nothing is copied or deleted here.", L"Les dossiers sont identiques, ou l'un est dans l'autre : rien n'est copié ni supprimé ici."},
     {L"Comparing…", L"Comparaison…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   identiques {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"exclus : {0} (illisible, en ligne uniquement, un lien, ou un fichier et un dossier du même nom)"},
