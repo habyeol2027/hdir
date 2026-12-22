@@ -729,6 +729,13 @@ const Translation kChineseSimplified[] = {
     {L"Zoom the pages", L"缩放页面"},
     {L"Start and end of the file", L"文件开头和结尾"},
     {L"F1 or Esc closes this window.", L"按 F1 或 Esc 关闭此窗口。"},
+    // ui/compare_window.cpp, ui/main_window.cpp: folders to compare
+    {L"Select only two folders to compare.", L"请只选择两个要比较的文件夹。"},
+    {L"Select a folder to compare.", L"请选择要比较的文件夹。"},
+    {L"Choose the two folders, then press 'Compare'.", L"请选择两个文件夹，然后按“比较”。"},
+    {L"Left folder", L"左侧文件夹"},
+    {L"Right folder", L"右侧文件夹"},
+    {L"Choose a folder to compare", L"选择要比较的文件夹"},
 };
 const size_t kChineseSimplifiedCount = std::size(kChineseSimplified);
 

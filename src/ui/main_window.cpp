@@ -1614,12 +1614,43 @@ void MainWindow::MultiRename() {
                  }});
 }
 
+// As the text: two selected folders in all, or one alone on the left. With none selected, the folder at the
+// cursor, against the one of the same name beside it or the one at the cursor there.
 void MainWindow::Compare() {
-    Panel *left = &cur(), *right = other();
-    if (!right) return ShowStatus(Tr(L"There is no panel beside this one."));
-    if (grid_.active & 1) std::swap(left, right);
-    for (Panel* p : {left, right}) if (ReadOnly(*p)) return;
-    OpenCompare(left->path(), right->path(), [this](const std::vector<SyncOp>& ops, std::function<void()> after) {
+    if (ReadOnly(cur())) return;
+    auto folders = [](Panel& p, bool marked) {
+        std::vector<std::wstring> v;
+        auto& all = p.list().items();
+        for (size_t i = 0; i < all.size(); ++i)
+            if (all[i].isDir() && !all[i].isParent() && (marked ? all[i].marked : (int)i == p.list().cursor()))
+                v.push_back(JoinPath(p.path(), all[i].name));
+        return v;
+    };
+    const bool onRight = grid_.active & 1;
+    auto here = folders(cur(), true), there = other() ? folders(*other(), true) : std::vector<std::wstring>{};
+    auto [count, left, right] = PickTwo(here, there, onRight);
+    if (!there.empty() && ReadOnly(*other())) return;
+    if (count > 2) {
+        Dialog d;
+        d.title = Tr(L"Compare folders");
+        d.text = Tr(L"Select only two folders to compare.");
+        d.buttons = {{IDOK, Tr(L"OK")}};
+        RunDialog(hwnd_, d);
+        return;
+    }
+    if (count == 0) {
+        here = folders(cur(), false);
+        if (here.empty()) return ShowStatus(Tr(L"Select a folder to compare."));
+        left = here[0];
+        if (Panel* o = other(); o && !ReadOnly(*o)) {
+            for (auto& e : o->list().items())
+                if (e.isDir() && !e.isParent() && SamePath(e.name, LeafName(left))) there = {JoinPath(o->path(), e.name)};
+            if (there.empty()) there = folders(*o, false);
+            if (!there.empty() && !SamePath(there[0], left)) right = there[0];
+            if (onRight && !right.empty()) std::swap(left, right);
+        }
+    }
+    OpenCompare(left, right, [this](const std::vector<SyncOp>& ops, std::function<void()> after) {
         Enqueue({Tr(L"Synchronize"), [=](Hooks& h, Progress& q) { return SyncItems(ops, h, q); },
                  [=, this](const OpResult& r) {
                      Finished(Tr(L"Synchronize"), r);

@@ -1,3 +1,5 @@
+#include <shobjidl.h>
+
 #include <algorithm>
 #include <memory>
 #include <mutex>
@@ -17,7 +19,7 @@ using namespace core;
 namespace {
 
 constexpr UINT WM_COMPARED = WM_APP + 1, WM_CHECKED = WM_APP + 2;
-enum { M_LEFT = 100, M_RIGHT, M_SUB, M_CONTENT, M_SAME, M_COMPARE, M_COPY, M_DELETE };
+enum { M_LEFT = 100, M_RIGHT, M_PICK_L, M_PICK_R, M_SUB, M_CONTENT, M_SAME, M_COMPARE, M_COPY, M_DELETE };
 constexpr int kAction = 3;  // the column between the two sides: where the newer file goes, if one is newer
 constexpr SyncMode kShown = SyncMode::Both;  // what that column shows
 
@@ -72,9 +74,11 @@ private:
     const ShortcutSheet* Shortcuts() const override { return &FolderCompareShortcuts(); }
     void Relabel() override { Summary(); }
     void Build() override {
-        leftE_ = Edit(M_LEFT, left_);
+        leftE_ = Edit(M_LEFT, left_, Mark(L"Left folder"));
+        pickL_ = Button(M_PICK_L, L"…");
         arrow_ = Label(L"↔");
-        rightE_ = Edit(M_RIGHT, right_);
+        rightE_ = Edit(M_RIGHT, right_, Mark(L"Right folder"));
+        pickR_ = Button(M_PICK_R, L"…");
         compareB_ = Button(M_COMPARE, Mark(L"Compare"), true);
         sub_ = Tile(M_SUB, Mark(L"Include subfolders"), L"subtree", true);
         content_ = Tile(M_CONTENT, Mark(L"Compare the content"), L"search", true);
@@ -198,11 +202,13 @@ private:
 
     void Layout(int w, int h) override {
         int x = S(14), y = S(12), right = w - S(14);
-        int bw = ButtonWidth(compareB_, 90, {Mark(L"Compare"), Mark(L"Stop")}), each = (right - x - bw - S(40)) / 2, e = S(26);
+        int bw = ButtonWidth(compareB_, 90, {Mark(L"Compare"), Mark(L"Stop")}), each = (right - x - bw - S(40)) / 2, e = S(26), dots = S(30);
         const int cw = TileWidth(copyB_, {Mark(L"Copy to the right"), Mark(L"Copy to the left")}), dw = TileWidth(deleteB_), th = TileHeight();
-        Place(leftE_, x, y, each, e);
+        Place(leftE_, x, y, each - dots - S(4), e);
+        Place(pickL_, x + each - dots, y, dots, e);
         Place(arrow_, x + each + S(8), y, S(16), e);
-        Place(rightE_, x + each + S(30), y, each, e);
+        Place(rightE_, x + each + S(30), y, each - dots - S(4), e);
+        Place(pickR_, x + each + S(30) + each - dots, y, dots, e);
         Place(compareB_, right - bw, y - 1, bw, S(28));
         y += S(36);
         int cx = x;
@@ -226,14 +232,49 @@ private:
             case M_SUB:
             case M_CONTENT: Compare(); break;
             case M_SAME: Show(true); break;
+            case M_PICK_L: Pick(leftE_); break;
+            case M_PICK_R: Pick(rightE_); break;
             case M_COPY: Manual(side_ ? SyncAction::ToLeft : SyncAction::ToRight); break;
             case M_DELETE: Manual(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft); break;
         }
     }
 
+    void Pick(HWND edit) {
+        IFileOpenDialog* d = nullptr;
+        if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return;
+        DWORD o = 0;
+        d->GetOptions(&o);
+        d->SetOptions(o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
+        d->SetTitle(Tr(L"Choose a folder to compare"));
+        std::wstring now = TextOf(edit);
+        if (now.empty()) now = TextOf(edit == leftE_ ? rightE_ : leftE_);
+        IShellItem* at = nullptr;
+        if (!now.empty() && SUCCEEDED(SHCreateItemFromParsingName(now.c_str(), nullptr, IID_PPV_ARGS(&at)))) {
+            d->SetFolder(at);
+            at->Release();
+        }
+        IShellItem* picked = nullptr;
+        if (SUCCEEDED(d->Show(hwnd_)) && SUCCEEDED(d->GetResult(&picked))) {
+            wchar_t* path = nullptr;
+            if (SUCCEEDED(picked->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+                SetWindowTextW(edit, path);
+                CoTaskMemFree(path);
+            }
+            picked->Release();
+        }
+        d->Release();
+        if (!TextOf(leftE_).empty() && !TextOf(rightE_).empty()) Compare();
+    }
+
     void Compare() {
         if (busy_) return;
         if (live_) live_->cancel = true;
+        if (TextOf(leftE_).empty() || TextOf(rightE_).empty()) {  // one folder alone: the other is still to be chosen
+            rows_.clear();
+            grid_.empty = {};
+            Show(false);
+            return Status(Tr(L"Choose the two folders, then press 'Compare'."));
+        }
         std::wstring l = NormalizePath(TextOf(leftE_), left_), r = NormalizePath(TextOf(rightE_), right_);
         if (!SamePath(l, left_) || !SamePath(r, right_)) { closed_.clear(); keep_ = false; }
         if (!keep_) {  // after deleting by hand, the list stays where it was until the new one is there
@@ -354,6 +395,7 @@ private:
     void Summary() {
         Count c = Total(rows_);
         if (running_ || busy_) return;
+        if (left_.empty() || right_.empty()) return Status(Tr(L"Choose the two folders, then press 'Compare'."));
         Status(Tr(L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", c.right, c.left, c.differ, c.same) +
                (c.blocked ? L"   ·   " + Tr(L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", c.blocked) : L"") +
                L"   ·   " + Tr(L"Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer"));
@@ -418,7 +460,7 @@ private:
 
     std::wstring left_, right_;
     std::function<void(const std::vector<SyncOp>&, std::function<void()>)> run_;
-    HWND leftE_, rightE_, arrow_, compareB_, copyB_, deleteB_;
+    HWND leftE_, rightE_, pickL_, pickR_, arrow_, compareB_, copyB_, deleteB_;
     HWND sub_, content_, same_;
     bool running_ = false, busy_ = false;
     unsigned gen_ = 0;

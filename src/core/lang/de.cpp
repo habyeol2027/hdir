@@ -729,6 +729,13 @@ const Translation kGerman[] = {
     {L"Zoom the pages", L"Seiten zoomen"},
     {L"Start and end of the file", L"Anfang und Ende der Datei"},
     {L"F1 or Esc closes this window.", L"F1 oder Esc schließt dieses Fenster."},
+    // ui/compare_window.cpp, ui/main_window.cpp: folders to compare
+    {L"Select only two folders to compare.", L"Wählen Sie nur zwei Ordner zum Vergleichen aus."},
+    {L"Select a folder to compare.", L"Wählen Sie einen Ordner zum Vergleichen aus."},
+    {L"Choose the two folders, then press 'Compare'.", L"Wählen Sie die beiden Ordner und drücken Sie dann „Vergleichen“."},
+    {L"Left folder", L"Linker Ordner"},
+    {L"Right folder", L"Rechter Ordner"},
+    {L"Choose a folder to compare", L"Ordner zum Vergleichen wählen"},
 };
 const size_t kGermanCount = std::size(kGerman);
 

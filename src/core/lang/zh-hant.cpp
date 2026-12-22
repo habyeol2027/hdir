@@ -729,6 +729,13 @@ const Translation kChineseTraditional[] = {
     {L"Zoom the pages", L"縮放頁面"},
     {L"Start and end of the file", L"檔案開頭和結尾"},
     {L"F1 or Esc closes this window.", L"按 F1 或 Esc 關閉此視窗。"},
+    // ui/compare_window.cpp, ui/main_window.cpp: folders to compare
+    {L"Select only two folders to compare.", L"請只選取兩個要比較的資料夾。"},
+    {L"Select a folder to compare.", L"請選取要比較的資料夾。"},
+    {L"Choose the two folders, then press 'Compare'.", L"請選擇兩個資料夾，然後按「比較」。"},
+    {L"Left folder", L"左側資料夾"},
+    {L"Right folder", L"右側資料夾"},
+    {L"Choose a folder to compare", L"選擇要比較的資料夾"},
 };
 const size_t kChineseTraditionalCount = std::size(kChineseTraditional);
 

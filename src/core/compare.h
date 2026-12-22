@@ -72,4 +72,9 @@ std::vector<CompareRow> PickRows(const std::vector<CompareRow>& rows, const std:
 // Deleting may take equal files too, as PickRows gives them; what the side does not have is not deleted there.
 std::vector<SyncOp> PlanSync(const std::vector<CompareRow>& rows, const std::wstring& left, const std::wstring& right);
 
+// The two folders to compare, from what is selected in this panel (here) and in the one beside it (there): two in all,
+// or one alone, which goes on the left. onRight: this panel is the right one. count: how many there are in all.
+struct PickedTwo { size_t count = 0; std::wstring left, right; };
+PickedTwo PickTwo(const std::vector<std::wstring>& here, const std::vector<std::wstring>& there, bool onRight);
+
 }  // namespace core

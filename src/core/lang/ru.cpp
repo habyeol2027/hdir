@@ -729,6 +729,13 @@ const Translation kRussian[] = {
     {L"Zoom the pages", L"Масштаб страниц"},
     {L"Start and end of the file", L"Начало и конец файла"},
     {L"F1 or Esc closes this window.", L"F1 или Esc закрывает это окно."},
+    // ui/compare_window.cpp, ui/main_window.cpp: folders to compare
+    {L"Select only two folders to compare.", L"Выделите только две папки для сравнения."},
+    {L"Select a folder to compare.", L"Выделите папку для сравнения."},
+    {L"Choose the two folders, then press 'Compare'.", L"Выберите две папки и нажмите «Сравнить»."},
+    {L"Left folder", L"Левая папка"},
+    {L"Right folder", L"Правая папка"},
+    {L"Choose a folder to compare", L"Выбрать папку для сравнения"},
 };
 const size_t kRussianCount = std::size(kRussian);
 

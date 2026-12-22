@@ -729,6 +729,13 @@ const Translation kKorean[] = {
     {L"Zoom the pages", L"쪽 확대·축소"},
     {L"Start and end of the file", L"파일의 처음과 끝"},
     {L"F1 or Esc closes this window.", L"F1이나 Esc를 누르면 닫힙니다."},
+    // ui/compare_window.cpp, ui/main_window.cpp: folders to compare
+    {L"Select only two folders to compare.", L"비교할 폴더를 두 개만 선택해주세요."},
+    {L"Select a folder to compare.", L"비교할 폴더를 선택하세요."},
+    {L"Choose the two folders, then press 'Compare'.", L"두 폴더를 고른 다음 '비교'를 누르세요."},
+    {L"Left folder", L"왼쪽 폴더"},
+    {L"Right folder", L"오른쪽 폴더"},
+    {L"Choose a folder to compare", L"비교할 폴더 고르기"},
 };
 const size_t kKoreanCount = std::size(kKorean);
 
