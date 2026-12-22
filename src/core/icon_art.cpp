@@ -124,9 +124,9 @@ Shapes ShapesOf(const std::wstring& n) {
     if (n == L"save")  // a disk
         return {{Box, kBlue, {2, 2, 18, 18, 2}}, {Box, kWhite, {5, 2.8f, 15, 8.5f, 0.6f}}, {Box, kBlue, {11.5f, 3.6f, 13.5f, 7.6f, 0}},
                 {Box, kSky, {5, 11.5f, 15, 17, 0.8f}}};
-    if (n == L"save-right")  // a smaller disk, and the side of the file it writes
-        return {{Box, kBlue, {1, 0.5f, 13, 12.5f, 1.5f}}, {Box, kWhite, {3.25f, 1.1f, 10.75f, 5.4f, 0.5f}}, {Box, kBlue, {8.1f, 1.7f, 9.6f, 4.7f, 0}},
-                {Box, kSky, {3.25f, 7.6f, 10.75f, 11.75f, 0.6f}}, {Line, kGreen, {3, 16.5f, 14, 16.5f, 2.6f}}, {Tri, kGreen, {13, 13, 19, 16.5f, 13, 20}}};
+    if (n == L"save-right")  // a smaller disk, and the side of the file it writes, both in the middle
+        return {{Box, kBlue, {4, 0.5f, 16, 12.5f, 1.5f}}, {Box, kWhite, {6.25f, 1.1f, 13.75f, 5.4f, 0.5f}}, {Box, kBlue, {11.1f, 1.7f, 12.6f, 4.7f, 0}},
+                {Box, kSky, {6.25f, 7.6f, 13.75f, 11.75f, 0.6f}}, {Line, kGreen, {3, 16.5f, 13, 16.5f, 2.6f}}, {Tri, kGreen, {12, 13, 17.5f, 16.5f, 12, 20}}};
     // And for its switches: only the differences, spaces left out, and capitals or not.
     if (n == L"onlydiff")  // a funnel
         return {{Box, kBlue, {2, 2, 18, 4.6f, 1}}, {Tri, kBlue, {2.5f, 4, 17.5f, 4, 10, 12}}, {Box, kBlue, {8.6f, 10, 11.4f, 18.5f, 0.8f}}};
