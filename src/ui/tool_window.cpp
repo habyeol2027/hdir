@@ -7,6 +7,7 @@
 
 #include "core/icon_art.h"
 #include "ui/scrollbars.h"
+#include "ui/tools.h"
 #include "ui/widgets.h"
 
 namespace ui {
@@ -388,6 +389,11 @@ bool ToolWindow::Translate(MSG* m) {
                 ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->Shortcut(m->wParam)) return true;
             if (m->message == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_SHIFT) < 0 && GetKeyState(VK_MENU) >= 0 &&
                 ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->ShiftShortcut(m->wParam)) return true;
+            if (m->message == WM_KEYDOWN && m->wParam == VK_F1 && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0 && GetKeyState(VK_SHIFT) >= 0)
+                if (auto* sheet = ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->Shortcuts()) {
+                    OpenShortcuts(*sheet, h);
+                    return true;
+                }
             if (m->message == WM_KEYDOWN && m->wParam >= VK_F1 && m->wParam <= VK_F24 && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0 &&
                 ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->FunctionKey(m->wParam)) return true;
             return IsDialogMessageW(h, m) != 0;
@@ -806,7 +812,7 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
                 RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);  // the controls as well, wherever they went
             }
             return 0;
-        case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {S(720), S(420)}; return 0;
+        case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {S(least_.cx), S(least_.cy)}; return 0;
         case DM_GETDEFID: return MAKELRESULT(defId_, DC_HASDEFID);
         case WM_ACTIVATE:
             if (LOWORD(w) == WA_INACTIVE) { HWND f = GetFocus(); if (f && IsChild(hwnd_, f)) focus_ = f; }

@@ -22,6 +22,7 @@
 #include "ui/pdf.h"
 #include "ui/scrollbars.h"
 #include "ui/shell.h"
+#include "ui/tools.h"
 #include "ui/widgets.h"
 
 namespace ui {
@@ -995,6 +996,7 @@ void Viewer::Command(int id) {
 
 void Viewer::Key(WPARAM vk) {
     bool ctrl = GetKeyState(VK_CONTROL) < 0;
+    if (vk == VK_F1 && !ctrl && GetKeyState(VK_SHIFT) >= 0) return OpenShortcuts(ViewerShortcuts(), hwnd_);
     if (!note_.empty() && !searching_) { note_.clear(); InvalidateRect(hwnd_, nullptr, FALSE); }
     if (!message_.empty() && vk != VK_ESCAPE && vk != VK_TAB) return;
     const std::wstring& path = files_[index_];

@@ -905,6 +905,7 @@ public:
 
 private:
     HWND Body() const override { return view_.hwnd(); }
+    const ShortcutSheet* Shortcuts() const override { return &TextCompareShortcuts(); }
     std::wstring Title() const override {
         return (dirty_ ? L"* " : L"") + (shownL_.empty() && !running_ ? std::wstring(Tr(L"Compare text")) : LeafName(left_) + (right_.empty() ? L"" : L" ↔ " + LeafName(right_)));
     }

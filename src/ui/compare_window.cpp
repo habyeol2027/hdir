@@ -69,6 +69,7 @@ public:
 
 private:
     std::wstring Title() const override { return Tr(L"Compare folders"); }
+    const ShortcutSheet* Shortcuts() const override { return &FolderCompareShortcuts(); }
     void Relabel() override { Summary(); }
     void Build() override {
         leftE_ = Edit(M_LEFT, left_);

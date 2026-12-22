@@ -6,6 +6,7 @@
 
 #include "core/compare.h"
 #include "core/multi_rename.h"
+#include "core/shortcuts.h"
 
 namespace ui {
 
@@ -33,6 +34,9 @@ void OpenTextCompare(const std::wstring& left, const std::wstring& right);
 
 // The servers in g.servers. connect: called with the address to open; changed: the list is to be saved.
 void OpenServers(std::function<void(const std::wstring& url)> connect, std::function<void()> changed);
+
+// The keys of the main window or of a tool window, as F1 shows them. owner: the window they belong to; it is shown over it.
+void OpenShortcuts(const core::ShortcutSheet& sheet, HWND owner);
 
 void OpenUsage(const std::wstring& folder, std::function<void(const std::wstring&)> reveal);
 
