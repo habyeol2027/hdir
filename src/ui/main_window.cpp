@@ -532,10 +532,6 @@ void MainWindow::UpdateButtons() {
         target_ = target;
         toolbar_.UpdateLooks();
     }
-    std::wstring title = LeafName(cur().path()) + L" - HDir";
-    wchar_t old[512];
-    GetWindowTextW(hwnd_, old, 512);
-    if (title != old) SetWindowTextW(hwnd_, title.c_str());
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
