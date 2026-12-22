@@ -84,6 +84,7 @@ private:
     void MultiRename();
     void Compare();
     void CompareText();
+    bool MarkedEverywhere(bool folders, std::vector<std::vector<std::wstring>>& out);
     void Pack();
     void Unpack();
     void Extract(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Panel* from);

@@ -1614,10 +1614,23 @@ void MainWindow::MultiRename() {
                  }});
 }
 
-// As the text: two selected folders in all, or one alone on the left. With none selected, the folder at the
-// cursor, against the one of the same name beside it or the one at the cursor there.
+// What is marked in all the panels shown, from left to right: files, or folders. false: one of those panels is where
+// comparing does not work, and the user has been told.
+bool MainWindow::MarkedEverywhere(bool folders, std::vector<std::vector<std::wstring>>& out) {
+    for (int i : grid_.LeftToRight()) {
+        Panel& p = *p_[i];
+        std::vector<std::wstring> v;
+        for (auto& e : p.list().items())
+            if (e.marked && !e.isParent() && e.isDir() == folders) v.push_back(JoinPath(p.path(), e.name));
+        if (!v.empty() && ReadOnly(p)) return false;
+        out.push_back(std::move(v));
+    }
+    return true;
+}
+
+// As the text: two selected folders in all the panels, or one alone on the left. With none selected, the folder at
+// the cursor, against the one of the same name beside it or the one at the cursor there.
 void MainWindow::Compare() {
-    if (ReadOnly(cur())) return;
     auto folders = [](Panel& p, bool marked) {
         std::vector<std::wstring> v;
         auto& all = p.list().items();
@@ -1627,9 +1640,9 @@ void MainWindow::Compare() {
         return v;
     };
     const bool onRight = grid_.active & 1;
-    auto here = folders(cur(), true), there = other() ? folders(*other(), true) : std::vector<std::wstring>{};
-    auto [count, left, right] = PickTwo(here, there, onRight);
-    if (!there.empty() && ReadOnly(*other())) return;
+    std::vector<std::vector<std::wstring>> marked;
+    if (!MarkedEverywhere(true, marked)) return;
+    auto [count, left, right] = PickTwo(marked);
     if (count > 2) {
         Dialog d;
         d.title = Tr(L"Compare folders");
@@ -1639,7 +1652,8 @@ void MainWindow::Compare() {
         return;
     }
     if (count == 0) {
-        here = folders(cur(), false);
+        if (ReadOnly(cur())) return;
+        std::vector<std::wstring> here = folders(cur(), false), there;
         if (here.empty()) return ShowStatus(Tr(L"Select a folder to compare."));
         left = here[0];
         if (Panel* o = other(); o && !ReadOnly(*o)) {
@@ -1659,10 +1673,9 @@ void MainWindow::Compare() {
     });
 }
 
-// Two marked files of this panel, or else this file and the one on the other side: that of the same
-// name, unless something is marked there, or the one at the cursor.
+// Two marked files in all the panels, or else this file and the one on the other side: that of the same
+// name, or the one at the cursor.
 void MainWindow::CompareText() {
-    if (ReadOnly(cur())) return;
     auto files = [](Panel& p, bool marked) {
         std::vector<std::wstring> v;
         auto& all = p.list().items();
@@ -1672,15 +1685,11 @@ void MainWindow::CompareText() {
     };
     // Selected files decide, the same whichever panel is active: two in all, or one alone on the left.
     const bool onRight = grid_.active & 1;
-    auto here = files(cur(), true), there = other() ? files(*other(), true) : std::vector<std::wstring>{};
-    if (here.size() + there.size() == 2) {
-        if (!there.empty() && ReadOnly(*other())) return;
-        if (there.empty()) return OpenTextCompare(here[0], here[1]);
-        if (here.empty()) return OpenTextCompare(there[0], there[1]);
-        return onRight ? OpenTextCompare(there[0], here[0]) : OpenTextCompare(here[0], there[0]);
-    }
-    if (here.size() + there.size() == 1) return OpenTextCompare(here.empty() ? there[0] : here[0], L"");
-    if (!here.empty() || !there.empty()) {
+    std::vector<std::vector<std::wstring>> marked;
+    if (!MarkedEverywhere(false, marked)) return;
+    auto [count, left, right] = PickTwo(marked);
+    if (count == 1 || count == 2) return OpenTextCompare(left, right);
+    if (count > 2) {
         Dialog d;
         d.title = Tr(L"Compare text");
         d.text = Tr(L"Select only two files to compare.");
@@ -1689,16 +1698,15 @@ void MainWindow::CompareText() {
         return;
     }
     // None selected: the file under the cursor, against the same name or the cursor beside it.
-    here = files(cur(), false);
+    if (ReadOnly(cur())) return;
+    std::vector<std::wstring> here = files(cur(), false), there;
     if (here.empty()) return ShowStatus(Tr(L"Select a file to compare."));
     if (!other()) return ShowStatus(Tr(L"There is no panel beside this one."));
     Panel& o = *other();
     if (ReadOnly(o)) return;
-    if (there.empty()) {
-        for (auto& e : o.list().items())
-            if (!e.isDir() && SamePath(e.name, LeafName(here[0]))) there = {JoinPath(o.path(), e.name)};
-        if (!there.empty() && SamePath(there[0], here[0])) there.clear();
-    }
+    for (auto& e : o.list().items())
+        if (!e.isDir() && SamePath(e.name, LeafName(here[0]))) there = {JoinPath(o.path(), e.name)};
+    if (!there.empty() && SamePath(there[0], here[0])) there.clear();
     if (there.empty()) there = files(o, false);
     std::wstring second = there.empty() || SamePath(there[0], here[0]) ? L"" : there[0];
     if (onRight && !second.empty()) OpenTextCompare(second, here[0]);

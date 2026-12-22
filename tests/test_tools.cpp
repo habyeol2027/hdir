@@ -938,15 +938,15 @@ static void TestZipEdit() {
     CHECK(FindFirstFileW(P(L"~hdir*").c_str(), &fd) == INVALID_HANDLE_VALUE);
 }
 
-// Which two folders the compare command takes: from both panels together, the right panel's on the right.
+// Which two the compare commands take: from all the panels together, given from left to right.
 static void TestPickTwo() {
-    using V = std::vector<std::wstring>;
+    using V = std::vector<std::vector<std::wstring>>;
     auto is = [](PickedTwo p, size_t n, const wchar_t* l, const wchar_t* r) { return p.count == n && p.left == l && p.right == r; };
-    CHECK(is(PickTwo({}, {}, false), 0, L"", L""));
-    CHECK(is(PickTwo({L"a"}, {}, false), 1, L"a", L"") && is(PickTwo({}, {L"b"}, true), 1, L"b", L""));  // one alone: on the left
-    CHECK(is(PickTwo({L"a", L"b"}, {}, true), 2, L"a", L"b") && is(PickTwo({}, {L"a", L"b"}, false), 2, L"a", L"b"));
-    CHECK(is(PickTwo({L"a"}, {L"b"}, false), 2, L"a", L"b") && is(PickTwo({L"a"}, {L"b"}, true), 2, L"b", L"a"));
-    CHECK(is(PickTwo(V{L"a", L"b"}, V{L"c"}, false), 3, L"", L"") && PickTwo(V{L"a", L"b", L"c"}, {}, false).count == 3);
+    CHECK(is(PickTwo(V{{}, {}}), 0, L"", L"") && is(PickTwo(V{}), 0, L"", L""));
+    CHECK(is(PickTwo(V{{L"a"}, {}}), 1, L"a", L"") && is(PickTwo(V{{}, {}, {L"b"}, {}}), 1, L"b", L""));  // one alone: on the left
+    CHECK(is(PickTwo(V{{L"a", L"b"}, {}}), 2, L"a", L"b") && is(PickTwo(V{{}, {L"a", L"b"}}), 2, L"a", L"b"));
+    CHECK(is(PickTwo(V{{L"a"}, {L"b"}}), 2, L"a", L"b") && is(PickTwo(V{{L"a"}, {}, {}, {L"d"}}), 2, L"a", L"d"));  // panels 1 and 4
+    CHECK(is(PickTwo(V{{L"a"}, {L"c"}, {L"b"}}), 3, L"", L"") && PickTwo(V{{L"a", L"b", L"c"}}).count == 3);
 }
 
 int wmain() {

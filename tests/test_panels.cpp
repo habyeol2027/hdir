@@ -109,6 +109,10 @@ static void TestNumbers() {
     for (int n = 1; n <= 4; ++n) CHECK(four.Numbered(n) == n - 1);
     CHECK(Grid(0, true, 1).Numbered(1) == 0 && Grid(0, true, 1).Numbered(2) == 2 && Grid(0, true, 1).Numbered(3) == 3);  // wide above
     CHECK(Grid(0, true, 0).Numbered(1) == 1 && Grid(0, true, 0).Numbered(2) == 2 && Grid(0, true, 0).Numbered(3) == 3);
+    // What is selected goes into a comparison from the left column, the upper panel first.
+    using V = std::vector<int>;
+    CHECK(two.LeftToRight() == V({0, 1}) && four.LeftToRight() == V({0, 2, 1, 3}));
+    CHECK(Grid(0, true, 1).LeftToRight() == V({0, 2, 3}) && Grid(0, true, 2).LeftToRight() == V({0, 1, 3}));
     CHECK(Grid(0, true, 3).Numbered(1) == 0 && Grid(0, true, 3).Numbered(2) == 1 && Grid(0, true, 3).Numbered(3) == 2);  // wide below
     CHECK(Grid(0, true, 2).Numbered(3) == 3);
     for (int c = 0; c < 4; ++c) CHECK(Grid(0, true, c).Numbered(4) == -1 && Grid(0, true, c).Numbered(0) == -1);
