@@ -216,7 +216,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     wc.style = CS_DBLCLKS;
     wc.lpfnWndProc = Proc;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(1));  // res/hdir.rc
     wc.lpszClassName = L"HDirMain";
     RegisterClassW(&wc);
     if (!CreateWindowExW(0, wc.lpszClassName, L"HDir", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT,
