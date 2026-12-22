@@ -25,7 +25,7 @@ using Shapes = std::vector<Shape>;
 // Chosen to stand out from both the light and the dark background.
 constexpr uint32_t kBlue = 0x2B88D8, kSky = 0xA6D5FA, kYellow = 0xFFCB45, kAmber = 0xE5A01B, kGreen = 0x2EA650, kRed = 0xE0504A,
                    kPurple = 0x8A63D2, kOrange = 0xF28030, kTeal = 0x17A2A2, kGray = 0x84909C, kSilver = 0xC3CBD3, kInk = 0x2B3440,
-                   kWhite = 0xFFFFFF, kGit = 0xF05133;
+                   kWhite = 0xFFFFFF, kGit = 0xF05133, kNavy = 0x1F6FB5, kBrown = 0xA86E00;
 
 Shapes operator+(Shapes a, const Shapes& b) {
     a.insert(a.end(), b.begin(), b.end());
@@ -34,8 +34,16 @@ Shapes operator+(Shapes a, const Shapes& b) {
 Shapes Folder() {
     return {{Box, kAmber, {1, 3, 9, 9, 1.5f}}, {Box, kAmber, {1, 5, 19, 15, 1.5f}}, {Box, kYellow, {1, 7, 19, 17, 1.5f}}};
 }
-Shapes Paper(float x, float y, float r, float b, uint32_t edge = kBlue) {
-    return {{Box, edge, {x, y, r, b, 1.5f}}, {Box, kWhite, {x + 1, y + 1, r - 1, b - 1, 0.6f}}};
+Shapes SmallFolder(float x, float y, uint32_t back, uint32_t front) {
+    return {{Box, back, {x, y, x + 7.25f, y + 6.25f, 1.2f}}, {Box, back, {x, y + 1.875f, x + 14.5f, y + 11.5f, 1.2f}}, {Box, front, {x, y + 4, x + 14.5f, y + 12.5f, 1.2f}}};
+}
+Shapes Paper(float x, float y, float r, float b, uint32_t edge = kBlue, uint32_t fill = kWhite) {
+    return {{Box, edge, {x, y, r, b, 1.5f}}, {Box, fill, {x + 1, y + 1, r - 1, b - 1, 0.6f}}};
+}
+Shapes Rows(float x, float y, float step, uint32_t c) {  // three lines of text on a page
+    Shapes v;
+    for (int i = 0; i < 3; ++i) v.push_back({Line, c, {x, y + step * i, x + 5.6f, y + step * i, 1.4f}});
+    return v;
 }
 Shapes Window(uint32_t c) {
     return {{Box, c, {1, 3, 19, 17, 2}}, {Box, kWhite, {2, 6, 18, 16, 1}}};
@@ -70,14 +78,10 @@ Shapes ShapesOf(const std::wstring& n) {
     if (n == L"multirename")
         return Shapes{{Box, kSilver, {4, 2, 19, 11, 1.5f}}} + Paper(1, 6, 16, 17) + LetterA(3.5f, 8.5f, 5, 6, kPurple, 1.5f) +
                Shapes{{Line, kOrange, {12, 8, 12, 15, 1.5f}}, {Line, kOrange, {10.7f, 7.8f, 13.3f, 7.8f, 1.1f}}, {Line, kOrange, {10.7f, 15.2f, 13.3f, 15.2f, 1.1f}}};
-    if (n == L"compare")
-        return Paper(1, 2, 9, 18) + Paper(11, 2, 19, 18, kGreen) +
-               Shapes{{Line, kBlue, {3.5f, 6, 6.5f, 6, 1.4f}}, {Line, kRed, {3.5f, 10, 6.5f, 10, 1.4f}}, {Line, kBlue, {3.5f, 14, 6.5f, 14, 1.4f}},
-                      {Line, kGreen, {13.5f, 6, 16.5f, 6, 1.4f}}, {Line, kSilver, {13.5f, 10, 16.5f, 10, 1.4f}}, {Line, kGreen, {13.5f, 14, 16.5f, 14, 1.4f}}};
-    if (n == L"difftext")
-        return Paper(3, 1, 17, 19, kGray) + Shapes{{Box, 0xF9D0CE, {4, 4, 16, 9, 0}}, {Box, 0xC5EBCF, {4, 11, 16, 16, 0}},
-            {Line, kRed, {6, 6.5f, 9, 6.5f, 1.5f}}, {Line, kRed, {11, 6.5f, 14, 6.5f, 1.2f}},
-            {Line, kGreen, {6, 13.5f, 9, 13.5f, 1.5f}}, {Line, kGreen, {7.5f, 12, 7.5f, 15, 1.5f}}, {Line, kGreen, {11, 13.5f, 14, 13.5f, 1.2f}}};
+    if (n == L"compare")  // two folders of one size, the yellow one in front
+        return SmallFolder(0.5f, 1.2f, kNavy, kBlue) + SmallFolder(5, 6, kAmber, kYellow);
+    if (n == L"difftext")  // and two pages, in the same colours
+        return Paper(1, 0.5f, 12, 14.5f) + Rows(3.7f, 3.7f, 3.7f, kBlue) + Paper(7.5f, 5.5f, 18.5f, 19.5f, kAmber, kYellow) + Rows(10.2f, 9.1f, 3.4f, kBrown);
     if (n == L"checksum")
         return {{Box, kGreen, {3, 2, 17, 11, 1.5f}}, {Lens, kGreen, {10, 10, 7, 9}}, {Tri, kGreen, {3, 10, 17, 10, 10, 19}},
                 {Line, kWhite, {6.5f, 9.5f, 9, 12, 2}}, {Line, kWhite, {9, 12, 13.5f, 6.8f, 2}}};
