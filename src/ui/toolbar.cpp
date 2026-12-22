@@ -458,7 +458,7 @@ void Toolbar::ChooseCommands(size_t at, RECT button) {
     }, [&](int id) -> ListIcon {
         if (id >= kFixed) return {nullptr, fixed[(size_t)(id - kFixed)].glyph};
         return {Picture(offers[(size_t)id - 1])};
-    });
+    }, S(560));  // not down to the taskbar
     DestroyMenu(m);
 }
 

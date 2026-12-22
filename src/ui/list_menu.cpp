@@ -88,7 +88,7 @@ public:
     List(HMENU m, HWND at, const RECT& button, const std::function<bool(int)>& toggle, const std::function<ListIcon(int)>& icon)
         : menu_(m), at_(at), button_(button), toggle_(toggle), icon_(icon), rows_(RowsOf(m, (bool)icon)) {}
 
-    Row* Show(HWND owner, UINT align) {
+    Row* Show(HWND owner, UINT align, int most) {
         static ATOM cls = [] {
             WNDCLASSW wc{};
             wc.style = CS_DROPSHADOW;
@@ -99,7 +99,8 @@ public:
             return RegisterClassW(&wc);
         }();
         const RECT b = OnScreen(at_, button_), work = WorkArea(b);
-        auto place = core::PlacePopup(Total(), b.top - S(2), b.bottom + S(2), work.top, work.bottom, align & TPM_BOTTOMALIGN);
+        const int gap = most ? S(16) : 0;
+        auto place = core::PlacePopup(most ? std::min(Total(), most) : Total(), b.top - S(2), b.bottom + S(2), work.top + gap, work.bottom - gap, align & TPM_BOTTOMALIGN);
         int w = std::min(Width() + (place.height < Total() ? S(14) : 0), (int)(work.right - work.left));
         int x = std::clamp((int)(align & TPM_RIGHTALIGN ? b.right - w : b.left), (int)work.left, (int)work.right - w);
         // Never the active window: the one below keeps its look and the focus, as with a menu.
@@ -363,11 +364,11 @@ private:
 }  // namespace
 
 int ListMenu(HMENU m, HWND owner, HWND at, const RECT& button, UINT align, const std::function<bool(int id)>& toggle,
-             const std::function<ListIcon(int id)>& icon) {
+             const std::function<ListIcon(int id)>& icon, int most) {
     List list(m, at, button, toggle, icon);
-    Row* r = list.Show(owner, align);
+    Row* r = list.Show(owner, align, most);
     if (!r) return 0;
-    return r->sub ? ListMenu(r->sub, owner, at, button, align, toggle, icon) : r->id;
+    return r->sub ? ListMenu(r->sub, owner, at, button, align, toggle, icon, most) : r->id;
 }
 
 bool NeedsList(HMENU m, HWND at, const RECT& button, UINT align) {
