@@ -787,6 +787,8 @@ const Translation kMongolian[] = {
     {L"You can import settings once the current operation has finished.", L"Одоогийн үйлдэл дууссаны дараа тохиргоог импортлох боломжтой."},
     {L"This file does not hold settings of HDir: {0}", L"Энэ файлд HDir-ийн тохиргоо байхгүй: {0}"},
     {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir хаагдаж, {0}-ийн тохиргоогоор дахин нээгдэнэ. Одоогийн тохиргоо солигдоно.\nТаны файлууд хэвээр үлдэнэ. Серверийн нууц үг файлд байхгүй тул шаардлагатай газар дахин оруулна уу."},
+    // ui/diff_window.cpp
+    {L"Show spaces and tabs", L"Зай ба табыг харуулах"},
 };
 const size_t kMongolianCount = std::size(kMongolian);
 

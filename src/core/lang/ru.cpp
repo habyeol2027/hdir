@@ -787,6 +787,8 @@ const Translation kRussian[] = {
     {L"You can import settings once the current operation has finished.", L"Импортировать настройки можно после завершения текущей операции."},
     {L"This file does not hold settings of HDir: {0}", L"Этот файл не содержит настроек HDir: {0}"},
     {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir закроется и откроется снова с настройками из {0}. Текущие настройки будут заменены.\nВаши файлы не изменятся. Паролей серверов в файле нет: введите их снова, где они понадобятся."},
+    // ui/diff_window.cpp
+    {L"Show spaces and tabs", L"Показывать пробелы и табуляции"},
 };
 const size_t kRussianCount = std::size(kRussian);
 

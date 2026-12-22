@@ -787,6 +787,8 @@ const Translation kJapanese[] = {
     {L"You can import settings once the current operation has finished.", L"現在の操作が終わると設定をインポートできます。"},
     {L"This file does not hold settings of HDir: {0}", L"このファイルは HDir の設定ではありません: {0}"},
     {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir を閉じて、{0} の設定で開き直します。現在の設定は置き換えられます。\nファイルはそのままです。サーバーのパスワードはファイルに含まれないため、必要な場所で入力し直してください。"},
+    // ui/diff_window.cpp
+    {L"Show spaces and tabs", L"空白とタブを表示"},
 };
 const size_t kJapaneseCount = std::size(kJapanese);
 
