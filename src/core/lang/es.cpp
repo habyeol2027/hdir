@@ -779,6 +779,16 @@ const Translation kSpanish[] = {
     {L"Type", L"Tipo"},
     {L"Date created", L"Fecha de creación"},
     {L"Attributes", L"Atributos"},
+    // ui/main_window.cpp
+    {L"Export the settings", L"Exportar la configuración"},
+    {L"Import the settings", L"Importar la configuración"},
+    {L"HDir settings", L"Configuración de HDir"},
+    {L"Import", L"Importar"},
+    {L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", L"La configuración se exportó a {0}. Las contraseñas guardadas quedan en Windows y no están en el archivo."},
+    {L"This is the settings file in use. Choose another place.", L"Este es el archivo de configuración en uso. Elija otro lugar."},
+    {L"You can import settings once the current operation has finished.", L"Podrá importar la configuración cuando termine la operación actual."},
+    {L"This file does not hold settings of HDir: {0}", L"Este archivo no contiene configuración de HDir: {0}"},
+    {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir se cerrará y se abrirá de nuevo con la configuración de {0}. La configuración actual se reemplazará.\nSus archivos no cambian. Las contraseñas de los servidores no están en el archivo: vuelva a escribirlas donde falten."},
 };
 const size_t kSpanishCount = std::size(kSpanish);
 

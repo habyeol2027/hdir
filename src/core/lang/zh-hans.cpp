@@ -779,6 +779,16 @@ const Translation kChineseSimplified[] = {
     {L"Type", L"类型"},
     {L"Date created", L"创建日期"},
     {L"Attributes", L"属性"},
+    // ui/main_window.cpp
+    {L"Export the settings", L"导出设置"},
+    {L"Import the settings", L"导入设置"},
+    {L"HDir settings", L"HDir 设置"},
+    {L"Import", L"导入"},
+    {L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", L"设置已导出到 {0}。保存的密码保留在 Windows 中，不在文件里。"},
+    {L"This is the settings file in use. Choose another place.", L"这是正在使用的设置文件。请选择其他位置。"},
+    {L"You can import settings once the current operation has finished.", L"当前操作完成后才能导入设置。"},
+    {L"This file does not hold settings of HDir: {0}", L"此文件不包含 HDir 设置：{0}"},
+    {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir 将关闭并使用 {0} 中的设置重新打开。当前设置将被替换。\n您的文件保持不变。服务器密码不在文件中：请在需要时重新输入。"},
 };
 const size_t kChineseSimplifiedCount = std::size(kChineseSimplified);
 

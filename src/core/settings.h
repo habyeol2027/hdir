@@ -16,6 +16,8 @@ public:
     void SetInt(const std::string& key, int v) { map_[key] = std::to_wstring(v); }
     bool Has(const std::string& key) const { return map_.count(key) != 0; }
     void CopyFrom(const Settings& s, const std::string& prefix);  // the keys that begin with it
+    // Whether a file that was read holds settings of HDir, and not some other file of the same form.
+    bool IsHDir() const { return Has("left.tabs") || Has("theme") || Has("width"); }
 
 private:
     std::map<std::string, std::wstring> map_;

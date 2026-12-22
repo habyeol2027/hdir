@@ -27,6 +27,7 @@ bool Settings::Load(const std::wstring& file) {
     DWORD n;
     while (ReadFile(h, buf, sizeof buf, &n, nullptr) && n) data.append(buf, n);
     CloseHandle(h);
+    if (data.rfind("\xEF\xBB\xBF", 0) == 0) data.erase(0, 3);  // a mark that Notepad and PowerShell may put first
     std::istringstream in(data);
     for (std::string line; std::getline(in, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();

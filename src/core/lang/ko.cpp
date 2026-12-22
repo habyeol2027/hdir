@@ -779,6 +779,16 @@ const Translation kKorean[] = {
     {L"Type", L"유형"},
     {L"Date created", L"만든 날짜"},
     {L"Attributes", L"특성"},
+    // ui/main_window.cpp
+    {L"Export the settings", L"설정 내보내기"},
+    {L"Import the settings", L"설정 불러오기"},
+    {L"HDir settings", L"HDir 설정"},
+    {L"Import", L"불러오기"},
+    {L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", L"설정을 {0}에 내보냈습니다. 저장된 비밀번호는 Windows에 있어서 파일에는 들어가지 않습니다."},
+    {L"This is the settings file in use. Choose another place.", L"지금 쓰고 있는 설정 파일입니다. 다른 곳을 고르세요."},
+    {L"You can import settings once the current operation has finished.", L"진행 중인 작업이 끝나면 설정을 불러올 수 있습니다."},
+    {L"This file does not hold settings of HDir: {0}", L"HDir 설정 파일이 아닙니다: {0}"},
+    {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir을 닫고 {0}의 설정으로 다시 엽니다. 지금 설정은 바뀝니다.\n파일은 그대로입니다. 서버 비밀번호는 파일에 없으므로, 필요한 곳에서 다시 입력하세요."},
 };
 const size_t kKoreanCount = std::size(kKorean);
 

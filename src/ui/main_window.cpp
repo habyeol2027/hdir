@@ -44,7 +44,7 @@ enum Cmd {
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK, C_PROPERTIES,
     C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU, C_ABOUT,
     C_TAB_DIGIT, C_TAB_DIGIT_LAST = C_TAB_DIGIT + 9,  // Alt+0 to Alt+9
-    C_KEYS, C_HASH
+    C_KEYS, C_HASH, C_EXPORT, C_IMPORT
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
@@ -95,6 +95,8 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_NEWDIR, Mark(L"New folder"), L"F7"},
     {C_TOOLBAR, Mark(L"Show the toolbar"), L""},
     {C_EDITOR, Mark(L"Choose the editor (F4)"), L""},
+    {C_EXPORT, Mark(L"Export the settings"), L""},
+    {C_IMPORT, Mark(L"Import the settings"), L""},
     {C_RESET, Mark(L"Reset all settings"), L""},
     {C_ABOUT, Mark(L"About HDir"), L""},
     {C_KEYS, Mark(L"Keyboard shortcuts"), L"F1"},
@@ -126,11 +128,11 @@ static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] 
     {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
     {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS, C_MARGINS}},
     {Mark(L"Tools"), L'T', {C_SEARCH, C_COMPARE, C_DIFF, C_HASH, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
-    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_STYLE, C_LANG_SYS, 0, C_RIGHT_SELECTS, 0, C_TOOLBAR, C_EDITOR, 0, C_RESET}},
+    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_STYLE, C_LANG_SYS, 0, C_RIGHT_SELECTS, 0, C_TOOLBAR, C_EDITOR, 0, C_EXPORT, C_IMPORT, C_RESET}},
 };
 static const int kUngrouped[] = {C_RECENT, C_FAVS};  // below the groups
 static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_COPY, C_MOVE, C_MULTI_RENAME, C_PACK, C_UNPACK, C_SELECT, C_DESELECT,  // open a window first
-                              C_SEARCH, C_COMPARE, C_DIFF, C_HASH, C_USAGE, C_SERVERS, C_EDITOR, C_RESET, C_RECENT, C_FAVS};
+                              C_SEARCH, C_COMPARE, C_DIFF, C_HASH, C_USAGE, C_SERVERS, C_EDITOR, C_EXPORT, C_IMPORT, C_RESET, C_RECENT, C_FAVS};
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
 // core/icon_art.cpp has an icon for each.
 // Left out: those of kMoves, and what has a button in every panel: the quick filter and the thumbnails.
@@ -415,6 +417,15 @@ void MainWindow::ResetSettings() {
     Settings s;
     if (!d.checked) SaveLists(s);
     if (!s.Save(opt_.config)) return ShowStatus(Tr(L"Could not save the settings."));
+    if (!Restart()) return;
+    if (d.checked) {
+        for (auto& v : g.servers) DeleteSavedPassword(RemoteBase(v.url));
+        DeleteKnownHosts();
+    }
+}
+
+// Starts HDir again on the settings file as it is now, and closes this one without saving over it.
+bool MainWindow::Restart() {
     wchar_t exe[32768];
     GetModuleFileNameW(nullptr, exe, 32768);
     std::wstring args = L"--config \"" + opt_.config + L"\"";
@@ -427,14 +438,69 @@ void MainWindow::ResetSettings() {
     x.nShow = SW_SHOWNORMAL;
     if (!ShellExecuteExW(&x)) {
         Save();  // all as before
-        return ShowStatus(Tr(L"Could not run: {0}", exe));
-    }
-    if (d.checked) {
-        for (auto& v : g.servers) DeleteSavedPassword(RemoteBase(v.url));
-        DeleteKnownHosts();
+        ShowStatus(Tr(L"Could not run: {0}", exe));
+        return false;
     }
     reset_ = true;
     PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+    return true;
+}
+
+// A copy of the settings file, to keep or to take to another computer. Passwords are kept by Windows, not in it.
+void MainWindow::ExportSettings() {
+    Save();
+    Settings s;
+    if (!s.Load(opt_.config)) return ShowStatus(Tr(L"Could not save the settings."));
+    wchar_t docs[MAX_PATH] = L"";
+    SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs);
+    std::wstring file(32768, L'\0');
+    wcscpy(file.data(), L"hdir-settings.ini");
+    std::wstring types = FileTypes({{Tr(L"HDir settings"), L"*.ini"}});
+    OPENFILENAMEW o{};
+    o.lStructSize = sizeof o;
+    o.hwndOwner = hwnd_;
+    o.lpstrFilter = types.c_str();
+    o.lpstrFile = file.data();
+    o.nMaxFile = (DWORD)file.size();
+    o.lpstrInitialDir = docs;
+    o.lpstrDefExt = L"ini";
+    o.lpstrTitle = Tr(L"Export the settings");
+    o.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetSaveFileNameW(&o)) return;
+    std::wstring to = file.c_str();
+    if (SamePath(to, opt_.config)) return ShowStatus(Tr(L"This is the settings file in use. Choose another place."));
+    if (!s.Save(to)) return ShowStatus(Tr(L"Could not save: {0}", to));
+    ShowStatus(Tr(L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", to));
+}
+
+// Replaces the settings with those of a file that ExportSettings wrote, and starts HDir again with them.
+void MainWindow::ImportSettings() {
+    if (jobs_.busy()) return ShowStatus(Tr(L"You can import settings once the current operation has finished."));
+    wchar_t docs[MAX_PATH] = L"";
+    SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs);
+    std::wstring file(32768, L'\0');
+    std::wstring types = FileTypes({{Tr(L"HDir settings"), L"*.ini"}});
+    OPENFILENAMEW o{};
+    o.lStructSize = sizeof o;
+    o.hwndOwner = hwnd_;
+    o.lpstrFilter = types.c_str();
+    o.lpstrFile = file.data();
+    o.nMaxFile = (DWORD)file.size();
+    o.lpstrInitialDir = docs;
+    o.lpstrTitle = Tr(L"Import the settings");
+    o.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
+    if (!GetOpenFileNameW(&o)) return;
+    std::wstring from = file.c_str();
+    Settings s;
+    if (!s.Load(from) || !s.IsHDir()) return ShowStatus(Tr(L"This file does not hold settings of HDir: {0}", LeafName(from)));
+    Dialog d;
+    d.title = Tr(L"Import the settings");
+    d.text = Tr(L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", LeafName(from));
+    d.buttons = {{IDOK, Tr(L"Import")}, {IDCANCEL, Tr(L"Cancel")}};
+    d.defaultId = IDCANCEL;
+    if (RunDialog(hwnd_, d) != IDOK) return;
+    if (!s.Save(opt_.config)) return ShowStatus(Tr(L"Could not save the settings."));
+    Restart();  // if HDir cannot start again, this one saves what it has over the file
 }
 
 // Time from process creation until both folders are on screen.
@@ -849,6 +915,8 @@ void MainWindow::Command(int id) {
         case C_EDIT: EditFile(); break;
         case C_EDITOR: ChooseEditor(); break;
         case C_RESET: ResetSettings(); break;
+        case C_EXPORT: ExportSettings(); break;
+        case C_IMPORT: ImportSettings(); break;
         case C_FAVS: p.FavouritesMenu(); break;
         case C_RECENT: p.RecentMenu(); break;
         case C_FILTER: p.OpenFilter(); break;

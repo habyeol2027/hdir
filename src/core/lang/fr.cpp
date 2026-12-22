@@ -779,6 +779,16 @@ const Translation kFrench[] = {
     {L"Type", L"Type"},
     {L"Date created", L"Date de création"},
     {L"Attributes", L"Attributs"},
+    // ui/main_window.cpp
+    {L"Export the settings", L"Exporter les paramètres"},
+    {L"Import the settings", L"Importer les paramètres"},
+    {L"HDir settings", L"Paramètres de HDir"},
+    {L"Import", L"Importer"},
+    {L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", L"Les paramètres ont été exportés vers {0}. Les mots de passe enregistrés restent dans Windows et ne sont pas dans le fichier."},
+    {L"This is the settings file in use. Choose another place.", L"C’est le fichier de paramètres utilisé. Choisissez un autre emplacement."},
+    {L"You can import settings once the current operation has finished.", L"Vous pourrez importer des paramètres une fois l’opération en cours terminée."},
+    {L"This file does not hold settings of HDir: {0}", L"Ce fichier ne contient pas de paramètres de HDir : {0}"},
+    {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir se ferme et se rouvre avec les paramètres de {0}. Les paramètres actuels sont remplacés.\nVos fichiers restent tels quels. Les mots de passe des serveurs ne sont pas dans le fichier : saisissez-les de nouveau là où ils manquent."},
 };
 const size_t kFrenchCount = std::size(kFrench);
 

@@ -110,7 +110,33 @@ static void TestSettle() {
     CHECK(s.Changed(9000) == 500);
 }
 
+// An exported settings file is told from another file of the same form.
+static void TestSettingsFile() {
+    Settings s;
+    CHECK(!s.IsHDir());
+    s.Set("color", L"red");
+    CHECK(!s.IsHDir());
+    s.SetInt("theme", 2);
+    CHECK(s.IsHDir());
+    Settings t;
+    t.Set("left.tabs", L"1");
+    CHECK(t.IsHDir());
+    // Edited with a program that marks UTF-8 at the start: the first setting is still read.
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    std::wstring f = std::wstring(tmp) + L"hdir_bom_" + std::to_wstring(GetCurrentProcessId()) + L".ini";
+    HANDLE h = CreateFileW(f.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    DWORD n;
+    const char text[] = "\xEF\xBB\xBF" "activePanel=1\r\ntheme=2\r\n";
+    WriteFile(h, text, sizeof text - 1, &n, nullptr);
+    CloseHandle(h);
+    Settings b;
+    CHECK(b.Load(f) && b.GetInt("activePanel", 0) == 1 && b.GetInt("theme", 0) == 2 && b.IsHDir());
+    DeleteFileW(f.c_str());
+}
+
 int wmain() {
+    TestSettingsFile();
     TestColumns();
     TestColumnTexts();
     TestSettle();
