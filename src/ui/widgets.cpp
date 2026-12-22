@@ -41,24 +41,25 @@ void Fill(HDC dc, const RECT& r, COLORREF c) {
     SetDCBrushColor(dc, c);
     FillRect(dc, &r, (HBRUSH)GetStockObject(DC_BRUSH));
 }
-// On a grid of 24 by 16: an arrow with a shaft a third as thick as it is high and a head as high, or ≠ or × with strokes as thick.
+// On a grid of 24 by 16: an arrow with a shaft a quarter as thick as it is high and a head three quarters as high, or ≠ or × with
+// strokes as thick. The same in both comparisons.
 // Smoothed by 4 x 4 samples.
 void DrawSign(HDC dc, const RECT& r, Sign s, COLORREF c) {
     const int w = S(18), h = S(12);  // the grid drawn smaller
     const float k = 24.0f / (float)w;
     auto arrow = [](float x, float y) {
-        if (x >= 1 && x <= 13 && y >= 5 && y <= 11) return true;           // the shaft
-        if (x < 12 || x > 23) return false;                                 // the head: (12,0) (23,8) (12,16)
-        const float half = 8 * (23 - x) / 11;
+        if (x >= 1.5f && x <= 14 && y >= 6 && y <= 10) return true;        // the shaft
+        if (x < 13 || x > 22.5f) return false;                              // the head: (13,2) (22.5,8) (13,14)
+        const float half = 6 * (22.5f - x) / 9.5f;
         return y >= 8 - half && y <= 8 + half;
     };
     auto stroke = [](float x, float y, float ax, float ay, float bx, float by) {
         const float t = std::clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)), 0.0f, 1.0f);
         const float dx = x - ax - t * (bx - ax), dy = y - ay - t * (by - ay);
-        return dx * dx + dy * dy <= 1.5f * 1.5f;
+        return dx * dx + dy * dy <= 1.25f * 1.25f;
     };
     auto notEqual = [&](float x, float y) {
-        if (x >= 6 && x <= 18 && ((y >= 3.5f && y <= 6.5f) || (y >= 9.5f && y <= 12.5f))) return true;  // the bars
+        if (x >= 6 && x <= 18 && ((y >= 3.75f && y <= 6.25f) || (y >= 9.75f && y <= 12.25f))) return true;  // the bars
         return stroke(x, y, 15, 0.5f, 9, 15.5f);                                                         // the stroke across
     };
     auto cross = [&](float x, float y) { return stroke(x, y, 7, 3, 17, 13) || stroke(x, y, 17, 3, 7, 13); };
@@ -77,6 +78,7 @@ void DrawSign(HDC dc, const RECT& r, Sign s, COLORREF c) {
                     n += s == Sign::NotEqual      ? notEqual(ux, uy)
                          : s == Sign::DeleteLeft  ? cross(ux + 6, uy)
                          : s == Sign::DeleteRight ? cross(ux - 6, uy)
+                         : s == Sign::Cross       ? cross(ux, uy)
                                                   : arrow(s == Sign::Right ? ux : 24 - ux, uy);
                 }
             const uint32_t a = n * 255 / 16;  // the colours multiplied by alpha, as AlphaBlend wants

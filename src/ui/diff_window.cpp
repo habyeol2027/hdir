@@ -678,13 +678,13 @@ private:
                 if (d.same) {  // an equal line goes from one side only, with the cross under the mouse
                     RECT r{half + k * (mid / 2), y, k ? half + mid : half + mid / 2, y + rowH_};
                     if (hotTo_ == k) Fill(p.dc, r, t.inactiveBg);
-                    Text(p.dc, L"×", r, red, g.font, DT_CENTER);
+                    DrawSign(p.dc, r, Sign::Cross, red);
                     continue;
                 }
                 RECT r{half + k * (mid / 2), y, k ? half + mid : half + mid / 2, y + rowH_};
                 const bool gone = (k ? d.left : d.right) < 0;
                 if (hot_ == i && hotTo_ == k) Fill(p.dc, r, t.inactiveBg);
-                Text(p.dc, gone ? L"×" : k ? L"→" : L"←", r, gone ? red : t.accent, g.font, DT_CENTER);
+                DrawSign(p.dc, r, gone ? Sign::Cross : k ? Sign::Right : Sign::Left, gone ? red : t.accent);
             }
             if (i == cursor_) {
                 Fill(p.dc, {0, y, wide, y + 1}, focused ? t.accent : t.border);
@@ -701,7 +701,7 @@ private:
                     if (shown_[i] >= 0 && !c_.rows[shown_[i]].same && (k ? c_.rows[shown_[i]].left : c_.rows[shown_[i]].right) >= 0) gone = false;
                 RECT r{half + k * (mid / 2) + S(2), y0 + S(2), (k ? half + mid : half + mid / 2) - S(2), y1 - S(2)};
                 Round(p.dc, r, hot_ >= ma && hot_ <= mb && hotTo_ == k ? t.inactiveBg : t.surface, gone ? red : t.accent, 3);
-                Text(p.dc, gone ? L"×" : k ? L"→" : L"←", r, gone ? red : t.accent, g.font, DT_CENTER);
+                DrawSign(p.dc, r, gone ? Sign::Cross : k ? Sign::Right : Sign::Left, gone ? red : t.accent);
             }
         }
         for (int x : {half, half + mid - 1}) Fill(p.dc, {x, 0, x + 1, p.rc.bottom}, t.border);

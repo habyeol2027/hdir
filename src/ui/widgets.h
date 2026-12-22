@@ -29,7 +29,7 @@ COLORREF Mix(COLORREF a, COLORREF b, int percent);  // percent of b
 COLORREF SideTone(bool left, bool right);
 COLORREF SideBack(COLORREF tone);  // behind text
 void Fill(HDC dc, const RECT& r, COLORREF c);
-enum class Sign { Right, Left, NotEqual, DeleteLeft, DeleteRight };  // the last two: × on that side
+enum class Sign { Right, Left, NotEqual, DeleteLeft, DeleteRight, Cross };  // DeleteLeft and DeleteRight: × on that side; Cross: in the middle
 void DrawSign(HDC dc, const RECT& r, Sign s, COLORREF c);
 void DrawBand(HDC dc, const RECT& r);  // the see-through box a drag over empty space draws  // thick and smooth, in the middle of r
 // What is selected: in the classic design dark blue with white text where the focus is, and grey elsewhere.
