@@ -84,7 +84,7 @@ private:
         content_ = Tile(M_CONTENT, Mark(L"Compare the content"), L"search", true);
         same_ = Tile(M_SAME, Mark(L"Show equal files too"), L"same", true);
         for (HWND t : {sub_, content_, same_}) SetTileOn(t, true);
-        copyB_ = Tile(M_COPY, Mark(L"Copy to the right"), L"copy");
+        copyB_ = Tile(M_COPY, Mark(L"Copy"), L"copy");
         deleteB_ = Tile(M_DELETE, Mark(L"Delete"), L"delete");
         Side(0);
         grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {core::Msg{}, 34, DT_CENTER, true},  // what will be done: shown only, never changed here
@@ -203,7 +203,7 @@ private:
     void Layout(int w, int h) override {
         int x = S(14), y = S(12), right = w - S(14);
         int bw = ButtonWidth(compareB_, 90, {Mark(L"Compare"), Mark(L"Stop")}), each = (right - x - bw - S(40)) / 2, e = S(26), dots = S(30);
-        const int cw = TileWidth(copyB_, {Mark(L"Copy to the right"), Mark(L"Copy to the left")}), dw = TileWidth(deleteB_), th = TileHeight();
+        const int cw = TileWidth(copyB_), dw = TileWidth(deleteB_), th = TileHeight();
         Place(leftE_, x, y, each - dots - S(4), e);
         Place(pickL_, x + each - dots, y, dots, e);
         Place(arrow_, x + each + S(8), y, S(16), e);
@@ -331,11 +331,10 @@ private:
         }).detach();
     }
 
-    // The side the selection is on, which the copy button names.
+    // The side the selection is on, which the arrow of the copy button shows.
     void Side(int s) {
         if (side_ == s && shownSide_ == s) return;
         side_ = shownSide_ = s;
-        SetLabel(copyB_, s ? Mark(L"Copy to the left") : Mark(L"Copy to the right"));
         SetTileArt(copyB_, s ? L"copy-left" : L"copy");
         grid_.Redraw();
     }

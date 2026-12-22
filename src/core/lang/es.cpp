@@ -205,8 +205,6 @@ const Translation kSpanish[] = {
     {L"lines changed: {0}, only left: {1}, only right: {2}", L"líneas cambiadas: {0}, solo izquierda: {1}, solo derecha: {2}"},
     {L"HWP document", L"Documento HWP"},
     {L"Click ← →: copy the line, ×: remove it, Ctrl+L / Ctrl+R: copy to the left / right, Ctrl+D: remove, Ctrl+N / Ctrl+P: next / previous, Ctrl+Z: undo", L"Clic en ← →: copiar la línea, ×: quitarla, Ctrl+L / Ctrl+R: copiar a la izquierda / derecha, Ctrl+D: quitar, Ctrl+N / Ctrl+P: siguiente / anterior, Ctrl+Z: deshacer"},
-    {L"Save left", L"Guardar izquierda"},
-    {L"Save right", L"Guardar derecha"},
     {L"Not saved yet", L"Sin guardar"},
     {L"Save the changes?", L"¿Guardar los cambios?"},
     {L"Don't save", L"No guardar"},

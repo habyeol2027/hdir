@@ -205,8 +205,6 @@ const Translation kKorean[] = {
     {L"lines changed: {0}, only left: {1}, only right: {2}", L"바뀐 줄 {0}, 왼쪽에만 {1}, 오른쪽에만 {2}"},
     {L"HWP document", L"한글 문서"},
     {L"Click ← →: copy the line, ×: remove it, Ctrl+L / Ctrl+R: copy to the left / right, Ctrl+D: remove, Ctrl+N / Ctrl+P: next / previous, Ctrl+Z: undo", L"← → 클릭: 줄 복사, ×: 줄 지우기, Ctrl+L / Ctrl+R: 왼쪽 / 오른쪽으로 복사, Ctrl+D: 지우기, Ctrl+N / Ctrl+P: 다음 / 이전, Ctrl+Z: 되돌리기"},
-    {L"Save left", L"왼쪽 저장"},
-    {L"Save right", L"오른쪽 저장"},
     {L"Not saved yet", L"저장 안 됨"},
     {L"Save the changes?", L"바꾼 내용을 저장할까요?"},
     {L"Don't save", L"저장 안 함"},

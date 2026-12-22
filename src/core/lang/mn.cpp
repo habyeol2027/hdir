@@ -205,8 +205,6 @@ const Translation kMongolian[] = {
     {L"lines changed: {0}, only left: {1}, only right: {2}", L"өөрчлөгдсөн мөр: {0}, зөвхөн зүүнд: {1}, зөвхөн баруунд: {2}"},
     {L"HWP document", L"HWP баримт"},
     {L"Click ← →: copy the line, ×: remove it, Ctrl+L / Ctrl+R: copy to the left / right, Ctrl+D: remove, Ctrl+N / Ctrl+P: next / previous, Ctrl+Z: undo", L"← → дээр дарах: мөрийг хуулах, ×: мөрийг устгах, Ctrl+L / Ctrl+R: зүүн / баруун тийш хуулах, Ctrl+D: устгах, Ctrl+N / Ctrl+P: дараагийн / өмнөх, Ctrl+Z: буцаах"},
-    {L"Save left", L"Зүүнийг хадгалах"},
-    {L"Save right", L"Барууныг хадгалах"},
     {L"Not saved yet", L"Хадгалаагүй"},
     {L"Save the changes?", L"Өөрчлөлтийг хадгалах уу?"},
     {L"Don't save", L"Хадгалахгүй"},

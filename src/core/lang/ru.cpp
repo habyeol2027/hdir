@@ -205,8 +205,6 @@ const Translation kRussian[] = {
     {L"lines changed: {0}, only left: {1}, only right: {2}", L"изменено строк: {0}, только слева: {1}, только справа: {2}"},
     {L"HWP document", L"Документ HWP"},
     {L"Click ← →: copy the line, ×: remove it, Ctrl+L / Ctrl+R: copy to the left / right, Ctrl+D: remove, Ctrl+N / Ctrl+P: next / previous, Ctrl+Z: undo", L"Щелчок по ← →: копировать строку, ×: удалить её, Ctrl+L / Ctrl+R: копировать влево / вправо, Ctrl+D: удалить, Ctrl+N / Ctrl+P: следующее / предыдущее, Ctrl+Z: отменить"},
-    {L"Save left", L"Сохранить слева"},
-    {L"Save right", L"Сохранить справа"},
     {L"Not saved yet", L"Не сохранено"},
     {L"Save the changes?", L"Сохранить изменения?"},
     {L"Don't save", L"Не сохранять"},
