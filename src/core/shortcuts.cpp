@@ -73,6 +73,9 @@ const ShortcutSheet& MainShortcuts() {
             {Mark(L"Sort by extension"), L"Ctrl+F4"},
             {Mark(L"Sort by date"), L"Ctrl+F5"},
             {Mark(L"Sort by size"), L"Ctrl+F6"}}},
+        {Mark(L"Path bar"), 2, {
+            {Mark(L"Complete the name"), L"Tab"},
+            {Mark(L"The name before"), L"Shift+Tab"}}},
         {Mark(L"Tools"), 2, {
             {Mark(L"Find files and folders"), L"Ctrl+E"},
             {Mark(L"Search for files"), L"Ctrl+F"},

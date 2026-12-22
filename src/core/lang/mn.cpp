@@ -699,6 +699,9 @@ const Translation kMongolian[] = {
     {L"The search was stopped.", L"Хайлтыг зогсоолоо."},
     {L"Not found any more: {0}", L"Өөр олдсонгүй: {0}"},
     // core/shortcuts.cpp, ui/shortcut_window.cpp
+    {L"Path bar", L"Замын мөр"},
+    {L"Complete the name", L"Нэрийг гүйцээх"},
+    {L"The name before", L"Өмнөх нэр"},
     {L"Switch panel", L"Самбар солих"},
     {L"Previous panel", L"Өмнөх самбар"},
     {L"Panel by number", L"Дугаараар самбар сонгох"},

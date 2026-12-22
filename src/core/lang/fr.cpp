@@ -699,6 +699,9 @@ const Translation kFrench[] = {
     {L"The search was stopped.", L"La recherche a été arrêtée."},
     {L"Not found any more: {0}", L"Plus aucun résultat : {0}"},
     // core/shortcuts.cpp, ui/shortcut_window.cpp
+    {L"Path bar", L"Barre du chemin"},
+    {L"Complete the name", L"Compléter le nom"},
+    {L"The name before", L"Nom précédent"},
     {L"Switch panel", L"Changer de panneau"},
     {L"Previous panel", L"Panneau précédent"},
     {L"Panel by number", L"Panneau par numéro"},

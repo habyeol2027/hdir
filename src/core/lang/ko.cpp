@@ -699,6 +699,9 @@ const Translation kKorean[] = {
     {L"The search was stopped.", L"찾기를 중단했습니다."},
     {L"Not found any more: {0}", L"더 이상 찾을 수 없습니다: {0}"},
     // core/shortcuts.cpp, ui/shortcut_window.cpp
+    {L"Path bar", L"경로 창"},
+    {L"Complete the name", L"이름 완성"},
+    {L"The name before", L"앞의 이름"},
     {L"Switch panel", L"패널 전환"},
     {L"Previous panel", L"이전 패널"},
     {L"Panel by number", L"번호로 패널 선택"},
