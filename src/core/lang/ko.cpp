@@ -152,7 +152,7 @@ const Translation kKorean[] = {
     {L"Show equal files too", L"같은 파일도 표시"},
     {L"Synchronize", L"동기화"},
     {L"Folder", L"폴더"},
-    {L"The folders are the same, or one is inside the other. Please choose two different folders.", L"같은 폴더이거나 한쪽이 다른 쪽 안에 있습니다. 서로 다른 두 폴더를 지정하세요."},
+    {L"The folders are the same, or one is inside the other: nothing is copied or deleted here.", L"같은 폴더이거나 한쪽이 다른 쪽 안에 있어서, 여기서는 복사나 삭제를 하지 않습니다."},
     {L"Comparing…", L"비교하는 중…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}개   ← {1}개   ≠ {2}개   ·   같음 {3}개"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"제외 {0}개 (읽을 수 없거나 온라인 전용이거나 링크, 또는 파일과 폴더가 같은 이름)"},

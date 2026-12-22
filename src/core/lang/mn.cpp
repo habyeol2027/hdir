@@ -152,7 +152,7 @@ const Translation kMongolian[] = {
     {L"Show equal files too", L"Ижил файлыг ч харуулах"},
     {L"Synchronize", L"Синхрончлох"},
     {L"Folder", L"Хавтас"},
-    {L"The folders are the same, or one is inside the other. Please choose two different folders.", L"Нэг хавтас эсвэл нэг нь нөгөөгийнхөө дотор байна. Хоёр өөр хавтас сонгоно уу."},
+    {L"The folders are the same, or one is inside the other: nothing is copied or deleted here.", L"Хавтаснууд ижил, эсвэл нэг нь нөгөөгийнхөө дотор байгаа тул энд юу ч хуулахгүй, устгахгүй."},
     {L"Comparing…", L"Харьцуулж байна…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   ижил {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"хассан: {0} (уншигдахгүй, зөвхөн онлайн, холбоос, эсвэл ижил нэртэй файл ба хавтас)"},

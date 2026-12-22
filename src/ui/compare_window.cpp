@@ -288,10 +288,7 @@ private:
             std::wstring p = b.back() == L'\\' ? b : b + L"\\";
             return SamePath(a, b) || (a.size() > p.size() && SamePath(a.substr(0, p.size()), p));
         };
-        if (inside(l, r) || inside(r, l)) {
-            Status(Tr(L"The folders are the same, or one is inside the other. Please choose two different folders."), true);
-            return;
-        }
+        overlap_ = inside(l, r) || inside(r, l);  // compared all the same, but nothing is copied or deleted
         running_ = true;
         ++gen_;
         grid_.empty = Mark(L"Comparing…");
@@ -396,7 +393,8 @@ private:
         Count c = Total(rows_);
         if (running_ || busy_) return;
         if (left_.empty() || right_.empty()) return Status(Tr(L"Choose the two folders, then press 'Compare'."));
-        Status(Tr(L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", c.right, c.left, c.differ, c.same) +
+        Status((overlap_ ? std::wstring(Tr(L"The folders are the same, or one is inside the other: nothing is copied or deleted here.")) + L"   ·   " : std::wstring()) +
+               Tr(L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", c.right, c.left, c.differ, c.same) +
                (c.blocked ? L"   ·   " + Tr(L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", c.blocked) : L"") +
                L"   ·   " + Tr(L"Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer"));
     }
@@ -405,6 +403,10 @@ private:
     // button: what the question calls going ahead.
     bool Start(const std::vector<CompareRow>& rows, bool ask, Msg button) {
         auto ops = PlanSync(rows, left_, right_);
+        if (overlap_ && !ops.empty()) {  // a copy would go into what it comes from, a delete take both sides
+            Status(Tr(L"The folders are the same, or one is inside the other: nothing is copied or deleted here."), true);
+            return false;
+        }
         if (ops.empty() || busy_ || running_ || (ask && !Agreed(rows, ops, button))) return false;
         busy_ = true;
         Status(Tr(L"Synchronizing… The HDir window shows the progress at the bottom."));
@@ -460,6 +462,7 @@ private:
 
     std::wstring left_, right_;
     std::function<void(const std::vector<SyncOp>&, std::function<void()>)> run_;
+    bool overlap_ = false;  // the same folder, or one inside the other
     HWND leftE_, rightE_, pickL_, pickR_, arrow_, compareB_, copyB_, deleteB_;
     HWND sub_, content_, same_;
     bool running_ = false, busy_ = false;

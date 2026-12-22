@@ -152,7 +152,7 @@ const Translation kRussian[] = {
     {L"Show equal files too", L"Показывать и одинаковые"},
     {L"Synchronize", L"Синхронизировать"},
     {L"Folder", L"Папка"},
-    {L"The folders are the same, or one is inside the other. Please choose two different folders.", L"Это одна и та же папка, или одна находится внутри другой. Выберите две разные папки."},
+    {L"The folders are the same, or one is inside the other: nothing is copied or deleted here.", L"Папки совпадают, или одна находится внутри другой: здесь ничего не копируется и не удаляется."},
     {L"Comparing…", L"Сравнение…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   одинаковых {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"исключено: {0} (не читается, только в сети, ссылка либо файл и папка с одним именем)"},

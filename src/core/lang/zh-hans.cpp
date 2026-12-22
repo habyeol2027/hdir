@@ -152,7 +152,7 @@ const Translation kChineseSimplified[] = {
     {L"Show equal files too", L"也显示相同的文件"},
     {L"Synchronize", L"同步"},
     {L"Folder", L"文件夹"},
-    {L"The folders are the same, or one is inside the other. Please choose two different folders.", L"两者是同一个文件夹，或者一个在另一个里面。请选择两个不同的文件夹。"},
+    {L"The folders are the same, or one is inside the other: nothing is copied or deleted here.", L"两个文件夹相同，或其中一个在另一个里面：此处不会复制或删除任何内容。"},
     {L"Comparing…", L"正在比较…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   相同 {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"已排除 {0} 个（无法读取、仅联机、链接，或文件与文件夹同名）"},

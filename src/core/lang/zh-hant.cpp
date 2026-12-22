@@ -152,7 +152,7 @@ const Translation kChineseTraditional[] = {
     {L"Show equal files too", L"也顯示相同的檔案"},
     {L"Synchronize", L"同步"},
     {L"Folder", L"資料夾"},
-    {L"The folders are the same, or one is inside the other. Please choose two different folders.", L"兩者是同一個資料夾，或其中一個在另一個裡面。請選擇兩個不同的資料夾。"},
+    {L"The folders are the same, or one is inside the other: nothing is copied or deleted here.", L"兩個資料夾相同，或其中一個在另一個裡面：此處不會複製或刪除任何內容。"},
     {L"Comparing…", L"正在比較…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   相同 {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"已排除 {0} 個（無法讀取、僅限線上、連結，或檔案與資料夾同名）"},

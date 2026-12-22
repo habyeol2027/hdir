@@ -152,7 +152,7 @@ const Translation kSpanish[] = {
     {L"Show equal files too", L"Mostrar también los iguales"},
     {L"Synchronize", L"Sincronizar"},
     {L"Folder", L"Carpeta"},
-    {L"The folders are the same, or one is inside the other. Please choose two different folders.", L"Las carpetas son la misma, o una está dentro de la otra. Elija dos carpetas distintas."},
+    {L"The folders are the same, or one is inside the other: nothing is copied or deleted here.", L"Las carpetas son la misma, o una está dentro de la otra: aquí no se copia ni se elimina nada."},
     {L"Comparing…", L"Comparando…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   iguales {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"excluidos: {0} (ilegible, solo en línea, un vínculo, o archivo y carpeta con el mismo nombre)"},
