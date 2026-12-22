@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <utility>
+#include <vector>
 
 namespace core {
 
@@ -30,6 +31,14 @@ struct PanelGrid {
         for (int i = 0; i < 4; ++i)
             if (Shows(i) && --n == 0) return i;
         return -1;
+    }
+    // The panels shown, the left column first and in it the upper one: the order in which what is selected in them
+    // goes into a comparison, from left to right.
+    std::vector<int> LeftToRight() const {
+        std::vector<int> v;
+        for (int i : {0, 2, 1, 3})
+            if (Shows(i)) v.push_back(i);
+        return v;
     }
     int Side(int column) const {  // in the row of the active panel
         int i = (active & 2) | column;
