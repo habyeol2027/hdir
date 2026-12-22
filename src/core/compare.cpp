@@ -346,4 +346,16 @@ std::vector<SyncOp> PlanSync(const std::vector<CompareRow>& rows, const std::wst
     return ops;
 }
 
+PickedTwo PickTwo(const std::vector<std::wstring>& here, const std::vector<std::wstring>& there, bool onRight) {
+    PickedTwo p;
+    p.count = here.size() + there.size();
+    if (p.count == 1) p.left = here.empty() ? there[0] : here[0];
+    if (p.count != 2) return p;
+    if (there.empty()) p.left = here[0], p.right = here[1];
+    else if (here.empty()) p.left = there[0], p.right = there[1];
+    else if (onRight) p.left = there[0], p.right = here[0];
+    else p.left = here[0], p.right = there[0];
+    return p;
+}
+
 }  // namespace core

@@ -729,6 +729,13 @@ const Translation kJapanese[] = {
     {L"Zoom the pages", L"ページの拡大・縮小"},
     {L"Start and end of the file", L"ファイルの先頭と末尾"},
     {L"F1 or Esc closes this window.", L"F1 または Esc で閉じます。"},
+    // ui/compare_window.cpp, ui/main_window.cpp: folders to compare
+    {L"Select only two folders to compare.", L"比較するフォルダーを 2 つだけ選択してください。"},
+    {L"Select a folder to compare.", L"比較するフォルダーを選択してください。"},
+    {L"Choose the two folders, then press 'Compare'.", L"2 つのフォルダーを選んでから [比較] を押してください。"},
+    {L"Left folder", L"左のフォルダー"},
+    {L"Right folder", L"右のフォルダー"},
+    {L"Choose a folder to compare", L"比較するフォルダーを選択"},
 };
 const size_t kJapaneseCount = std::size(kJapanese);
 

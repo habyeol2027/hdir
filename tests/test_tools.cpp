@@ -938,8 +938,20 @@ static void TestZipEdit() {
     CHECK(FindFirstFileW(P(L"~hdir*").c_str(), &fd) == INVALID_HANDLE_VALUE);
 }
 
+// Which two folders the compare command takes: from both panels together, the right panel's on the right.
+static void TestPickTwo() {
+    using V = std::vector<std::wstring>;
+    auto is = [](PickedTwo p, size_t n, const wchar_t* l, const wchar_t* r) { return p.count == n && p.left == l && p.right == r; };
+    CHECK(is(PickTwo({}, {}, false), 0, L"", L""));
+    CHECK(is(PickTwo({L"a"}, {}, false), 1, L"a", L"") && is(PickTwo({}, {L"b"}, true), 1, L"b", L""));  // one alone: on the left
+    CHECK(is(PickTwo({L"a", L"b"}, {}, true), 2, L"a", L"b") && is(PickTwo({}, {L"a", L"b"}, false), 2, L"a", L"b"));
+    CHECK(is(PickTwo({L"a"}, {L"b"}, false), 2, L"a", L"b") && is(PickTwo({L"a"}, {L"b"}, true), 2, L"b", L"a"));
+    CHECK(is(PickTwo(V{L"a", L"b"}, V{L"c"}, false), 3, L"", L"") && PickTwo(V{L"a", L"b", L"c"}, {}, false).count == 3);
+}
+
 int wmain() {
-    SetLanguage(L"ko");  // the notes are looked at below
+    SetLanguage(L"ko");
+    TestPickTwo();  // the notes are looked at below
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);

@@ -729,6 +729,13 @@ const Translation kMongolian[] = {
     {L"Zoom the pages", L"Хуудсыг томруулах, жижигрүүлэх"},
     {L"Start and end of the file", L"Файлын эхлэл ба төгсгөл"},
     {L"F1 or Esc closes this window.", L"F1 эсвэл Esc дарахад хаагдана."},
+    // ui/compare_window.cpp, ui/main_window.cpp: folders to compare
+    {L"Select only two folders to compare.", L"Харьцуулах хоёрхон хавтас сонгоно уу."},
+    {L"Select a folder to compare.", L"Харьцуулах хавтас сонгоно уу."},
+    {L"Choose the two folders, then press 'Compare'.", L"Хоёр хавтсаа сонгоод «Харьцуулах»-ыг дарна уу."},
+    {L"Left folder", L"Зүүн хавтас"},
+    {L"Right folder", L"Баруун хавтас"},
+    {L"Choose a folder to compare", L"Харьцуулах хавтас сонгох"},
 };
 const size_t kMongolianCount = std::size(kMongolian);
 

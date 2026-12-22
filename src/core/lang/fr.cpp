@@ -729,6 +729,13 @@ const Translation kFrench[] = {
     {L"Zoom the pages", L"Zoomer les pages"},
     {L"Start and end of the file", L"Début et fin du fichier"},
     {L"F1 or Esc closes this window.", L"F1 ou Échap ferme cette fenêtre."},
+    // ui/compare_window.cpp, ui/main_window.cpp: folders to compare
+    {L"Select only two folders to compare.", L"Sélectionnez seulement deux dossiers à comparer."},
+    {L"Select a folder to compare.", L"Sélectionnez un dossier à comparer."},
+    {L"Choose the two folders, then press 'Compare'.", L"Choisissez les deux dossiers, puis appuyez sur « Comparer »."},
+    {L"Left folder", L"Dossier de gauche"},
+    {L"Right folder", L"Dossier de droite"},
+    {L"Choose a folder to compare", L"Choisir un dossier à comparer"},
 };
 const size_t kFrenchCount = std::size(kFrench);
 
