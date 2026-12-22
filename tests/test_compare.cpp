@@ -1,10 +1,11 @@
-// Text comparison, on files in a new folder under %TEMP%.
+// Text comparison and checksums, on files in a new folder under %TEMP%.
 #include <windows.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <string>
 
+#include "core/checksum.h"
 #include "core/path_util.h"
 #include "core/text_diff.h"
 #include "core/text_edit.h"
@@ -289,6 +290,67 @@ static void TestEdits() {
     }
 }
 
+static void TestHashes() {
+    std::atomic<unsigned long long> n{0};
+    wstring s;
+    Put(P(L"abc"), "abc");
+    Put(P(L"empty"), "");
+    auto is = [&](HashKind k, const wchar_t* want) { return !HashFile(P(L"abc"), k, s, stop, n) && s == want; };
+    // The published examples (FIPS 180, RFC 1321).
+    CHECK(is(HashKind::Sha256, L"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+    CHECK(is(HashKind::Sha1, L"a9993e364706816aba3e25717850c26c9cd0d89d"));
+    CHECK(is(HashKind::Md5, L"900150983cd24fb0d6963f7d28e17f72"));
+    CHECK(is(HashKind::Crc32, L"352441c2"));
+    CHECK(is(HashKind::Sha512, L"ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
+                               L"2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"));
+    CHECK(n == 15);
+    CHECK(!HashFile(P(L"empty"), HashKind::Sha256, s, stop, n) && s.rfind(L"e3b0c44298fc1c14", 0) == 0);
+    CHECK(HashFile(P(L"none"), HashKind::Md5, s, stop, n) == ERROR_FILE_NOT_FOUND && s.empty());
+    stop = true;
+    CHECK(HashFile(P(L"abc"), HashKind::Md5, s, stop, n) == ERROR_CANCELLED);
+    stop = false;
+
+    HashKind k;
+    CHECK(FindChecksum(L"  SHA-1: A9993E364706816ABA3E25717850C26C9CD0D89D  (2024)", k) == L"a9993e364706816aba3e25717850c26c9cd0d89d" && k == HashKind::Sha1);
+    CHECK(FindChecksum(L"20240131 900150983cd24fb0d6963f7d28e17f72 *a.zip", k).size() == 32 && k == HashKind::Md5);
+    CHECK(FindChecksum(L"hello 123", k).empty() && FindChecksum(L"", k).empty());
+    CHECK(IsChecksumList(L"C:\\a.SHA256") && IsChecksumList(L"C:\\SHA256SUMS") && IsChecksumList(L"b.sfv"));
+    CHECK(!IsChecksumList(L"a.txt") && !IsChecksumList(L".md5"));
+}
+
+static void TestLists() {
+    CreateDirectoryW(P(L"d").c_str(), nullptr);
+    CreateDirectoryW(P(L"d\\e").c_str(), nullptr);
+    Put(P(L"d\\한 글 %TEMP%.txt"), "1");
+    Put(P(L"d\\e\\2"), "22");
+    int bad = 0;
+    auto f = FilesBelow({P(L"d"), P(L"abc")}, stop, bad);
+    CHECK(f.size() == 3 && !bad && f[0].path == P(L"d\\한 글 %TEMP%.txt") && f[1].path == P(L"d\\e\\2") && f[1].size == 2 && f[2].path == P(L"abc"));
+    std::atomic<unsigned long long> n{0};
+    for (HashKind k : {HashKind::Sha256, HashKind::Crc32}) {  // written, then read again
+        std::vector<std::pair<wstring, wstring>> v;
+        for (auto& x : f) { wstring s; HashFile(x.path, k, s, stop, n); v.push_back({x.path, s}); }
+        wstring list = P(L"all") + HashFileExt(k);
+        CHECK(!WriteChecksumList(list, k, v));
+        std::vector<ListedFile> r;
+        CHECK(!ReadChecksumList(list, r) && r.size() == 3 && r[1].name == L"d/e/2");
+        for (size_t i = 0; i < r.size() && i < 3; ++i) CHECK(SamePath(r[i].path, f[i].path) && r[i].sum == v[i].second && r[i].kind == k);
+    }
+    const std::string md5 = "900150983CD24FB0D6963F7D28E17F72";
+    Put(P(L"odd.md5"), "; note\r\n# note\r\n\r\n" + md5 + "  a b.txt\r\nMD5 (c (1).txt) = " + md5 + "\r\n" + md5 + "\r\n\\" + md5 + " *x\\\\y\r\n" + md5 +
+                           " *//evil/share/z\r\n" + md5 + " *..\\up\r\nnonsense\r\n" + md5 + " *C:\\w\r\n" + md5 + " *\\\\evil\\s\r\n");
+    std::vector<ListedFile> r;
+    CHECK(!ReadChecksumList(P(L"odd.md5"), r) && r.size() == 8);
+    if (r.size() == 8) {
+        CHECK(r[0].name == L"a b.txt" && r[0].sum == L"900150983cd24fb0d6963f7d28e17f72" && r[0].path == P(L"a b.txt"));
+        CHECK(r[1].name == L"c (1).txt" && r[2].name == L"odd" && r[3].name == L"x\\y");
+        CHECK(r[4].path.empty() && r[7].path.empty());  // no network address is followed
+        CHECK(SamePath(r[5].path, ParentPath(root) + L"\\up") && r[6].path == L"C:\\w");
+    }
+    Put(P(L"no.md5"), "hello\n");
+    CHECK(ReadChecksumList(P(L"no.md5"), r) == ERROR_INVALID_DATA);
+}
+
 int wmain() {
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);
@@ -298,8 +360,12 @@ int wmain() {
     TestWords();
     TestFiles();
     TestEdits();
-    for (auto* s : {L"u.txt", L"k.txt", L"n.bin", L"m.bin", L"e.txt", L"1.txt", L"2.txt"})
+    TestHashes();
+    TestLists();
+    for (auto* s : {L"d\\e\\2", L"d\\한 글 %TEMP%.txt", L"u.txt", L"k.txt", L"n.bin", L"m.bin", L"e.txt", L"1.txt", L"2.txt", L"abc", L"empty", L"all.sha256", L"all.sfv", L"odd.md5", L"no.md5"})
         DeleteFileW(P(s).c_str());
+    RemoveDirectoryW(P(L"d\\e").c_str());
+    RemoveDirectoryW(P(L"d").c_str());
     CHECK(RemoveDirectoryW(root.c_str()));
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;

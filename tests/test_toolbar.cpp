@@ -109,7 +109,7 @@ static void TestSettings() {
     bad.Set("tool1", L"folder:");
     bad.Set("tool2", L"folder");
     bad.Set("tool3", L"command:search");
-    bad.Set("tool4", L"command:checksum");  // no longer there
+    bad.Set("tool4", L"command:workspaces");  // no longer there
     bad.Set("tool5", L"command:workspaces");
     bad.Set("tool6", L"command:copyname");
     bad.Set("tool7", L"command:sidebar");

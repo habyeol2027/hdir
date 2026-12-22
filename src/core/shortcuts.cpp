@@ -81,6 +81,7 @@ const ShortcutSheet& MainShortcuts() {
             {Mark(L"Search for files"), L"Ctrl+F"},
             {Mark(L"Compare the two folders"), L"Shift+F2"},
             {Mark(L"Compare the text of two files"), L"Ctrl+F2"},
+            {Mark(L"Calculate and check checksums"), L"Ctrl+Shift+K"},
             {Mark(L"Disk usage"), L"Ctrl+Shift+D"},
             {Mark(L"Calculate the size of all folders"), L"Alt+Shift+Enter"},
             {Mark(L"Open a terminal here"), L"Ctrl+`"},

@@ -84,6 +84,7 @@ private:
     void MultiRename();
     void Compare();
     void CompareText();
+    void Checksums();
     bool MarkedEverywhere(bool folders, std::vector<std::vector<std::wstring>>& out);
     void Pack();
     void Unpack();
