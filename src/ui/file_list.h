@@ -102,11 +102,15 @@ private:
     void PaintBand(HDC dc, const RECT& rc) const;
     void CancelSlowClick();
     wchar_t GitMark(const core::Entry& e, COLORREF& c) const;  // 0: none
-    // Where the size and the date begin and where the date ends, in a window of that width as it is scrolled.
-    struct Edges { int size, date, end; };
+    // Where each column that is shown begins and ends, and where the last one ends, in a window of that width as
+    // it is scrolled.
+    struct Edges { int left[core::ColumnWidths::kCols], right[core::ColumnWidths::kCols], end; };
     Edges Columns(int width) const;
-    core::ColumnWidths::Line HeadLine(int x, int y) const;  // the line between two headings at that point
-    int Wanted(core::ColumnWidths::Line line) const;  // how wide the column before it must be, in 96-DPI pixels; 0: it shows nothing
+    int HeadLine(int x, int y) const;  // the column whose end is the line between two headings at that point; -1: none
+    int Wanted(int col) const;         // how wide that column must be, in 96-DPI pixels; 0: it shows nothing
+    std::wstring CellText(const core::Entry& e, int col) const;  // of the columns after the name
+    std::wstring HeadText(int col) const;                         // with the arrow of the order, if it is that column's
+    core::SortBy SortOf(int col) const;
     void HeadMenu(POINT screen);
 
     HWND hwnd_ = nullptr, edit_ = nullptr;
@@ -131,7 +135,7 @@ private:
     POINT bandFrom_{}, bandTo_{};       // as of ToContent
     std::vector<bool> bandWas_;         // the marks before
     bool bandAdds_ = false, bandFlips_ = false;  // with Shift and with Ctrl; else it replaces the marks
-    core::ColumnWidths::Line sizing_ = core::ColumnWidths::None;  // the line that is being dragged
+    int sizing_ = -1;  // the column whose end is being dragged
     core::ColumnWidths sizedFrom_;
     int left_ = 0;     // how far an ordinary list is scrolled to the right, in pixels
     int sizedIn_ = 0;  // the width of the list then

@@ -775,6 +775,10 @@ const Translation kJapanese[] = {
     {L"{0} {0:file matches|files match}", L"一致するファイル: {0} 個"},
     {L"{0} {0:file|files}, {1}", L"ファイル {0} 個、{1}"},
     {L"{0} {0:matches|match}", L"一致 {0} 個"},
+    // ui/file_list.cpp
+    {L"Type", L"種類"},
+    {L"Date created", L"作成日時"},
+    {L"Attributes", L"属性"},
 };
 const size_t kJapaneseCount = std::size(kJapanese);
 

@@ -775,6 +775,10 @@ const Translation kGerman[] = {
     {L"{0} {0:file matches|files match}", L"{0} {0:Datei stimmt|Dateien stimmen} überein"},
     {L"{0} {0:file|files}, {1}", L"{0} {0:Datei|Dateien}, {1}"},
     {L"{0} {0:matches|match}", L"{0} {0:stimmt|stimmen} überein"},
+    // ui/file_list.cpp
+    {L"Type", L"Typ"},
+    {L"Date created", L"Erstelldatum"},
+    {L"Attributes", L"Attribute"},
 };
 const size_t kGermanCount = std::size(kGerman);
 

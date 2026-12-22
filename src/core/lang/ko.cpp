@@ -775,6 +775,10 @@ const Translation kKorean[] = {
     {L"{0} {0:file matches|files match}", L"일치하는 파일: {0}개"},
     {L"{0} {0:file|files}, {1}", L"파일 {0}개, {1}"},
     {L"{0} {0:matches|match}", L"일치 {0}개"},
+    // ui/file_list.cpp
+    {L"Type", L"유형"},
+    {L"Date created", L"만든 날짜"},
+    {L"Attributes", L"특성"},
 };
 const size_t kKoreanCount = std::size(kKorean);
 

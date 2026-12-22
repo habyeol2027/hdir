@@ -775,6 +775,10 @@ const Translation kFrench[] = {
     {L"{0} {0:file matches|files match}", L"{0} {0:fichier correspond|fichiers correspondent}"},
     {L"{0} {0:file|files}, {1}", L"{0} {0:fichier|fichiers}, {1}"},
     {L"{0} {0:matches|match}", L"{0} {0:correspond|correspondent}"},
+    // ui/file_list.cpp
+    {L"Type", L"Type"},
+    {L"Date created", L"Date de création"},
+    {L"Attributes", L"Attributs"},
 };
 const size_t kFrenchCount = std::size(kFrench);
 

@@ -775,6 +775,10 @@ const Translation kMongolian[] = {
     {L"{0} {0:file matches|files match}", L"Таарсан файл: {0}"},
     {L"{0} {0:file|files}, {1}", L"{0} файл, {1}"},
     {L"{0} {0:matches|match}", L"таарсан: {0}"},
+    // ui/file_list.cpp
+    {L"Type", L"Төрөл"},
+    {L"Date created", L"Үүсгэсэн огноо"},
+    {L"Attributes", L"Шинж чанар"},
 };
 const size_t kMongolianCount = std::size(kMongolian);
 

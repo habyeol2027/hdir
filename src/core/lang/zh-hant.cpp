@@ -775,6 +775,10 @@ const Translation kChineseTraditional[] = {
     {L"{0} {0:file matches|files match}", L"{0} 個檔案相符"},
     {L"{0} {0:file|files}, {1}", L"{0} 個檔案，{1}"},
     {L"{0} {0:matches|match}", L"{0} 個相符"},
+    // ui/file_list.cpp
+    {L"Type", L"類型"},
+    {L"Date created", L"建立日期"},
+    {L"Attributes", L"屬性"},
 };
 const size_t kChineseTraditionalCount = std::size(kChineseTraditional);
 

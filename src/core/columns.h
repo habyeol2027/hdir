@@ -4,40 +4,54 @@
 namespace core {
 
 // The columns of a file list, in 96-DPI pixels. Together they may be wider than the list, which scrolls then.
+// The name is always shown; the others can be turned on and off.
 struct ColumnWidths {
+    enum Col { Name, Type, Size, Date, Created, Attr, kCols };
     static constexpr int kMin = 40, kMinName = 60, kMaxWidth = 2000;
     static constexpr int kReadable = 180;  // what a name that fills the list gets at least
-    enum Line { None, NameEnd, SizeEnd, DateEnd };
+    static constexpr int kUsual[kCols] = {0, 130, 76, 124, 124, 60};
+    static constexpr unsigned kUsualShown = 1u << Name | 1u << Size | 1u << Date;
 
-    int size = 76, date = 124;
-    int name = 0;  // 0: as much as the others leave
+    int w[kCols] = {0, 130, 76, 124, 124, 60};  // name 0: as much as the others leave
+    unsigned shown = kUsualShown;
 
+    bool Shows(int c) const { return c == Name || (c > Name && c < kCols && (shown >> c & 1)); }
+    void Show(int c, bool on) {
+        if (c <= Name || c >= kCols) return;
+        shown = on ? shown | 1u << c : shown & ~(1u << c);
+    }
+    int Others() const {
+        int n = 0;
+        for (int c = Name + 1; c < kCols; ++c) if (Shows(c)) n += w[c];
+        return n;
+    }
     ColumnWidths In(int width) const {
         ColumnWidths c = *this;
-        if (!name) c.name = std::max(kReadable, width - size - date);
+        if (!w[Name]) c.w[Name] = std::max(kReadable, width - Others());
         return c;
     }
-    int Total() const { return name + size + date; }
+    int Total() const { return w[Name] + Others(); }
+    // The usual widths, with the same columns shown.
+    ColumnWidths Usual() const {
+        ColumnWidths u;
+        u.shown = shown;
+        return u;
+    }
 
     // The widths after the line at the end of a column was dragged by dx, in a list of that width. Only that
     // column changes; those after it keep their widths and move along.
-    ColumnWidths Drag(Line line, int dx, int width) const {
-        if (!dx || line == None) return *this;
+    ColumnWidths Drag(int col, int dx, int width) const {
+        if (!dx || !Shows(col)) return *this;
         ColumnWidths to = In(width);
-        int& w = line == NameEnd ? to.name : line == SizeEnd ? to.size : to.date;
-        w = std::clamp(w + dx, line == NameEnd ? kMinName : kMin, kMaxWidth);
+        to.w[col] = std::clamp(to.w[col] + dx, col == Name ? kMinName : kMin, kMaxWidth);
         return to;
     }
-
     // After a double click on the line at the end of a column, as in the Explorer: that column as wide as what it
     // shows needs, or its usual width when it shows nothing. The others stay. wanted: 0 for nothing.
-    ColumnWidths Fit(Line line, int wanted) const {
-        if (line == None) return *this;
+    ColumnWidths Fit(int col, int wanted) const {
+        if (!Shows(col)) return *this;
         ColumnWidths to = *this;
-        const ColumnWidths usual;
-        int& w = line == NameEnd ? to.name : line == SizeEnd ? to.size : to.date;
-        if (wanted <= 0) w = line == NameEnd ? usual.name : line == SizeEnd ? usual.size : usual.date;
-        else w = std::clamp(wanted, line == NameEnd ? kMinName : kMin, kMaxWidth);
+        to.w[col] = wanted <= 0 ? kUsual[col] : std::clamp(wanted, col == Name ? kMinName : kMin, kMaxWidth);
         return to;
     }
 };

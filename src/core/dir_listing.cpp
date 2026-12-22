@@ -2,6 +2,11 @@
 
 #include <algorithm>
 #include <cwchar>
+#include <map>
+#include <mutex>
+
+#include <objbase.h>
+#include <shellapi.h>
 
 #include "core/network.h"
 #include "core/path_util.h"
@@ -49,6 +54,7 @@ ListResult ListDirectory(const std::wstring& path, ListOptions opt, const std::a
         e.key = SortKey(e.name);
         e.size = ((unsigned long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
         e.mtime = fd.ftLastWriteTime;
+        e.ctime = fd.ftCreationTime;
         e.attr = fd.dwFileAttributes;
         r.entries.push_back(std::move(e));
     } while (FindNextFileW(h, &fd));
@@ -59,6 +65,36 @@ ListResult ListDirectory(const std::wstring& path, ListOptions opt, const std::a
     FindClose(h);
     if (r.error) r.entries.clear();
     return r;
+}
+
+std::wstring AttrText(DWORD a) {
+    static const struct { DWORD bit; wchar_t letter; } kLetters[] = {
+        {FILE_ATTRIBUTE_READONLY, L'R'}, {FILE_ATTRIBUTE_HIDDEN, L'H'}, {FILE_ATTRIBUTE_SYSTEM, L'S'}, {FILE_ATTRIBUTE_ARCHIVE, L'A'},
+        {FILE_ATTRIBUTE_COMPRESSED, L'C'}, {FILE_ATTRIBUTE_ENCRYPTED, L'E'}, {FILE_ATTRIBUTE_REPARSE_POINT, L'L'},
+        {FILE_ATTRIBUTE_OFFLINE | 0x00040000 /* RECALL_ON_OPEN */ | 0x00400000 /* RECALL_ON_DATA_ACCESS */, L'O'}};
+    std::wstring s;
+    for (auto& l : kLetters) if (a & l.bit) s += l.letter;
+    return s;
+}
+
+// Asked of the shell once for each extension: sorting by type asks for every file.
+std::wstring TypeName(const Entry& e) {
+    static std::mutex lock;
+    static std::map<std::wstring, std::wstring> known;
+    std::wstring key = e.isDir() ? L"\\" : e.ext();  // a folder has no extension of its own
+    CharLowerBuffW(key.data(), (DWORD)key.size());
+    {
+        std::lock_guard<std::mutex> l(lock);
+        if (auto f = known.find(key); f != known.end()) return f->second;
+    }
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);  // the shell wants it; a worker thread may not have it
+    SHFILEINFOW i{};
+    std::wstring name = e.isDir() ? L"folder" : L"file" + key;
+    DWORD attr = e.isDir() ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+    std::wstring type = SHGetFileInfoW(name.c_str(), attr, &i, sizeof i, SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES) ? i.szTypeName : L"";
+    if (SUCCEEDED(com)) CoUninitialize();
+    std::lock_guard<std::mutex> l(lock);
+    return known[key] = type;
 }
 
 void SortEntries(std::vector<Entry>& v, SortSpec spec) {
@@ -80,6 +116,11 @@ void SortEntries(std::vector<Entry>& v, SortSpec spec) {
                 if (a.isDir()) desc = false; else c = a.size < b.size ? -1 : a.size > b.size;
                 break;
             case SortBy::Date: c = CompareFileTime(&a.mtime, &b.mtime); break;
+            case SortBy::Created: c = CompareFileTime(&a.ctime, &b.ctime); break;
+            case SortBy::Type:
+                if (a.isDir()) desc = false; else c = CompareStringOrdinal(TypeName(a).c_str(), -1, TypeName(b).c_str(), -1, TRUE) - CSTR_EQUAL;
+                break;
+            case SortBy::Attr: c = AttrText(a.attr).compare(AttrText(b.attr)); break;
         }
         if (!c) {
             c = byName(a, b);

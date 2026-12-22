@@ -775,6 +775,10 @@ const Translation kSpanish[] = {
     {L"{0} {0:file matches|files match}", L"{0} {0:archivo coincide|archivos coinciden}"},
     {L"{0} {0:file|files}, {1}", L"{0} {0:archivo|archivos}, {1}"},
     {L"{0} {0:matches|match}", L"{0} {0:coincide|coinciden}"},
+    // ui/file_list.cpp
+    {L"Type", L"Tipo"},
+    {L"Date created", L"Fecha de creación"},
+    {L"Attributes", L"Atributos"},
 };
 const size_t kSpanishCount = std::size(kSpanish);
 
