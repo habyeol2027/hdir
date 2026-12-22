@@ -32,6 +32,13 @@ void OpenCompare(const std::wstring& left, const std::wstring& right,
 // Two files side by side. Either may be empty: the user chooses it in the window.
 void OpenTextCompare(const std::wstring& left, const std::wstring& right);
 
+struct ChecksumHost {
+    std::function<void(const std::wstring&)> reveal;  // show this file in the active panel
+    std::function<void()> saved;                      // a list was written to some folder
+};
+// Computes the checksums of files and of all files in folders; a single list of checksums is verified instead.
+void OpenChecksums(std::vector<std::wstring> paths, ChecksumHost host);
+
 // The servers in g.servers. connect: called with the address to open; changed: the list is to be saved.
 void OpenServers(std::function<void(const std::wstring& url)> connect, std::function<void()> changed);
 

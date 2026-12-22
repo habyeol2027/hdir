@@ -8,7 +8,7 @@
 namespace core {
 
 static const wchar_t* const kKinds[] = {L"command", L"separator", L"folder", L"program"};
-static const wchar_t* const kRetired[] = {L"checksum", L"workspaces", L"copyname", L"sidebar", L"newtab", L"filter", L"thumbnails"};
+static const wchar_t* const kRetired[] = {L"workspaces", L"copyname", L"sidebar", L"newtab", L"filter", L"thumbnails"};
 
 ToolItems DefaultTools() {
     ToolItems v;

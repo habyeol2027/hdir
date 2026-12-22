@@ -44,7 +44,7 @@ enum Cmd {
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK, C_PROPERTIES,
     C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU, C_ABOUT,
     C_TAB_DIGIT, C_TAB_DIGIT_LAST = C_TAB_DIGIT + 9,  // Alt+0 to Alt+9
-    C_KEYS
+    C_KEYS, C_HASH
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
@@ -56,6 +56,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_MULTI_RENAME, Mark(L"Rename multiple files"), L"Ctrl+M"},
     {C_COMPARE, Mark(L"Compare the two folders"), L"Shift+F2"},
     {C_DIFF, Mark(L"Compare the text of two files"), L"Ctrl+F2"},
+    {C_HASH, Mark(L"Calculate and check checksums"), L"Ctrl+Shift+K"},
     {C_USAGE, Mark(L"Disk usage"), L"Ctrl+Shift+D"},
     {C_SERVERS, Mark(L"Connect to a server"), L"Ctrl+K"},
     {C_PACK, Mark(L"Compress to ZIP"), L"Alt+F5"},
@@ -124,18 +125,18 @@ static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] 
     {Mark(L"File"), L'F', {C_NEWFILE, C_NEWDIR, 0, C_VIEW, C_EDIT, 0, C_COPY, C_MOVE, C_MULTI_RENAME, 0, C_PACK, C_UNPACK, 0, C_DELETE, 0, C_PROPERTIES}},
     {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
     {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS, C_MARGINS}},
-    {Mark(L"Tools"), L'T', {C_SEARCH, C_COMPARE, C_DIFF, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
+    {Mark(L"Tools"), L'T', {C_SEARCH, C_COMPARE, C_DIFF, C_HASH, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
     {Mark(L"Settings"), L'S', {C_THEME_SYS, C_STYLE, C_LANG_SYS, 0, C_RIGHT_SELECTS, 0, C_TOOLBAR, C_EDITOR, 0, C_RESET}},
 };
 static const int kUngrouped[] = {C_RECENT, C_FAVS};  // below the groups
 static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_COPY, C_MOVE, C_MULTI_RENAME, C_PACK, C_UNPACK, C_SELECT, C_DESELECT,  // open a window first
-                              C_SEARCH, C_COMPARE, C_DIFF, C_USAGE, C_SERVERS, C_EDITOR, C_RESET, C_RECENT, C_FAVS};
+                              C_SEARCH, C_COMPARE, C_DIFF, C_HASH, C_USAGE, C_SERVERS, C_EDITOR, C_RESET, C_RECENT, C_FAVS};
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
 // core/icon_art.cpp has an icon for each.
 // Left out: those of kMoves, and what has a button in every panel: the quick filter and the thumbnails.
 static const struct { int id; const wchar_t* name; } kTools[] = {
     {C_SEARCH, L"search"}, {C_QUICK, L"quickview"}, {C_MULTI_RENAME, L"multirename"},
-    {C_COMPARE, L"compare"}, {C_DIFF, L"difftext"},
+    {C_COMPARE, L"compare"}, {C_DIFF, L"difftext"}, {C_HASH, L"checksum"},
     {C_USAGE, L"diskusage"}, {C_PACK, L"pack"}, {C_UNPACK, L"unpack"},
     {C_TERMINAL, L"terminal"}, {C_NEWFILE, L"newfile"}, {C_NEWDIR, L"newfolder"},
     {C_VIEW, L"view"}, {C_EDIT, L"edit"}, {C_COPY, L"copy"}, {C_MOVE, L"move"},
@@ -841,6 +842,7 @@ void MainWindow::Command(int id) {
         case C_MULTI_RENAME: MultiRename(); break;
         case C_COMPARE: Compare(); break;
         case C_DIFF: CompareText(); break;
+        case C_HASH: Checksums(); break;
         case C_PACK: Pack(); break;
         case C_UNPACK: Unpack(); break;
         case C_VIEW: View(); break;
@@ -1190,7 +1192,11 @@ std::vector<OwnItem> MainWindow::ListItems(bool background) {
             if (c.id == id) return OwnItem{id, Keyed(std::wstring(Tr(c.title)) + after, Tr(c.keys))};
         return OwnItem{};
     };
-    if (!background) return {item(C_COPY_PATH), item(C_COPY_NAME)};
+    if (!background) {
+        std::vector<OwnItem> v{item(C_COPY_PATH), item(C_COPY_NAME)};
+        if (!cur().inArchive() && !cur().remote() && !cur().networkPlace()) v.push_back(item(C_HASH, L"…"));  // of files on a disk
+        return v;
+    }
     OwnItem sort{0, Tr(L"Sort")}, select{0, Tr(L"Select"), false, {item(C_SELECT, L"…"), item(C_DESELECT, L"…"), item(C_INVERT)}};
     const std::pair<int, SortBy> by[] = {{C_SORT_NAME, SortBy::Name}, {C_SORT_EXT, SortBy::Ext}, {C_SORT_DATE, SortBy::Date}, {C_SORT_SIZE, SortBy::Size}};
     for (auto& [id, s] : by) {
@@ -1673,6 +1679,19 @@ void MainWindow::Compare() {
     });
 }
 
+// The selected files and folders of the active panel; a single list of checksums is checked instead.
+void MainWindow::Checksums() {
+    Panel& p = cur();
+    if (ReadOnly(p)) return;
+    auto names = p.list().Selected();
+    if (names.empty()) return ShowStatus(Tr(L"Nothing is selected."));
+    OpenChecksums(FullPaths(p.path(), names), {[this](const std::wstring& path) {
+                                                   SetForegroundWindow(hwnd_);
+                                                   cur().Go(ParentPath(path), LeafName(path));
+                                               },
+                                               [this] { for (Panel* q : p_) q->Refresh(); }});
+}
+
 // Two marked files in all the panels, or else this file and the one on the other side: that of the same
 // name, or the one at the cursor.
 void MainWindow::CompareText() {
@@ -1991,7 +2010,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP},
         {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN}, {'G', 1, C_GIT},
         {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'E', 1, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'K', 1, C_SERVERS},
-        {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
+        {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {'K', 3, C_HASH}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE},
         // As in Explorer, beside the keys above.
         {VK_RETURN, 4, C_PROPERTIES}, {'N', 3, C_NEWDIR}, {'D', 4, C_PATH}};
