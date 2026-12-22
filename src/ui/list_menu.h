@@ -15,8 +15,9 @@ struct ListIcon {
 // the caller may move it meanwhile. align: as for ButtonMenu. Returns the id of the chosen item.
 // toggle: choosing an item calls this instead and leaves the list open. Returns whether the item has a check mark now.
 // icon: gives each item one, in a column of its own beside the check marks. Asked with every drawing.
+// most: how high it may get, and then it keeps away from the edges of the screen too; 0: as high as there is room.
 int ListMenu(HMENU m, HWND owner, HWND at, const RECT& button, UINT align = 0, const std::function<bool(int id)>& toggle = {},
-             const std::function<ListIcon(int id)>& icon = {});
+             const std::function<ListIcon(int id)>& icon = {}, int most = 0);
 
 // Whether the menu would not fit at its side of the button, and can be shown as a list.
 bool NeedsList(HMENU m, HWND at, const RECT& button, UINT align);

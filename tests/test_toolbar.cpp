@@ -29,7 +29,7 @@ static std::wstring Order(const ToolItems& v) {
 
 static void TestSettings() {
     Settings none;
-    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 18);
+    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 17);
 
     ToolItems v = DefaultTools();
     v.push_back(ToolFor(L"C:\\한글=폴더", true));
@@ -97,7 +97,7 @@ static void TestSettings() {
     CHECK(Order(LoadTools(rename)) == L"recentcompare|terminal");
 
     // A saved toolbar stays as it is when the default one changes.
-    CHECK(Order(DefaultTools()) == L"recentfavouritesquadswapswaprowsquickview|newfoldernewfiledifftextcomparepack|servercopypathsearch|terminal");
+    CHECK(Order(DefaultTools()) == L"recentfavouritesquadswapswaprowsquickview|newfoldernewfiledifftextcompare|servercopypathsearch|terminal");
     Settings kept;
     SaveTools(kept, {Cmd(L"terminal"), Cmd(L"compare")});
     CHECK(Order(LoadTools(kept)) == L"terminalcompare");
