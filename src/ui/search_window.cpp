@@ -57,6 +57,7 @@ public:
 
 private:
     std::wstring Title() const override { return Tr(L"Search for files"); }
+    const ShortcutSheet* Shortcuts() const override { return &SearchShortcuts(); }
     void Relabel() override {
         if (!running_ && !busy_) Status(Hint());
     }

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core/i18n.h"
+#include "core/shortcuts.h"
 #include "ui/app.h"
 
 namespace ui {
@@ -97,6 +98,7 @@ protected:
     virtual bool Shortcut(WPARAM key) { (void)key; return false; }  // with Ctrl, wherever the keyboard is; true: handled
     virtual bool ShiftShortcut(WPARAM key) { (void)key; return false; }  // with Ctrl and Shift
     virtual bool FunctionKey(WPARAM key) { (void)key; return false; }  // F1 to F24 without Ctrl or Alt, wherever the keyboard is
+    virtual const core::ShortcutSheet* Shortcuts() const { return nullptr; }  // what F1 shows
     virtual void Message(UINT m, WPARAM w, LPARAM l) { (void)m; (void)w; (void)l; }  // WM_APP.. and WM_TIMER
 
     HWND Label(core::Msg text);
@@ -130,6 +132,7 @@ protected:
 
     HWND hwnd_ = nullptr;
     Grid grid_;
+    SIZE least_{720, 420};  // the smallest size the user can give it, in 96-DPI pixels
 
 private:
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);

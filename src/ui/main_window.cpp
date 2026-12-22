@@ -43,7 +43,8 @@ enum Cmd {
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK, C_PROPERTIES,
     C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU, C_ABOUT,
-    C_TAB_DIGIT, C_TAB_DIGIT_LAST = C_TAB_DIGIT + 9  // Alt+0 to Alt+9
+    C_TAB_DIGIT, C_TAB_DIGIT_LAST = C_TAB_DIGIT + 9,  // Alt+0 to Alt+9
+    C_KEYS
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
@@ -95,6 +96,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_EDITOR, Mark(L"Choose the editor (F4)"), L""},
     {C_RESET, Mark(L"Reset all settings"), L""},
     {C_ABOUT, Mark(L"About HDir"), L""},
+    {C_KEYS, Mark(L"Keyboard shortcuts"), L"F1"},
     {C_ROWS, Mark(L"Normal row spacing"), L""},
     {C_ROWS + 1, Mark(L"Dense row spacing"), L""},
     {C_ROWS + 2, Mark(L"Very dense row spacing"), L""},
@@ -720,6 +722,7 @@ void MainWindow::MainMenu() {
     add(m, 0);
     for (int id : kUngrouped) add(m, id);
     add(m, 0);
+    add(m, C_KEYS);
     add(m, C_ABOUT);
     int id = ButtonMenu(m, hwnd_, hwnd_, btns_.Find(C_MENU)->rc);
     DestroyMenu(m);
@@ -784,6 +787,7 @@ void MainWindow::Command(int id) {
         case C_SORT_SIZE: p.SortByColumn(SortBy::Size); break;
         case C_MENU: MainMenu(); break;
         case C_ABOUT: About(); break;
+        case C_KEYS: OpenShortcuts(MainShortcuts(), hwnd_); break;
         case C_QUICK_MENU:
             if (QuickMenu(hwnd_, btns_.Find(C_QUICK_MENU)->rc, quickItems_, [this](const ToolItem& t) { OpenTool(t); })) Save();
             break;
@@ -1935,7 +1939,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
     if (m.hwnd == quick_ && !(m.wParam == 'Q' && GetKeyState(VK_CONTROL) < 0)) return false;  // it has keys of its own
     struct Key { WPARAM vk; int mod; int cmd; };  // mod: 1 Ctrl, 2 Shift, 4 Alt
     static const Key keys[] = {
-        {VK_F10, 0, C_MENU}, {VK_TAB, 0, C_SWITCH}, {VK_TAB, 2, C_SWITCH_BACK}, {'Q', 3, C_QUAD},
+        {VK_F1, 0, C_KEYS}, {VK_F10, 0, C_MENU}, {VK_TAB, 0, C_SWITCH}, {VK_TAB, 2, C_SWITCH_BACK}, {'Q', 3, C_QUAD},
         {'1', 1, C_PANEL}, {'2', 1, C_PANEL + 1}, {'3', 1, C_PANEL + 2}, {'4', 1, C_PANEL + 3},
         {VK_TAB, 1, C_TAB_NEXT}, {VK_TAB, 3, C_TAB_PREV},
         {VK_F3, 0, C_VIEW}, {VK_F4, 0, C_EDIT}, {VK_F5, 0, C_REFRESH}, {VK_F6, 0, C_COPY}, {VK_F6, 2, C_MOVE},

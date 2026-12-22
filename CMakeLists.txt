@@ -31,7 +31,7 @@ add_library(hdir_core STATIC
   src/core/filter.cpp src/core/text_file.cpp
   src/core/search.cpp src/core/multi_rename.cpp src/core/compare.cpp src/core/archive.cpp src/core/zip.cpp src/core/zip_crypto.cpp src/core/inflate64.cpp
   src/core/git_status.cpp src/core/document.cpp src/core/disk_usage.cpp src/core/highlight.cpp
-  src/core/text_diff.cpp src/core/text_edit.cpp src/core/toolbar.cpp src/core/icon_art.cpp src/core/terminal.cpp src/core/command_line.cpp
+  src/core/text_diff.cpp src/core/text_edit.cpp src/core/toolbar.cpp src/core/icon_art.cpp src/core/terminal.cpp src/core/command_line.cpp src/core/shortcuts.cpp
   src/core/i18n.cpp src/core/lang/ko.cpp
   src/core/lang/de.cpp src/core/lang/es.cpp src/core/lang/fr.cpp src/core/lang/mn.cpp src/core/lang/ru.cpp src/core/lang/ja.cpp src/core/lang/zh-hans.cpp src/core/lang/zh-hant.cpp)
 target_link_libraries(hdir_core PUBLIC zlib_static shell32 shlwapi ole32 uuid bcrypt advapi32)
@@ -40,7 +40,7 @@ target_include_directories(hdir_core PUBLIC src)
 add_executable(hdir WIN32
   src/main.cpp src/ui/app.cpp src/ui/widgets.cpp src/ui/file_list.cpp src/ui/thumbs.cpp
   src/ui/panel.cpp src/ui/main_window.cpp src/ui/dialog.cpp src/ui/jobs.cpp
-  src/ui/shell.cpp src/ui/viewer.cpp src/ui/tool_window.cpp src/ui/search_window.cpp
+  src/ui/shell.cpp src/ui/viewer.cpp src/ui/tool_window.cpp src/ui/shortcut_window.cpp src/ui/search_window.cpp
   src/ui/rename_window.cpp src/ui/compare_window.cpp src/ui/usage_window.cpp
   src/ui/diff_window.cpp src/ui/servers_window.cpp src/ui/palette.cpp src/ui/quick_menu.cpp src/ui/toolbar.cpp src/ui/scrollbars.cpp src/ui/list_menu.cpp src/ui/pdf.cpp res/hdir.rc)
 target_link_libraries(hdir PRIVATE hdir_core
@@ -100,6 +100,12 @@ add_executable(hdir_test_remote tests/test_remote.cpp)
 target_link_libraries(hdir_test_remote PRIVATE hdir_core ws2_32 secur32 crypt32 ncrypt)
 add_test(NAME remote COMMAND hdir_test_remote)
 
+# Reads the key tables of the main window, to find keys that F1 does not show.
+add_executable(hdir_test_shortcuts tests/test_shortcuts.cpp)
+target_link_libraries(hdir_test_shortcuts PRIVATE hdir_core)
+target_compile_definitions(hdir_test_shortcuts PRIVATE HDIR_SRC="${CMAKE_SOURCE_DIR}/src")
+add_test(NAME shortcuts COMMAND hdir_test_shortcuts)
+
 # Reads the source as well, to find texts without a translation.
 add_executable(hdir_test_i18n tests/test_i18n.cpp)
 target_link_libraries(hdir_test_i18n PRIVATE hdir_core)
@@ -113,7 +119,7 @@ if(WIN32)
   if(GIT_CMD)
     string(APPEND test_path "\\;$ENV{ProgramFiles}/Git/cmd")
   endif()
-  set_tests_properties(core ops text drop tools archive extras compare thumbs toolbar panels remote i18n PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
+  set_tests_properties(core ops text drop tools archive extras compare thumbs toolbar panels remote i18n shortcuts PROPERTIES ENVIRONMENT "PATH=${test_path}" TIMEOUT 120)
 endif()
 
 # cpack --config build/CPackConfig.cmake: the ZIP to give away. The notices must go along with the program.
