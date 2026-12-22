@@ -106,7 +106,8 @@ private:
             if (c == kAction) {
                 if (l.idle || l.mixed) return g.th.dim;
                 if (l.action == SyncAction::None) return SideTone(true, false);  // ≠: different, and left alone
-                return l.action == SyncAction::DeleteLeft || l.action == SyncAction::DeleteRight ? SideTone(true, false) : g.th.accent;
+                // To the right in blue, to the left in red: the two ways tell apart at a glance, as do deletions in red.
+                return l.action == SyncAction::ToRight ? g.th.accent : SideTone(true, false);
             }
             if (l.row < 0) return c % (kAction + 1) ? g.th.dim : g.th.text;
             const CompareRow& r = rows_[l.row];
