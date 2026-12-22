@@ -11,6 +11,7 @@
 #include "core/command_line.h"
 #include "core/disk_usage.h"
 #include "core/git_status.h"
+#include "core/settle.h"
 #include "core/path_util.h"
 #include "core/settings.h"
 #include "core/zip.h"
@@ -185,6 +186,7 @@ private:
     UINT treeDpi_ = 0;  // the one that the font and the indent of the tree are for
     DropTarget listDrop_, treeDrop_;
     ULONG watch_ = 0;
+    core::Settle settle_;  // when to read the folder again after changes
     std::wstring archive_, inner_;
     RECT filterRc_{};
     FileList list_;

@@ -8,6 +8,7 @@
 #include "core/path_complete.h"
 #include "core/path_util.h"
 #include "core/settings.h"
+#include "core/settle.h"
 
 using namespace core;
 static int fails = 0, checks = 0;
@@ -62,8 +63,18 @@ static void TestComplete() {
     CHECK(CompletedWord(L"C:\\Program Files\\", L"x") == L"\"C:\\Program Files\\x\"" && CompletedWord(L"d\\", L"a&b") == L"\"d\\a&b\"");
 }
 
+static void TestSettle() {
+    Settle s;
+    CHECK(s.Changed(1000) == 500);                       // a quiet half second
+    CHECK(s.Changed(1300) == 500 && s.Changed(2600) == 400);  // goes on changing: still read by 3000
+    CHECK(s.Changed(2999) == 1 && s.Changed(5000) == 1);
+    s.Done();
+    CHECK(s.Changed(9000) == 500);
+}
+
 int wmain() {
     TestColumns();
+    TestSettle();
     TestComplete();
     // Paths
     CHECK(NormalizePath(L"c:") == L"C:\\");

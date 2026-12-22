@@ -469,14 +469,15 @@ bool SplitArchive(const std::wstring& path, std::wstring& zip, std::wstring& inn
 
 std::shared_ptr<const ZipFile> OpenZip(const std::wstring& path, DWORD* err, const std::atomic<bool>* cancel) {
     static std::mutex lock;
-    static std::shared_ptr<const ZipFile> last[2];  // one for each panel
-    static FileInfo info[2];
+    constexpr int kKept = 4;  // one for each panel
+    static std::shared_ptr<const ZipFile> last[kKept];
+    static FileInfo info[kKept];
     static int turn = 0;
     FileInfo i = Stat(path, err);
     if (!i.exists()) return nullptr;
     {
         std::lock_guard<std::mutex> l(lock);
-        for (int k = 0; k < 2; ++k)
+        for (int k = 0; k < kKept; ++k)
             if (last[k] && SamePath(last[k]->path, path) && info[k].size == i.size && !CompareFileTime(&info[k].mtime, &i.mtime)) {
                 *err = 0;
                 return last[k];
@@ -500,7 +501,7 @@ std::shared_ptr<const ZipFile> OpenZip(const std::wstring& path, DWORD* err, con
     std::lock_guard<std::mutex> l(lock);
     last[turn] = z;
     info[turn] = i;
-    turn ^= 1;
+    turn = (turn + 1) % kKept;
     return z;
 }
 

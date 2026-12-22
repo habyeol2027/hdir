@@ -1541,7 +1541,7 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             PIDLIST_ABSOLUTE* ids = nullptr;
             LONG event = 0;
             if (HANDLE k = SHChangeNotification_Lock((HANDLE)w, (DWORD)l, &ids, &event)) SHChangeNotification_Unlock(k);
-            SetTimer(hwnd_, TIMER_CHANGED, 500, nullptr);  // many changes at once: one refresh
+            SetTimer(hwnd_, TIMER_CHANGED, settle_.Changed(GetTickCount64()), nullptr);  // many changes at once: one refresh
             return 0;
         }
         case WM_GIT: {
@@ -1570,6 +1570,7 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             if (w == TIMER_CHANGED) {
                 if (list_.editing() || GetCapture()) return 0;  // not under the user's hands: try again later
                 KillTimer(hwnd_, w);
+                settle_.Done();
                 Refresh();
                 RefreshTree({path()});
                 return 0;
