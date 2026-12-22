@@ -779,6 +779,16 @@ const Translation kJapanese[] = {
     {L"Type", L"種類"},
     {L"Date created", L"作成日時"},
     {L"Attributes", L"属性"},
+    // ui/main_window.cpp
+    {L"Export the settings", L"設定のエクスポート"},
+    {L"Import the settings", L"設定のインポート"},
+    {L"HDir settings", L"HDir の設定"},
+    {L"Import", L"インポート"},
+    {L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", L"設定を {0} にエクスポートしました。保存済みのパスワードは Windows に残り、ファイルには含まれません。"},
+    {L"This is the settings file in use. Choose another place.", L"使用中の設定ファイルです。別の場所を選んでください。"},
+    {L"You can import settings once the current operation has finished.", L"現在の操作が終わると設定をインポートできます。"},
+    {L"This file does not hold settings of HDir: {0}", L"このファイルは HDir の設定ではありません: {0}"},
+    {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir を閉じて、{0} の設定で開き直します。現在の設定は置き換えられます。\nファイルはそのままです。サーバーのパスワードはファイルに含まれないため、必要な場所で入力し直してください。"},
 };
 const size_t kJapaneseCount = std::size(kJapanese);
 

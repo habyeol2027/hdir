@@ -779,6 +779,16 @@ const Translation kMongolian[] = {
     {L"Type", L"Төрөл"},
     {L"Date created", L"Үүсгэсэн огноо"},
     {L"Attributes", L"Шинж чанар"},
+    // ui/main_window.cpp
+    {L"Export the settings", L"Тохиргоог экспортлох"},
+    {L"Import the settings", L"Тохиргоог импортлох"},
+    {L"HDir settings", L"HDir-ийн тохиргоо"},
+    {L"Import", L"Импортлох"},
+    {L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", L"Тохиргоог {0} руу экспортлолоо. Хадгалсан нууц үгс Windows-д үлдэх бөгөөд файлд ороогүй."},
+    {L"This is the settings file in use. Choose another place.", L"Энэ бол ашиглагдаж буй тохиргооны файл. Өөр байршил сонгоно уу."},
+    {L"You can import settings once the current operation has finished.", L"Одоогийн үйлдэл дууссаны дараа тохиргоог импортлох боломжтой."},
+    {L"This file does not hold settings of HDir: {0}", L"Энэ файлд HDir-ийн тохиргоо байхгүй: {0}"},
+    {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir хаагдаж, {0}-ийн тохиргоогоор дахин нээгдэнэ. Одоогийн тохиргоо солигдоно.\nТаны файлууд хэвээр үлдэнэ. Серверийн нууц үг файлд байхгүй тул шаардлагатай газар дахин оруулна уу."},
 };
 const size_t kMongolianCount = std::size(kMongolian);
 

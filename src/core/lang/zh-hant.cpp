@@ -779,6 +779,16 @@ const Translation kChineseTraditional[] = {
     {L"Type", L"類型"},
     {L"Date created", L"建立日期"},
     {L"Attributes", L"屬性"},
+    // ui/main_window.cpp
+    {L"Export the settings", L"匯出設定"},
+    {L"Import the settings", L"匯入設定"},
+    {L"HDir settings", L"HDir 設定"},
+    {L"Import", L"匯入"},
+    {L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", L"設定已匯出到 {0}。儲存的密碼保留在 Windows 中，不在檔案裡。"},
+    {L"This is the settings file in use. Choose another place.", L"這是正在使用的設定檔。請選擇其他位置。"},
+    {L"You can import settings once the current operation has finished.", L"目前的作業完成後才能匯入設定。"},
+    {L"This file does not hold settings of HDir: {0}", L"此檔案不包含 HDir 設定：{0}"},
+    {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir 將關閉並使用 {0} 中的設定重新開啟。目前的設定將被取代。\n您的檔案保持不變。伺服器密碼不在檔案中：請在需要時重新輸入。"},
 };
 const size_t kChineseTraditionalCount = std::size(kChineseTraditional);
 

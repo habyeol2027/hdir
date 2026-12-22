@@ -779,6 +779,16 @@ const Translation kGerman[] = {
     {L"Type", L"Typ"},
     {L"Date created", L"Erstelldatum"},
     {L"Attributes", L"Attribute"},
+    // ui/main_window.cpp
+    {L"Export the settings", L"Einstellungen exportieren"},
+    {L"Import the settings", L"Einstellungen importieren"},
+    {L"HDir settings", L"HDir-Einstellungen"},
+    {L"Import", L"Importieren"},
+    {L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", L"Die Einstellungen wurden nach {0} exportiert. Gespeicherte Kennwörter bleiben in Windows und sind nicht in der Datei."},
+    {L"This is the settings file in use. Choose another place.", L"Dies ist die verwendete Einstellungsdatei. Wählen Sie einen anderen Ort."},
+    {L"You can import settings once the current operation has finished.", L"Sie können Einstellungen importieren, sobald der aktuelle Vorgang abgeschlossen ist."},
+    {L"This file does not hold settings of HDir: {0}", L"Diese Datei enthält keine HDir-Einstellungen: {0}"},
+    {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir wird geschlossen und mit den Einstellungen aus {0} neu geöffnet. Die aktuellen Einstellungen werden ersetzt.\nIhre Dateien bleiben unverändert. Server-Kennwörter sind nicht in der Datei: Geben Sie sie bei Bedarf erneut ein."},
 };
 const size_t kGermanCount = std::size(kGerman);
 

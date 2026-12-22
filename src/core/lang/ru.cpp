@@ -779,6 +779,16 @@ const Translation kRussian[] = {
     {L"Type", L"Тип"},
     {L"Date created", L"Дата создания"},
     {L"Attributes", L"Атрибуты"},
+    // ui/main_window.cpp
+    {L"Export the settings", L"Экспорт настроек"},
+    {L"Import the settings", L"Импорт настроек"},
+    {L"HDir settings", L"Настройки HDir"},
+    {L"Import", L"Импортировать"},
+    {L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", L"Настройки экспортированы в {0}. Сохранённые пароли остаются в Windows и не входят в файл."},
+    {L"This is the settings file in use. Choose another place.", L"Это используемый файл настроек. Выберите другое место."},
+    {L"You can import settings once the current operation has finished.", L"Импортировать настройки можно после завершения текущей операции."},
+    {L"This file does not hold settings of HDir: {0}", L"Этот файл не содержит настроек HDir: {0}"},
+    {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir закроется и откроется снова с настройками из {0}. Текущие настройки будут заменены.\nВаши файлы не изменятся. Паролей серверов в файле нет: введите их снова, где они понадобятся."},
 };
 const size_t kRussianCount = std::size(kRussian);
 

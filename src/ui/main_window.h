@@ -49,6 +49,9 @@ private:
     void Save();
     void SaveLists(core::Settings& s);
     void ResetSettings();
+    void ExportSettings();
+    void ImportSettings();
+    bool Restart();  // a new HDir with the settings file; false: it could not be started
     void CheckMeasure();
     void StartTransfer(bool move);
     void StartDelete(bool permanent);
