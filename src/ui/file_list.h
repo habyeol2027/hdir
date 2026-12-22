@@ -106,6 +106,8 @@ private:
     struct Edges { int size, date, end; };
     Edges Columns(int width) const;
     core::ColumnWidths::Line HeadLine(int x, int y) const;  // the line between two headings at that point
+    int Wanted(core::ColumnWidths::Line line) const;  // how wide the column before it must be, in 96-DPI pixels; 0: it shows nothing
+    void HeadMenu(POINT screen);
 
     HWND hwnd_ = nullptr, edit_ = nullptr;
     std::wstring editing_;

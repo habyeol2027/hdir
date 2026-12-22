@@ -36,6 +36,11 @@ static void TestColumns() {
     CHECK(is(f.Drag(W::NameEnd, -9000, 600), 60, 76, 124) && is(f.Drag(W::NameEnd, 9000, 600), 2000, 76, 124));
     CHECK(is(f.Drag(W::SizeEnd, -9000, 600), 300, 40, 124) && is(f.Drag(W::DateEnd, -9000, 600), 300, 76, 40));
     CHECK(is(c.Drag(W::NameEnd, 0, 600), 0, 76, 124) && is(c.Drag(W::None, 50, 600), 0, 76, 124));
+    // A double click on a line: that column fitted to what it shows, or its usual width when it shows nothing.
+    CHECK(is(c.Fit(W::NameEnd, 250), 250, 76, 124) && is(c.Fit(W::SizeEnd, 55), 0, 55, 124) && is(c.Fit(W::DateEnd, 110), 0, 76, 110));
+    CHECK(is(f.Fit(W::SizeEnd, 0), 300, 76, 124) && is(W{90, 150, 300}.Fit(W::DateEnd, 0), 300, 90, 124) && is(f.Fit(W::NameEnd, 0), 0, 76, 124));
+    CHECK(is(c.Fit(W::NameEnd, 10), 60, 76, 124) && is(c.Fit(W::SizeEnd, 5), 0, 40, 124) && is(c.Fit(W::DateEnd, 9000), 0, 76, 2000));
+    CHECK(is(f.Fit(W::None, 50), 300, 76, 124));
 }
 
 // Tab in the path bar, as in cmd.

@@ -736,6 +736,8 @@ const Translation kChineseTraditional[] = {
     {L"Left folder", L"左側資料夾"},
     {L"Right folder", L"右側資料夾"},
     {L"Choose a folder to compare", L"選擇要比較的資料夾"},
+    // ui/file_list.cpp
+    {L"Usual column widths", L"還原預設欄寬"},
 };
 const size_t kChineseTraditionalCount = std::size(kChineseTraditional);
 

@@ -28,6 +28,18 @@ struct ColumnWidths {
         w = std::clamp(w + dx, line == NameEnd ? kMinName : kMin, kMaxWidth);
         return to;
     }
+
+    // After a double click on the line at the end of a column, as in the Explorer: that column as wide as what it
+    // shows needs, or its usual width when it shows nothing. The others stay. wanted: 0 for nothing.
+    ColumnWidths Fit(Line line, int wanted) const {
+        if (line == None) return *this;
+        ColumnWidths to = *this;
+        const ColumnWidths usual;
+        int& w = line == NameEnd ? to.name : line == SizeEnd ? to.size : to.date;
+        if (wanted <= 0) w = line == NameEnd ? usual.name : line == SizeEnd ? usual.size : usual.date;
+        else w = std::clamp(wanted, line == NameEnd ? kMinName : kMin, kMaxWidth);
+        return to;
+    }
 };
 
 }  // namespace core

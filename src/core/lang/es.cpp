@@ -736,6 +736,8 @@ const Translation kSpanish[] = {
     {L"Left folder", L"Carpeta izquierda"},
     {L"Right folder", L"Carpeta derecha"},
     {L"Choose a folder to compare", L"Elegir una carpeta para comparar"},
+    // ui/file_list.cpp
+    {L"Usual column widths", L"Anchos de columna habituales"},
 };
 const size_t kSpanishCount = std::size(kSpanish);
 

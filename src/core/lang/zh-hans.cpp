@@ -736,6 +736,8 @@ const Translation kChineseSimplified[] = {
     {L"Left folder", L"左侧文件夹"},
     {L"Right folder", L"右侧文件夹"},
     {L"Choose a folder to compare", L"选择要比较的文件夹"},
+    // ui/file_list.cpp
+    {L"Usual column widths", L"恢复默认列宽"},
 };
 const size_t kChineseSimplifiedCount = std::size(kChineseSimplified);
 

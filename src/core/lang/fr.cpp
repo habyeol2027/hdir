@@ -736,6 +736,8 @@ const Translation kFrench[] = {
     {L"Left folder", L"Dossier de gauche"},
     {L"Right folder", L"Dossier de droite"},
     {L"Choose a folder to compare", L"Choisir un dossier à comparer"},
+    // ui/file_list.cpp
+    {L"Usual column widths", L"Largeurs de colonne habituelles"},
 };
 const size_t kFrenchCount = std::size(kFrench);
 

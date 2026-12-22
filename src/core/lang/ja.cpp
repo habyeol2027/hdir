@@ -736,6 +736,8 @@ const Translation kJapanese[] = {
     {L"Left folder", L"左のフォルダー"},
     {L"Right folder", L"右のフォルダー"},
     {L"Choose a folder to compare", L"比較するフォルダーを選択"},
+    // ui/file_list.cpp
+    {L"Usual column widths", L"列の幅を既定に戻す"},
 };
 const size_t kJapaneseCount = std::size(kJapanese);
 

@@ -736,6 +736,8 @@ const Translation kKorean[] = {
     {L"Left folder", L"왼쪽 폴더"},
     {L"Right folder", L"오른쪽 폴더"},
     {L"Choose a folder to compare", L"비교할 폴더 고르기"},
+    // ui/file_list.cpp
+    {L"Usual column widths", L"기본 폭으로"},
 };
 const size_t kKoreanCount = std::size(kKorean);
 
