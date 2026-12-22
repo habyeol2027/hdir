@@ -25,7 +25,7 @@ using namespace core;
 namespace {
 
 constexpr UINT WM_DIFFED = WM_APP + 1;
-enum { D_LEFT = 100, D_RIGHT, D_PICK_L, D_PICK_R, D_GO, D_PREV, D_NEXT, D_SPACE, D_CASE, D_ONLY, D_EDIT, D_SAVE };
+enum { D_LEFT = 100, D_RIGHT, D_PICK_L, D_PICK_R, D_GO, D_PREV, D_NEXT, D_SPACE, D_CASE, D_ONLY, D_EDIT, D_SAVE, D_BLANKS };
 
 struct Done { unsigned run; TextComparison c; int cells = 0; };
 
@@ -106,6 +106,7 @@ public:
         Follow();
     }
     void Lock(bool on) { locked_ = on; }  // while other texts are on their way
+    void ShowBlanks(bool on) { blanks_ = on; Redraw(); }  // a dot for each space, an arrow for each tab
     // Without it, the text can be read, gone through with the caret, marked and copied, but not changed.
     void SetEdit(bool on) {
         edit_ = on;
@@ -594,10 +595,16 @@ private:
             }
         for (int i = at[std::min<size_t>(sel.from, s.size())], n = at[std::min<size_t>(sel.to, s.size())]; i < n; ++i) on[i] = 2;
         const COLORREF selBg = Mix(g.th.surface, g.th.text, 30);
+        std::vector<int> spots;  // where the marks of spaces and tabs go, drawn over the text
+        if (blanks_)
+            for (size_t c = 0; c < s.size(); ++c)
+                if (s[c] == L' ' || s[c] == L'\t') spots.push_back((int)c);
+        std::vector<int> xs(t.size() + 1, INT_MIN);  // the left of each character drawn
         int x = r.left - left_;
         for (size_t i = 0; i < t.size() && x < r.right;) {
             size_t j;
             SIZE z = Run(dc, t, i, j, &on);
+            if (!spots.empty()) for (size_t k = i; k <= j; ++k) xs[k] = x + (int)((long long)z.cx * (long long)(k - i) / (long long)(j - i));
             if (x + z.cx > r.left) {
                 if (on[i] >= 2) Fill(dc, {x, r.top, x + z.cx, r.bottom}, on[i] == 2 ? selBg : markBg);
                 SetTextColor(dc, on[i] == 1 ? (g.th.dark ? RGB(255, 128, 128) : RGB(200, 30, 30)) : g.th.text);
@@ -607,6 +614,20 @@ private:
             i = j;
         }
         if (sel.to > (int)s.size()) Fill(dc, {x, r.top, x + charW_, r.bottom}, selBg);  // the line end
+        const COLORREF mark = Mix(g.th.surface, g.th.text, g.th.dark ? 45 : 40);
+        const int my = r.top + rowH_ / 2, dot = std::max(2, S(2));
+        for (int c : spots) {
+            const int a = xs[at[c]], b = xs[at[c + 1]];
+            if (a == INT_MIN || b == INT_MIN || b < r.left || a > r.right) continue;
+            if (s[c] == L' ') {
+                const int cx = (a + b) / 2;
+                Fill(dc, {cx - dot / 2, my - dot / 2, cx - dot / 2 + dot, my - dot / 2 + dot}, mark);
+            } else {  // a line over all its width, and a head at the end: a tab of one column has the head alone
+                const int l = a + S(2), e = b - std::max(1, S(1)), w = std::max(1, S(1)), head = std::clamp((b - a) / 2 - 1, 2, std::max(2, S(3)));
+                if (e - l > head * 2) Fill(dc, {l, my - w / 2, e, my - w / 2 + w}, mark);
+                for (int k = 0; k < head; ++k) Fill(dc, {e - head + k, my - head + k, e - head + k + 1, my + head - k}, mark);
+            }
+        }
         RestoreDC(dc, save);
     }
 
@@ -851,7 +872,7 @@ private:
     TextComparison c_;
     TextEdits edits_{c_};
     DiffOptions opt_;
-    bool edit_ = false, locked_ = false, hasCaret_ = false;
+    bool edit_ = false, locked_ = false, hasCaret_ = false, blanks_ = false;
     Pos caret_, mark_;           // on side_; what is between them is marked
     int gap_ = -1;               // the row, shown, where the caret is in a gap of side_: what is typed there is a new line
     int wantX_ = -1;             // while going up and down
@@ -918,6 +939,7 @@ private:
         only_ = Tile(D_ONLY, Mark(L"Only differences"), L"onlydiff", true);
         space_ = Tile(D_SPACE, Mark(L"Ignore spaces"), L"space", true);
         case_ = Tile(D_CASE, Mark(L"Ignore case"), L"case", true);
+        blanks_ = Tile(D_BLANKS, Mark(L"Show spaces and tabs"), L"blanks", true);
         edit_ = Tile(D_EDIT, Mark(L"Edit"), L"edit", true);
         save_ = Tile(D_SAVE, Mark(L"Save"), L"save-left");
         EnableWindow(save_, FALSE);
@@ -937,7 +959,7 @@ private:
         y += S(36);
         const int th = TileHeight(), vw = TileWidth(save_);
         int cx = x;
-        for (HWND tile : {next_, prev_, only_, space_, case_, edit_}) {  // the next one first: it is the one most wanted
+        for (HWND tile : {next_, prev_, only_, space_, case_, blanks_, edit_}) {  // the next one first: it is the one most wanted
             if (tile == only_) cx += S(16);                              // the switches apart from the moves
             const int tw = TileWidth(tile);
             Place(tile, cx, y, tw, th);
@@ -972,6 +994,7 @@ private:
             }
             case D_SAVE: Save(1 << view_.caretSide()); break;
             case D_ONLY: view_.Fold(TileOn(only_)); break;
+            case D_BLANKS: view_.ShowBlanks(TileOn(blanks_)); break;
             case D_PREV: Step(true); break;
             case D_NEXT: Step(false); break;
             case D_PICK_L: Pick(leftE_); break;
@@ -1089,6 +1112,7 @@ private:
             case 'O': Toggle(only_, D_ONLY); return true;
             case 'B': Toggle(space_, D_SPACE); return true;
             case 'I': Toggle(case_, D_CASE); return true;
+            case 'W': Toggle(blanks_, D_BLANKS); return true;
             case '1': Press(pickL_, D_PICK_L); return true;
             case '2': Press(pickR_, D_PICK_R); return true;
         }
@@ -1207,7 +1231,7 @@ private:
     std::wstring left_, right_, shownL_, shownR_;
     HWND leftE_, rightE_, pickL_, pickR_, go_, prev_, next_, save_;
     int shownSave_ = 0;  // the side the save button is for
-    HWND only_, space_, case_, edit_;
+    HWND only_, space_, case_, blanks_, edit_;
     DiffView view_;
     DiffOptions opt_;
     bool running_ = false, again_ = false;

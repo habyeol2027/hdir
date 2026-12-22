@@ -787,6 +787,8 @@ const Translation kSpanish[] = {
     {L"You can import settings once the current operation has finished.", L"Podrá importar la configuración cuando termine la operación actual."},
     {L"This file does not hold settings of HDir: {0}", L"Este archivo no contiene configuración de HDir: {0}"},
     {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir se cerrará y se abrirá de nuevo con la configuración de {0}. La configuración actual se reemplazará.\nSus archivos no cambian. Las contraseñas de los servidores no están en el archivo: vuelva a escribirlas donde falten."},
+    // ui/diff_window.cpp
+    {L"Show spaces and tabs", L"Mostrar espacios y tabulaciones"},
 };
 const size_t kSpanishCount = std::size(kSpanish);
 

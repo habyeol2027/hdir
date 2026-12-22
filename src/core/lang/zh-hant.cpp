@@ -787,6 +787,8 @@ const Translation kChineseTraditional[] = {
     {L"You can import settings once the current operation has finished.", L"目前的作業完成後才能匯入設定。"},
     {L"This file does not hold settings of HDir: {0}", L"此檔案不包含 HDir 設定：{0}"},
     {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir 將關閉並使用 {0} 中的設定重新開啟。目前的設定將被取代。\n您的檔案保持不變。伺服器密碼不在檔案中：請在需要時重新輸入。"},
+    // ui/diff_window.cpp
+    {L"Show spaces and tabs", L"顯示空格和定位字元"},
 };
 const size_t kChineseTraditionalCount = std::size(kChineseTraditional);
 

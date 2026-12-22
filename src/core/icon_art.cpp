@@ -132,6 +132,8 @@ Shapes ShapesOf(const std::wstring& n) {
         return {{Box, kBlue, {2, 2, 18, 4.6f, 1}}, {Tri, kBlue, {2.5f, 4, 17.5f, 4, 10, 12}}, {Box, kBlue, {8.6f, 10, 11.4f, 18.5f, 0.8f}}};
     if (n == L"space")  // the sign for a space
         return {{Line, kBlue, {3, 9, 3, 15, 2.4f}}, {Line, kBlue, {3, 15, 17, 15, 2.4f}}, {Line, kBlue, {17, 15, 17, 9, 2.4f}}};
+    if (n == L"blanks")  // the marks of two spaces and a tab
+        return {{Disc, kBlue, {3, 10, 1.9f}}, {Disc, kBlue, {7.5f, 10, 1.9f}}, {Line, kBlue, {10.5f, 10, 16, 10, 2}}, {Tri, kBlue, {14.5f, 6, 19, 10, 14.5f, 14}}};
     if (n == L"case")  // A and a
         return LetterA(1.5f, 3, 9, 14, kBlue, 2.2f) + Shapes{{Ring, kOrange, {14.5f, 13.8f, 2.9f, 1.8f}}, {Line, kOrange, {17.4f, 10.5f, 17.4f, 17.5f, 1.8f}}};
     // And for the folder comparison: subfolders too, and equal files too.

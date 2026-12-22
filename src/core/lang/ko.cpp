@@ -787,6 +787,8 @@ const Translation kKorean[] = {
     {L"You can import settings once the current operation has finished.", L"진행 중인 작업이 끝나면 설정을 불러올 수 있습니다."},
     {L"This file does not hold settings of HDir: {0}", L"HDir 설정 파일이 아닙니다: {0}"},
     {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir을 닫고 {0}의 설정으로 다시 엽니다. 지금 설정은 바뀝니다.\n파일은 그대로입니다. 서버 비밀번호는 파일에 없으므로, 필요한 곳에서 다시 입력하세요."},
+    // ui/diff_window.cpp
+    {L"Show spaces and tabs", L"공백 문자 표시"},
 };
 const size_t kKoreanCount = std::size(kKorean);
 
