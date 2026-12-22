@@ -450,7 +450,7 @@ void ToolWindow::Create(int w, int h) {
         wc.lpfnWndProc = Proc;
         wc.hInstance = GetModuleHandleW(nullptr);
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+        wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(1));  // res/hdir.rc
         wc.lpszClassName = L"HDirTool";
         return RegisterClassW(&wc);
     }();

@@ -283,7 +283,7 @@ void Viewer::Create(HWND parent, std::function<void()> leave) {
         wc.lpfnWndProc = Proc;
         wc.hInstance = GetModuleHandleW(nullptr);
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+        wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(1));  // res/hdir.rc
         wc.lpszClassName = L"HDirViewer";
         return RegisterClassW(&wc);
     }();
