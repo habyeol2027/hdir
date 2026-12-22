@@ -205,8 +205,6 @@ const Translation kJapanese[] = {
     {L"lines changed: {0}, only left: {1}, only right: {2}", L"変更された行: {0}、左のみ: {1}、右のみ: {2}"},
     {L"HWP document", L"HWP 文書"},
     {L"Click ← →: copy the line, ×: remove it, Ctrl+L / Ctrl+R: copy to the left / right, Ctrl+D: remove, Ctrl+N / Ctrl+P: next / previous, Ctrl+Z: undo", L"← → をクリック: 行をコピー、×: 行を削除、Ctrl+L / Ctrl+R: 左 / 右へコピー、Ctrl+D: 削除、Ctrl+N / Ctrl+P: 次 / 前、Ctrl+Z: 元に戻す"},
-    {L"Save left", L"左を保存"},
-    {L"Save right", L"右を保存"},
     {L"Not saved yet", L"未保存"},
     {L"Save the changes?", L"変更を保存しますか?"},
     {L"Don't save", L"保存しない"},

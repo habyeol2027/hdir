@@ -205,8 +205,6 @@ const Translation kFrench[] = {
     {L"lines changed: {0}, only left: {1}, only right: {2}", L"lignes modifiées : {0}, gauche seule : {1}, droite seule : {2}"},
     {L"HWP document", L"Document HWP"},
     {L"Click ← →: copy the line, ×: remove it, Ctrl+L / Ctrl+R: copy to the left / right, Ctrl+D: remove, Ctrl+N / Ctrl+P: next / previous, Ctrl+Z: undo", L"Clic sur ← → : copier la ligne, × : la supprimer, Ctrl+L / Ctrl+R : copier à gauche / droite, Ctrl+D : supprimer, Ctrl+N / Ctrl+P : suivante / précédente, Ctrl+Z : annuler"},
-    {L"Save left", L"Enregistrer à gauche"},
-    {L"Save right", L"Enregistrer à droite"},
     {L"Not saved yet", L"Non enregistré"},
     {L"Save the changes?", L"Enregistrer les modifications ?"},
     {L"Don't save", L"Ne pas enregistrer"},

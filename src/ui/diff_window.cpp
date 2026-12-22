@@ -928,7 +928,7 @@ private:
         space_ = Tile(D_SPACE, Mark(L"Ignore spaces"), L"space", true);
         case_ = Tile(D_CASE, Mark(L"Ignore case"), L"case", true);
         edit_ = Tile(D_EDIT, Mark(L"Edit"), L"edit", true);
-        save_ = Tile(D_SAVE, kSave[0], L"save");
+        save_ = Tile(D_SAVE, Mark(L"Save"), L"save-left");
         EnableWindow(save_, FALSE);
         view_.onMove = [this] { SaveButton(); Summary(); };
         view_.onEdit = [this] { Count(); Dirty(); Summary(); };
@@ -944,7 +944,7 @@ private:
         Place(pickR_, x + each + S(12) + each - dots, y, dots, e);
         Place(go_, right - bw, y - 1, bw, S(28));
         y += S(36);
-        const int th = TileHeight(), vw = TileWidth(save_, {kSave[0], kSave[1]});
+        const int th = TileHeight(), vw = TileWidth(save_);
         int cx = x;
         for (HWND tile : {next_, prev_, only_, space_, case_, edit_}) {  // the next one first: it is the one most wanted
             if (tile == only_) cx += S(16);                              // the switches apart from the moves
@@ -1080,10 +1080,10 @@ private:
         dirty_ = now;
         UpdateTitle();
     }
-    // One button, for the side of the cursor: it says which file it writes, and is on when that one has changes.
+    // One button, for the side of the cursor: its arrow shows which file it writes, and it is on when that one has changes.
     void SaveButton() {
         const int s = view_.caretSide();
-        if (shownSave_ != s) { shownSave_ = s; SetLabel(save_, kSave[s]); }
+        if (shownSave_ != s) { shownSave_ = s; SetTileArt(save_, s ? L"save-right" : L"save-left"); }
         EnableWindow(save_, view_.edits().Changed(s));
     }
     // The keys of the window, wherever the keyboard is.
@@ -1216,7 +1216,6 @@ private:
     std::wstring left_, right_, shownL_, shownR_;
     HWND leftE_, rightE_, pickL_, pickR_, go_, prev_, next_, save_;
     int shownSave_ = 0;  // the side the save button is for
-    static constexpr Msg kSave[] = {Mark(L"Save left"), Mark(L"Save right")};
     HWND only_, space_, case_, edit_;
     DiffView view_;
     DiffOptions opt_;
