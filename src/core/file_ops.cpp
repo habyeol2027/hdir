@@ -191,34 +191,41 @@ public:
             if (!i.isDir()) p_.totalBytes += i.size;
             return;
         }
-        ForEach(path, [&](const std::wstring& c) { Scan(c, Stat(c)); return !p_.cancel; });
+        ForEach(path, [&](const std::wstring& c, const FileInfo& ci) { Scan(c, ci); return !p_.cancel; });
     }
 
     // As Scan, with the files that are in the way. fresh: there are none.
-    void Measure(const std::wstring& src, const std::wstring& dst, bool fresh, RoomNeeded& n) {
+    void Measure(const std::wstring& src, const std::wstring& dst, bool fresh, RoomNeeded& n, const FileInfo* known = nullptr) {
         if (p_.cancel) return;
-        FileInfo i = Stat(src);
+        FileInfo i = known ? *known : Stat(src);
         if (!i.isDir()) return fresh ? n.Add(i.size) : n.AddFile(i.size, dst);
         if (i.link) return;
         fresh = fresh || !Stat(dst).isDir();
-        ForEach(src, [&](const std::wstring& c) { Measure(c, JoinPath(dst, LeafName(c)), fresh, n); return !p_.cancel; });
+        ForEach(src, [&](const std::wstring& c, const FileInfo& ci) { Measure(c, JoinPath(dst, LeafName(c)), fresh, n, &ci); return !p_.cancel; });
     }
 
     template <class F>
     static DWORD ForEach(const std::wstring& dir, F f) {
-        // Names first: the loop body may move entries out of the folder being read.
-        std::vector<std::wstring> names;
+        // Names first: the loop body may move entries out of the folder being read. What the listing says of each
+        // comes along, so that a tree of many files is not asked about every one of them again.
+        std::vector<std::pair<std::wstring, FileInfo>> names;
         WIN32_FIND_DATAW fd;
         HANDLE h = FindFirstFileExW(JoinPath(ToApiPath(dir), L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch,
                                     nullptr, FIND_FIRST_EX_LARGE_FETCH);
         if (h == INVALID_HANDLE_VALUE) return GetLastError();
         do {
-            if (wcscmp(fd.cFileName, L".") && wcscmp(fd.cFileName, L"..")) names.push_back(fd.cFileName);
+            if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+            FileInfo i;
+            i.attr = fd.dwFileAttributes;
+            i.size = ((unsigned long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+            i.mtime = fd.ftLastWriteTime;
+            i.link = (i.attr & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(fd.dwReserved0);  // as Stat
+            names.push_back({fd.cFileName, i});
         } while (FindNextFileW(h, &fd));
         DWORD err = GetLastError();
         FindClose(h);
         if (err != ERROR_NO_MORE_FILES) return err;
-        for (auto& n : names) if (!f(JoinPath(dir, n))) break;
+        for (auto& [n, i] : names) if (!f(JoinPath(dir, n), i)) break;
         return 0;
     }
 
@@ -259,16 +266,20 @@ public:
     }
 
     // Copies or moves one entry to the full path dst. record: false inside a tree that is
-    // already recorded as one copy. Returns true when all of it arrived.
-    bool Entry(const std::wstring& src, std::wstring dst, bool move, bool record) {
-        for (;;) {
+    // already recorded as one copy. Returns true when all of it arrived. known: src as the folder listing just
+    // showed it. fresh: dst is in a folder made just now, so nothing is there yet. Both count for the first try
+    // only: anything that goes wrong looks again.
+    bool Entry(const std::wstring& src, std::wstring dst, bool move, bool record, const FileInfo* known = nullptr, bool fresh = false) {
+        for (bool first = true;; first = false) {
             if (stopped()) return false;
             p_.SetCurrent(LeafName(src));
             DWORD err = 0;
-            FileInfo s = Stat(src, &err);
+            FileInfo s = first && known ? *known : Stat(src, &err);
             if (!s.exists()) { if (Retry(src, err)) continue; return false; }
 
-            FileInfo d = Stat(dst, &err);
+            FileInfo d;
+            if (first && fresh) err = ERROR_FILE_NOT_FOUND;
+            else d = Stat(dst, &err);
             if (!d.exists() && err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND) {
                 if (Retry(dst, err)) continue;
                 return false;
@@ -373,8 +384,8 @@ public:
         }
         bool all = true, childRecord = move || (record && merge);
         for (;;) {
-            DWORD e = ForEach(src, [&](const std::wstring& c) {
-                if (!Entry(c, JoinPath(dst, LeafName(c)), move, childRecord)) all = false;
+            DWORD e = ForEach(src, [&](const std::wstring& c, const FileInfo& ci) {
+                if (!Entry(c, JoinPath(dst, LeafName(c)), move, childRecord, &ci, !merge)) all = false;
                 return !stopped();
             });
             if (!e) break;
