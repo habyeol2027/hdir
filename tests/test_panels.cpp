@@ -23,6 +23,8 @@ static PanelGrid Grid(int active, bool quad = true, int closed = -1) {
     return g;
 }
 
+using Places = std::vector<std::pair<int, int>>;
+
 // A screen from 0 to 1000, the button somewhere on it.
 static void TestPopup() {
     auto at = [](int want, int button, bool up, int top, int height) {
@@ -41,7 +43,7 @@ static void TestPopup() {
 static void TestTwo() {
     for (int a : {0, 1}) {
         auto g = Grid(a, false);
-        CHECK(g.Count() == 2 && g.Other() == !a && g.Preview() == !a && g.Next(1) == !a && g.Next(-1) == !a);
+        CHECK(g.Count() == 2 && g.Other() == !a && g.Next(1) == !a && g.Next(-1) == !a);
         CHECK(g.Side(0) == 0 && g.Side(1) == 1 && g.Across(false) == !a && g.Across(true) == -1);
         g.Swap(!a);
         CHECK(g.active == !a);
@@ -51,7 +53,7 @@ static void TestTwo() {
 static void TestFour() {
     for (int a = 0; a < 4; ++a) {
         auto g = Grid(a);
-        CHECK(g.Other() == (a ^ 1) && g.Preview() == (a ^ 2));
+        CHECK(g.Other() == (a ^ 1));
         CHECK(g.Side(0) == (a < 2 ? 0 : 2) && g.Side(1) == (a < 2 ? 1 : 3));
         for (int step : {1, -1}) {
             std::set<int> seen;
@@ -64,7 +66,7 @@ static void TestFour() {
         for (bool rows : {false, true}) {
             int t = g.Across(rows);
             CHECK(t == (rows ? a ^ 2 : a ^ 1));
-            CHECK(g.Swap(t) == std::pair(a, t) && g.active == t && g.Across(rows) == a);
+            CHECK(g.Swap(t) == Places({{a, t}}) && g.active == t && g.Across(rows) == a);
             g.Swap(a);  // and back
             CHECK(g.active == a);
         }
@@ -84,9 +86,8 @@ static void TestThree() {
         for (int a = 0; a < 4; ++a) {
             if (a == c) continue;
             auto g = Grid(a, true, c);
-            int v = g.Preview(), o = g.Across(true);
+            int o = g.Across(true);
             CHECK(g.Other() == (a == wide ? -1 : a ^ 1));  // nothing is copied up or down
-            CHECK(v != a && v != c && v != g.Other());
             for (int step : {1, -1}) {
                 std::set<int> seen;
                 for (int i = 0; i < 3; ++i) {
@@ -96,9 +97,120 @@ static void TestThree() {
                 CHECK(seen.size() == 3 && !seen.count(c) && g.active == a);
             }
             CHECK(g.Across(false) == g.Other() && o == (a == wide ? other : wide));
-            CHECK(g.Swap(o) == std::pair(a, o) && g.active == o);
+            CHECK(g.Swap(o) == Places({{a, o}}) && g.active == o);
         }
     }
+}
+
+static unsigned Bits(std::initializer_list<int> v) {
+    unsigned b = 0;
+    for (int i : v) b |= 1u << i;
+    return b;
+}
+
+// What must hold whatever is done: the active panel is in sight, and so are the covered ones.
+static bool Sound(const PanelGrid& g) {
+    if (!g.covered || !g.Shows(g.active) || g.Covers(g.active) || (g.TwoPreviews() && g.Count() != 4)) return false;
+    for (int i = 0; i < 4; ++i)
+        if (g.Covers(i) && (!g.Shows(i) || !g.Shows(g.Source(i)) || g.Covers(g.Source(i)))) return false;
+    return g.Shows(g.Next(1)) && !g.Covers(g.Next(1)) && !g.Covers(g.Next(-1));
+}
+
+static PanelGrid Preview(int active, bool rows, bool two, bool quad = true, int closed = -1) {
+    auto g = Grid(active, quad, closed);
+    g.previewRows = rows;
+    g.previewTwo = two;
+    g.PlacePreviews();
+    return g;
+}
+
+static void TestPreview() {
+    for (int a = 0; a < 4; ++a) {
+        CHECK(Preview(a, false, false).covered == Bits({a ^ 1}) && Preview(a, true, false).covered == Bits({a ^ 2}));
+        // It stays where it is, whichever panel becomes the active one, and shows the file of that one.
+        for (bool rows : {false, true}) {
+            auto g = Preview(a, rows, false);
+            unsigned was = g.covered;
+            std::set<int> seen;
+            for (int i = 0; i < 3; ++i) {
+                g.active = g.Next(1);
+                seen.insert(g.active);
+                CHECK(Sound(g) && g.covered == was && g.Source(rows ? a ^ 2 : a ^ 1) == g.active);
+            }
+            CHECK(seen.size() == 3);
+        }
+    }
+    // Two: a whole column or a whole row, each for the panel next to it.
+    auto g = Preview(0, false, true);
+    CHECK(g.covered == Bits({1, 3}) && g.Source(1) == 0 && g.Source(3) == 2 && g.Next(1) == 2 && g.Next(-1) == 2);
+    g.active = 2;
+    CHECK(g.Source(1) == 0 && g.Source(3) == 2);
+    g = Preview(3, false, true);
+    CHECK(g.covered == Bits({0, 2}) && g.Source(0) == 1 && g.Source(2) == 3);
+    g = Preview(1, true, true);
+    CHECK(g.covered == Bits({2, 3}) && g.Source(2) == 0 && g.Source(3) == 1);
+    // One panel is closed: the one that is alone in its row is the preview now.
+    g = Preview(0, false, true);
+    g.active = 2;
+    g.Close(2);
+    CHECK(g.covered == Bits({3}) && g.active == 0 && g.Source(3) == 0 && Sound(g));
+    g = Preview(0, false, true);
+    g.Close(2);
+    CHECK(g.covered == Bits({3}) && g.active == 0 && Sound(g));
+    g = Preview(0, true, true);
+    g.Close(1);
+    CHECK(g.covered == Bits({0}) && g.active == 2 && Sound(g));
+    // Three from the beginning, with either setting.
+    CHECK(Preview(0, false, true, true, 2).covered == Bits({3}) && Preview(3, false, true, true, 2).covered == Bits({0}));
+    CHECK(Preview(0, false, false, true, 2).covered == Bits({1}) && Preview(0, true, false, true, 2).covered == Bits({3}));
+    // The columns change places: the previews go to the left, and both files to the right.
+    g = Preview(0, false, true);
+    CHECK(g.Swap(1) == Places({{0, 1}, {2, 3}}) && g.active == 1 && g.covered == Bits({0, 2}) && Sound(g));
+    CHECK(g.Swap(3) == Places({{1, 3}}) && g.active == 3 && g.covered == Bits({0, 2}));
+    g = Preview(0, true, true);
+    CHECK(g.Swap(2) == Places({{0, 2}, {1, 3}}) && g.active == 2 && g.covered == Bits({0, 1}) && Sound(g));
+
+    for (int s = 0; s < 4; ++s)
+        for (int a = 0; a < 4; ++a) {
+            const bool rows = s & 1, two = s & 2;
+            if (a < 2) {
+                auto t = Preview(a, rows, two, false);
+                CHECK(t.covered == Bits({!a}) && Sound(t));
+                t.Swap(!a);
+                CHECK(t.covered == Bits({a}) && t.active == !a && Sound(t));
+                t.SetQuad(true);
+                CHECK(Sound(t) && t.TwoPreviews() == two && (two || t.covered == Bits({a})));
+                t.SetQuad(false);
+                CHECK(Sound(t) && t.Count() == 2);
+            }
+            for (int now = 0; now < 4; ++now)
+                for (int first = 0; first < 4; ++first) {
+                    auto t = Preview(a, rows, two);
+                    if (t.Covers(now)) continue;
+                    t.active = now;
+                    unsigned was = t.covered;
+                    bool on = t.Covers(first);
+                    t.Close(first);
+                    CHECK(Sound(t) && t.Count() == 3 && (two ? t.covered == Bits({first ^ 1}) : on || t.covered == was));
+                    CHECK(two || on || now == first || t.active == now);
+                    for (bool r : {false, true}) {
+                        auto u = t;
+                        if (int o = u.Across(r); o >= 0) u.Swap(o);
+                        CHECK(Sound(u));
+                    }
+                    auto four = t;
+                    four.SetQuad(true);
+                    CHECK(Sound(four) && four.active == t.active && four.TwoPreviews() == two && (two || four.covered == t.covered));
+                    for (int second = 0; second < 4; ++second) {
+                        if (second == first) continue;
+                        auto u = t;
+                        auto from = u.Close(second);
+                        CHECK(Sound(u) && u.Count() == 2);
+                        // What was the preview is it still, unless it is the one that was closed.
+                        if (!t.Covers(second)) CHECK(t.Covers(from[u.active ^ 1]));
+                    }
+                }
+        }
 }
 
 // Ctrl+1 to Ctrl+4: the panels shown, counted in reading order.
@@ -184,6 +296,7 @@ int wmain() {
     TestTwo();
     TestFour();
     TestThree();
+    TestPreview();
     TestNumbers();
     TestClose();
     TestKept();

@@ -61,7 +61,7 @@ const ShortcutSheet& MainShortcuts() {
             {Mark(L"Deselect by pattern"), Mark(L"Num -")},
             {Mark(L"Invert the selection"), Mark(L"Num *")}}},
         {Mark(L"View"), 2, {
-            {Mark(L"Preview (other panel)"), L"Ctrl+Q"},
+            {Mark(L"Preview"), L"Ctrl+Q"},
             {Mark(L"Four panels"), L"Ctrl+Shift+Q"},
             {Mark(L"Swap the left and right panels"), L"Ctrl+U"},
             {Mark(L"Swap the upper and lower panels"), L"Ctrl+Shift+U"},
