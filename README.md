@@ -22,8 +22,9 @@ Undo cannot bring back what was deleted permanently or overwritten, nor changes 
 - Wildcards such as `*.txt`, and the first consonants of Korean names
 
 **Viewing and comparing**
-- Viewer (`F3`) and preview in the other panel (`Ctrl+Q`): text, code in color, hexadecimal, images, PDF, and the text of
+- Viewer (`F3`) and preview in a panel (`Ctrl+Q`): text, code in color, hexadecimal, images, PDF, and the text of
   Hangul documents (HWP, HWPX)
+- With four panels, the preview is beside or below the files, and there can be two of them
 - Compare two folders and bring them in line, or compare the text of two files and edit both
 - Disk usage, and checksums: SHA-256, SHA-512, SHA-1, MD5 and CRC-32
 
