@@ -35,6 +35,7 @@ struct App {
     int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
     bool showHidden = false, git = true;
     bool pcNetwork = false;  // "Find on this PC" looks on the network drives too
+    bool pcCreated = false;    // the date created is shown there
     std::vector<int> pcWidths;  // of the columns there, as in Grid::widths
     bool rightSelects = true;  // a right click marks a file, as in Total Commander; held for a second, it opens the menu
     int density = 0;  // of the rows in all lists: 0 normal, 1 dense, 2 very dense

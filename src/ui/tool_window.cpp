@@ -306,7 +306,7 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
                 sizeX_ = px;
                 sized_ = false;
                 sizedFrom_.clear();
-                for (size_t c = 0; c < columns.size(); ++c) sizedFrom_.push_back(columns[c].off ? 0 : MulDiv(x[c + 1] - x[c], 96, (int)g.dpi));
+                for (size_t c = 0; c < columns.size(); ++c) sizedFrom_.push_back(columns[c].off ? (c < widths.size() ? widths[c] : 0) : MulDiv(x[c + 1] - x[c], 96, (int)g.dpi));
                 SetCapture(hwnd_);
                 return 0;
             }
@@ -402,14 +402,17 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_CONTEXTMENU: {
             if (POINT q{GET_X_LPARAM(l), GET_Y_LPARAM(l)}; sizable && l != -1 && ScreenToClient(hwnd_, &q) && q.y >= 0 && q.y < HeadH()) {
                 HMENU menu = CreatePopupMenu();
+                for (size_t c = 0; c < columns.size(); ++c)
+                    if (columns[c].optional) AppendMenuW(menu, MF_STRING | (columns[c].off ? 0 : MF_CHECKED), 10 + c, Tr(columns[c].title));
+                if (GetMenuItemCount(menu) > 0) AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
                 AppendMenuW(menu, MF_STRING, 1, Tr(L"Usual column widths"));
                 int id = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, GET_X_LPARAM(l), GET_Y_LPARAM(l), 0, hwnd_, nullptr);
                 DestroyMenu(menu);
-                if (id == 1) {
-                    widths.clear();
-                    ScrollTo(top_);
-                    if (onWidths) onWidths();
-                }
+                if (id >= 10) columns[id - 10].off = !columns[id - 10].off;
+                else if (id == 1) widths.clear();
+                else return 0;
+                ScrollTo(top_);
+                if (onWidths) onWidths();
                 return 0;
             }
             if (!onMenu || !rows_) break;

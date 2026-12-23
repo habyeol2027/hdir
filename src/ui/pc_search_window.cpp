@@ -77,10 +77,18 @@ private:
         driveB_ = Button(P_DRIVE, {});
         SetLabel(driveB_, Mark(L"All drives"), kDrop);
         again_ = Button(P_AGAIN, Mark(L"Refresh"));
-        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Folder"), 0, DT_LEFT}, {Mark(L"Size"), 80, DT_RIGHT}, {Mark(L"Date modified"), 130, DT_LEFT}, {Mark(L"Date created"), 130, DT_LEFT}};  // in the order of PcSort
+        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Folder"), 0, DT_LEFT}, {Mark(L"Size"), 80, DT_RIGHT}, {Mark(L"Date modified"), 130, DT_LEFT}, {Mark(L"Date created"), 130, DT_LEFT, false, !g.pcCreated, true}};  // in the order of PcSort
         grid_.sizable = true;
         grid_.widths = g.pcWidths;
-        grid_.onWidths = [this] { g.pcWidths = grid_.widths; g.pcWidths.resize(grid_.columns.size()); };
+        grid_.onWidths = [this] {
+            g.pcWidths = grid_.widths;
+            g.pcWidths.resize(grid_.columns.size());
+            g.pcCreated = !grid_.columns[(int)PcSort::Created].off;
+            if (g.pcCreated || sort_ != (int)PcSort::Created) return;
+            sort_ = (int)PcSort::Name;  // not by something that is not to be seen
+            desc_ = false;
+            Ask();
+        };
         grid_.text = [this](int r, int c) -> std::wstring {
             Look(r);
             return c == 1 ? dir_ : CellText(row_, c);

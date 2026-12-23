@@ -12,7 +12,7 @@ namespace ui {
 // A list with columns that asks for the text of visible rows only.
 class Grid {
 public:
-    struct Column { core::Msg title; int width; UINT align; bool rule = false, off = false; };  // width in 96-DPI pixels, at least that of the title; 0 takes what is left; rule: a line before it; off: not shown
+    struct Column { core::Msg title; int width; UINT align; bool rule = false, off = false, optional = false; };  // width in 96-DPI pixels, at least that of the title; 0 takes what is left; rule: a line before it; off: not shown; optional: with sizable, the user can turn it on and off
     std::vector<Column> columns;
     std::function<std::wstring(int row, int col)> text;
     std::function<COLORREF(int row, int col)> color;  // optional
@@ -36,10 +36,10 @@ public:
     std::function<void(int col)> onBlank;             // a click on the empty space below the rows
     std::function<void(POINT screen)> onMenu;         // for the marked rows, or the one at the cursor
     // Lines between the titles, by which the widths are changed as in the file list: a drag, a double click to fit the
-    // rows in sight, a right click for the usual ones. Wider than the window, it scrolls sideways.
+    // rows in sight, a right click for the usual ones and the optional columns. Wider than the window, it scrolls sideways.
     bool sizable = false;
     std::vector<int> widths;                          // set by that, in 96-DPI pixels; 0 or missing: the usual one
-    std::function<void()> onWidths;                   // after a change
+    std::function<void()> onWidths;                   // after a change, also of which columns are shown
     core::Msg empty;                                  // shown when there are no rows
     std::wstring problem;                             // shown instead, when there is one
 
