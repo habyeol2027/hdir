@@ -341,7 +341,7 @@ const Translation kGerman[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0} ausgewählt, {1} (ohne {2} Ordner)"},
     {L"{0} selected, {1}", L"{0} ausgewählt, {1}"},
     {L"Find files and folders", L"Dateien und Ordner suchen"},
-    {L"Preview (other panel)", L"Vorschau (anderer Bereich)"},
+    {L"Preview", L"Vorschau"},
     {L"Preview with four panels", L"Vorschau bei vier Bereichen"},
     {L"Preview on the left or right", L"Vorschau links oder rechts"},
     {L"Preview above or below", L"Vorschau oben oder unten"},

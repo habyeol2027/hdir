@@ -341,7 +341,7 @@ const Translation kChineseTraditional[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"已選取 {0} 個，{1}（不含 {2} 個資料夾）"},
     {L"{0} selected, {1}", L"已選取 {0} 個，{1}"},
     {L"Find files and folders", L"尋找檔案和資料夾"},
-    {L"Preview (other panel)", L"預覽（另一個面板）"},
+    {L"Preview", L"預覽"},
     {L"Preview with four panels", L"四個面板時的預覽"},
     {L"Preview on the left or right", L"在左側或右側預覽"},
     {L"Preview above or below", L"在上方或下方預覽"},

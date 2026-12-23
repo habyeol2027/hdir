@@ -341,7 +341,7 @@ const Translation kChineseSimplified[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"已选择 {0} 个，{1}（不含 {2} 个文件夹）"},
     {L"{0} selected, {1}", L"已选择 {0} 个，{1}"},
     {L"Find files and folders", L"查找文件和文件夹"},
-    {L"Preview (other panel)", L"预览（另一面板）"},
+    {L"Preview", L"预览"},
     {L"Preview with four panels", L"四个面板时的预览"},
     {L"Preview on the left or right", L"在左侧或右侧预览"},
     {L"Preview above or below", L"在上方或下方预览"},

@@ -341,7 +341,7 @@ const Translation kSpanish[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0} {0:seleccionado|seleccionados}, {1} (sin {2} {2:carpeta|carpetas})"},
     {L"{0} selected, {1}", L"{0} {0:seleccionado|seleccionados}, {1}"},
     {L"Find files and folders", L"Buscar archivos y carpetas"},
-    {L"Preview (other panel)", L"Vista previa (otro panel)"},
+    {L"Preview", L"Vista previa"},
     {L"Preview with four panels", L"Vista previa con cuatro paneles"},
     {L"Preview on the left or right", L"Vista previa a la izquierda o derecha"},
     {L"Preview above or below", L"Vista previa arriba o abajo"},

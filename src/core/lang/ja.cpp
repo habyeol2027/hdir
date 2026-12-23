@@ -341,7 +341,7 @@ const Translation kJapanese[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0} 個選択、{1} (フォルダー {2} 個を除く)"},
     {L"{0} selected, {1}", L"{0} 個選択、{1}"},
     {L"Find files and folders", L"ファイルとフォルダーを検索"},
-    {L"Preview (other panel)", L"プレビュー (反対側のパネル)"},
+    {L"Preview", L"プレビュー"},
     {L"Preview with four panels", L"4 つのパネルでのプレビュー"},
     {L"Preview on the left or right", L"プレビューを左右に表示"},
     {L"Preview above or below", L"プレビューを上下に表示"},

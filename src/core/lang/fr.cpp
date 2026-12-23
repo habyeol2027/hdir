@@ -341,7 +341,7 @@ const Translation kFrench[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0} {0:sélectionné|sélectionnés}, {1} (sans {2} {2:dossier|dossiers})"},
     {L"{0} selected, {1}", L"{0} {0:sélectionné|sélectionnés}, {1}"},
     {L"Find files and folders", L"Trouver fichiers et dossiers"},
-    {L"Preview (other panel)", L"Aperçu (autre panneau)"},
+    {L"Preview", L"Aperçu"},
     {L"Preview with four panels", L"Aperçu avec quatre panneaux"},
     {L"Preview on the left or right", L"Aperçu à gauche ou à droite"},
     {L"Preview above or below", L"Aperçu au-dessus ou en dessous"},

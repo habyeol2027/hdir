@@ -341,7 +341,7 @@ const Translation kRussian[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"Выбрано: {0}, {1} (без {2} {2:папки|папок|папок})"},
     {L"{0} selected, {1}", L"Выбрано: {0}, {1}"},
     {L"Find files and folders", L"Поиск файлов и папок"},
-    {L"Preview (other panel)", L"Предпросмотр (другая панель)"},
+    {L"Preview", L"Предпросмотр"},
     {L"Preview with four panels", L"Предпросмотр при четырёх панелях"},
     {L"Preview on the left or right", L"Предпросмотр слева или справа"},
     {L"Preview above or below", L"Предпросмотр сверху или снизу"},

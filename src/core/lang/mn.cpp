@@ -341,7 +341,7 @@ const Translation kMongolian[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0} сонгосон, {1} ({2} хавтсыг оруулаагүй)"},
     {L"{0} selected, {1}", L"{0} сонгосон, {1}"},
     {L"Find files and folders", L"Файл, хавтас хайх"},
-    {L"Preview (other panel)", L"Урьдчилан харах (нөгөө самбар)"},
+    {L"Preview", L"Урьдчилан харах"},
     {L"Preview with four panels", L"Дөрвөн самбартай үеийн урьдчилан харалт"},
     {L"Preview on the left or right", L"Урьдчилан харахыг зүүн эсвэл баруун талд"},
     {L"Preview above or below", L"Урьдчилан харахыг дээр эсвэл доор"},

@@ -341,7 +341,7 @@ const Translation kKorean[] = {
     {L"{0} selected, {1} (without {2} {2:folder|folders})", L"{0}개 선택, {1} (폴더 {2}개는 빼고)"},
     {L"{0} selected, {1}", L"{0}개 선택, {1}"},
     {L"Find files and folders", L"파일, 폴더 찾기"},
-    {L"Preview (other panel)", L"미리 보기 (반대쪽 패널)"},
+    {L"Preview", L"미리 보기"},
     {L"Preview with four panels", L"4개 패널의 미리 보기"},
     {L"Preview on the left or right", L"미리 보기를 좌우에 표시"},
     {L"Preview above or below", L"미리 보기를 위아래에 표시"},
