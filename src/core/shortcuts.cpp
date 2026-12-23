@@ -149,6 +149,7 @@ const ShortcutSheet& PcSearchShortcuts() {
         ShortcutSheet v = SearchShortcuts();
         v.title = Mark(L"Find on this PC");
         v.groups[0].lines.push_back({Mark(L"Refresh"), L"F5"});
+        v.groups.push_back({Mark(L"Edit"), 0, {{Mark(L"Copy"), L"Ctrl+C"}, {Mark(L"Select all"), L"Ctrl+A"}}});
         return v;
     }();
     return s;

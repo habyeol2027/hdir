@@ -164,7 +164,13 @@ static void TestIndex() {
     CHECK(!FileIndex::Load(file, root, stamp));
     CHECK(x.Save(file, 77));
     auto y = FileIndex::Load(file, root, stamp);
-    CHECK(y && ticks(y->Get(ids[0]).ctime) == ticks(x.Get(ids[0]).ctime));
+    auto created = [&](const FileIndex& of) {  // by the name, as saving gives the items new numbers
+        std::vector<uint32_t> at;
+        unsigned long long n = 0;
+        of.Find(NameFilter(L"report 2026"), FileKind::All, no, 10, at, n);
+        return at.size() == 1 ? ticks(of.Get(at[0]).ctime) : 0;
+    };
+    CHECK(y && created(x) && created(*y) == created(x));
     CHECK(y && stamp == 77 && y->Count() == x.Count() && Found(*y, L"") == Found(x, L"") && Right(*y));
     Put(P(L"after.txt"));
     Refresh(*y, {root});

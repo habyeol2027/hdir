@@ -6,6 +6,7 @@
 
 #include "core/path_util.h"
 #include "core/pc_index.h"
+#include "ui/shell.h"
 #include "ui/tool_window.h"
 #include "ui/tools.h"
 #include "ui/viewer.h"
@@ -18,7 +19,7 @@ namespace {
 
 constexpr UINT WM_TOLD = WM_APP + 1;  // wParam: there is another result
 enum { P_NAME = 100, P_KIND, P_KIND_LAST = P_KIND + 4, P_DRIVE, P_AGAIN };  // the kinds in the order of FileKind
-constexpr UINT_PTR kFreshTimer = 1, kNoteTimer = 2;
+constexpr UINT_PTR kFreshTimer = 1, kNoteTimer = 2, kTakeTimer = 3;
 constexpr const wchar_t* kDrop = L"  ▾";
 constexpr Msg kKinds[] = {Mark(L"All"), Mark(L"Folders"), Mark(L"Documents"), Mark(L"Pictures"), Mark(L"Videos")};
 
@@ -95,9 +96,10 @@ private:
         };
         grid_.icon = [this](int r) { Look(r); return IconFor(row_); };
         grid_.onOpen = [this](int r) { host_.reveal(result_->Path(r)); };
+        grid_.drag = true;
         grid_.marked = [this](int r) { return marked_[r] != 0; };
         grid_.mark = [this](int r, bool on) { marked_[r] = on; };
-        grid_.onMarks = [this] { Tell(); };
+        grid_.onMarks = [this] { if (!busy_) note_.clear(); Tell(); };
         grid_.onMenu = [this](POINT p) { Menu(p); };
         grid_.onHead = [this](int c) {
             desc_ = sort_ == c ? !desc_ : c >= 2;
@@ -109,6 +111,10 @@ private:
             switch (k) {
                 case VK_UP: if (r || shift) return false; SetFocus(name_); return true;
                 case VK_F3: View(r); return true;
+                case 'C':
+                    if (GetKeyState(VK_CONTROL) >= 0 || shift || GetKeyState(VK_MENU) < 0) return false;
+                    CopyChosen(Chosen());
+                    return true;
                 case VK_F6: Run(shift ? FoundAction::Move : FoundAction::Copy); return true;
                 case VK_F8:
                 case VK_DELETE: Run(shift ? FoundAction::Erase : FoundAction::Recycle); return true;
@@ -245,11 +251,12 @@ private:
     }
 
     void Take() {
+        if (grid_.dragging()) { SetTimer(hwnd_, kTakeTimer, 200, nullptr); return; }  // the rows stay under the pointer
         auto now = Index().Result();
         if (now->run != run_ || now == result_) return;
         bool same = result_->run == now->run;  // the same question, after a change on the disk
         std::vector<char> marks(now->hits.size());
-        int cursor = -1;
+        int cursor = -1, anchor = -1;
         if (same) {
             // The rows that are marked, and the one at the cursor, wherever they are now.
             std::set<std::pair<const FileIndex*, uint32_t>> ids;
@@ -263,6 +270,10 @@ private:
             const FileIndex* drive = at < 0 ? nullptr : result_->drives[result_->hits[at].drive].get();
             const uint32_t id = at < 0 ? 0 : result_->hits[at].id;
             const std::wstring path = at < 0 ? L"" : result_->Path(at);
+            const int from = grid_.anchor();
+            const FileIndex* fromDrive = from < 0 ? nullptr : result_->drives[result_->hits[from].drive].get();
+            const uint32_t fromId = from < 0 ? 0 : result_->hits[from].id;
+            const std::wstring fromPath = from < 0 ? L"" : result_->Path(from);
             std::vector<char> known;  // whether the list of this drive is still the same one
             for (auto& d : now->drives) known.push_back(std::find(result_->drives.begin(), result_->drives.end(), d) != result_->drives.end());
             for (size_t i = 0; i < now->hits.size(); ++i) {
@@ -271,10 +282,12 @@ private:
                 if (known[h.drive]) {
                     marks[i] = !ids.empty() && ids.count({d, h.id});
                     if (d == drive && h.id == id) cursor = (int)i;
-                } else if (!ids.empty() || cursor < 0) {
+                    if (d == fromDrive && h.id == fromId) anchor = (int)i;
+                } else if (!ids.empty() || cursor < 0 || anchor < 0) {
                     std::wstring p = now->Path(i);
                     marks[i] = !ids.empty() && paths.Has(p);
                     if (cursor < 0 && p == path) cursor = (int)i;
+                    if (anchor < 0 && p == fromPath) anchor = (int)i;
                 }
             }
         }
@@ -286,6 +299,7 @@ private:
         grid_.SetRows((int)now->hits.size(), same);
         // Not while the text is being typed: the first rows are to stay in sight then.
         if (cursor >= 0 && GetFocus() == grid_.hwnd() && cursor != grid_.cursor()) grid_.Select(cursor);
+        if (anchor >= 0) grid_.SetAnchor(anchor);
         Tell();
     }
 
@@ -330,7 +344,8 @@ private:
             look_.clear();
         } else if (m == WM_TIMER) {
             KillTimer(hwnd_, w);
-            Tell();
+            if (w == kTakeTimer) Take();
+            else Tell();
         }
     }
 
@@ -359,6 +374,8 @@ private:
         AppendMenuW(m, MF_STRING, 1, Keyed(Tr(L"Go to the folder"), L"Enter").c_str());
         if (!dir) AppendMenuW(m, MF_STRING, 2, Keyed(Tr(L"View"), L"F3").c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(m, MF_STRING, 8, Keyed(Tr(L"Copy"), L"Ctrl+C").c_str());
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(m, MF_STRING, 3, Keyed(std::wstring(Tr(L"Copy")) + L"…", L"F6").c_str());
         AppendMenuW(m, MF_STRING, 4, Keyed(std::wstring(Tr(L"Move")) + L"…", L"Shift+F6").c_str());
         AppendMenuW(m, MF_STRING, 5, Keyed(std::wstring(Tr(L"Delete")) + L"…", L"F8").c_str());
@@ -374,6 +391,7 @@ private:
             case 4: Run(FoundAction::Move, chosen); break;
             case 5: Run(FoundAction::Recycle, chosen); break;
             case 6: Run(FoundAction::Erase, chosen); break;
+            case 8: CopyChosen(chosen); break;
             case 7: grid_.MarkRange(0, (int)result_->hits.size() - 1); break;
         }
     }
@@ -382,6 +400,10 @@ private:
         std::vector<std::wstring> v;
         for (int r : grid_.Selected()) v.push_back(result_->Path(r));
         return v;
+    }
+    void CopyChosen(const std::vector<std::wstring>& paths) {
+        if (paths.empty()) return;
+        Note(CopyFiles(hwnd_, paths) ? Tr(L"{0} {0:item|items} copied to the clipboard.", paths.size()) : Tr(L"Could not copy to the clipboard."));
     }
     void Run(FoundAction a) { Run(a, Chosen()); }
     void Run(FoundAction a, const std::vector<std::wstring>& paths) {

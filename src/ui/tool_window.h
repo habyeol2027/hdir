@@ -48,6 +48,10 @@ public:
     void SetRows(int n, bool keepPosition);
     void Select(int row) { MoveTo(row); }
     int cursor() const { return rows_ ? cursor_ : -1; }
+    // Where a range of marked rows begins. To be set again when that row has moved.
+    int anchor() const { return rows_ ? anchor_ : -1; }
+    void SetAnchor(int row) { anchor_ = std::clamp(row, 0, std::max(0, rows_ - 1)); }
+    bool dragging() const { return dragging_ || sizing_ >= 0; }  // the rows should not change now
     std::vector<int> Selected() const;                // the marked rows, or else the one at the cursor
     bool AnyMarked() const;
     bool twice() const { return twice_; }             // within onClick: the second click of a double click

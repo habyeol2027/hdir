@@ -120,7 +120,7 @@ static void TestOthers() {
     auto search = KeysOf(SearchShortcuts());
     for (auto* k : {L"Enter", L"F3", L"F6", L"Shift+F6", L"F8", L"Del", L"Shift+F8", L"Shift+Del"}) CHECK(search.count(k));
     auto pc = KeysOf(PcSearchShortcuts());
-    CHECK(pc.count(L"F5") && pc.count(L"Enter") && pc.size() == search.size() + 1);
+    CHECK(pc.count(L"F5") && pc.count(L"Ctrl+C") && pc.count(L"Ctrl+A") && pc.size() == search.size() + 3);
     auto viewer = KeysOf(ViewerShortcuts());
     for (auto* k : {L"1", L"2", L"3", L"4", L"W", L"E", L"N", L"P", L"F3", L"Ctrl+F", L"Esc"}) CHECK(viewer.count(k));
     for (auto* s : {&MainShortcuts(), &TextCompareShortcuts(), &FolderCompareShortcuts(), &SearchShortcuts(), &PcSearchShortcuts(), &ViewerShortcuts()})
