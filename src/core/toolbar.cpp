@@ -12,9 +12,9 @@ static const wchar_t* const kRetired[] = {L"workspaces", L"copyname", L"sidebar"
 
 ToolItems DefaultTools() {
     ToolItems v;
-    for (auto* name : {L"recent", L"favourites", L"quad", L"swap", L"swaprows", L"quickview", L"",
-                       L"newfolder", L"newfile", L"difftext", L"compare", L"",
-                       L"server", L"copypath", L"search", L"", L"terminal"}) {
+    for (auto* name : {L"recent", L"favourites", L"search", L"",
+                       L"quad", L"swap", L"swaprows", L"quickview", L"",
+                       L"newfolder", L"newfile", L"difftext", L"compare", L"", L"terminal"}) {
         ToolItem t;
         if (*name) t.kind = ToolItem::Command;
         t.target = name;
