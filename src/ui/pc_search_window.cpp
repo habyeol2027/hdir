@@ -78,10 +78,12 @@ private:
         SetLabel(driveB_, Mark(L"All drives"), kDrop);
         again_ = Button(P_AGAIN, Mark(L"Refresh"));
         grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Folder"), 0, DT_LEFT}, {Mark(L"Size"), 80, DT_RIGHT}, {Mark(L"Date modified"), 130, DT_LEFT}, {Mark(L"Date created"), 130, DT_LEFT}};  // in the order of PcSort
-        grid_.lines = true;
+        grid_.sizable = true;
+        grid_.widths = g.pcWidths;
+        grid_.onWidths = [this] { g.pcWidths = grid_.widths; g.pcWidths.resize(grid_.columns.size()); };
         grid_.text = [this](int r, int c) -> std::wstring {
             Look(r);
-            return c == 0 ? row_.name : c == 1 ? dir_ : c == 2 ? (row_.isDir() ? L"" : FormatSize(row_.size)) : Date(c == 3 ? row_.mtime : row_.ctime);
+            return c == 1 ? dir_ : CellText(row_, c);
         };
         grid_.icon = [this](int r) { Look(r); return IconFor(row_); };
         grid_.onOpen = [this](int r) { host_.reveal(result_->Path(r)); };
@@ -217,6 +219,10 @@ private:
         run_ = Index().Ask(q);
     }
     bool Old() const { return result_->run != run_; }  // the rows are still those of the question before
+
+    static std::wstring CellText(const Entry& e, int c) {
+        return c == 0 ? e.name : c == 2 ? (e.isDir() ? L"" : FormatSize(e.size)) : Date(c == 3 ? e.mtime : e.ctime);
+    }
 
     void Look(int r) {
         if (seen_ != r) {

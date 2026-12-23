@@ -35,7 +35,11 @@ public:
                                                       // and one from the empty space below them those its box touches
     std::function<void(int col)> onBlank;             // a click on the empty space below the rows
     std::function<void(POINT screen)> onMenu;         // for the marked rows, or the one at the cursor
-    bool lines = false;                               // between the titles, as in the file list
+    // Lines between the titles, by which the widths are changed as in the file list: a drag, a double click to fit the
+    // rows in sight, a right click for the usual ones. Wider than the window, it scrolls sideways.
+    bool sizable = false;
+    std::vector<int> widths;                          // set by that, in 96-DPI pixels; 0 or missing: the usual one
+    std::function<void()> onWidths;                   // after a change
     core::Msg empty;                                  // shown when there are no rows
     std::wstring problem;                             // shown instead, when there is one
 
@@ -60,12 +64,20 @@ private:
     void Step(int row);  // by a key; marks the rows on the way when Shift is down
     void DragTo(POINT p);  // in the client area, or out of it
     std::vector<int> Edges(int width) const;
+    int HeadLine(int x, int y) const;  // the column whose end is there, or -1
+    static int HeadGap() { return S(3); }  // the line is that far before the end of the column
+    void SetWidth(int col, int width);
+    void Fit(int col);
+    void ScrollSide(int left);
     int RowH() const { return RowHeight(25); }
     int HeadH() const { return S(26); }
     int Visible() const;
 
     HWND hwnd_ = nullptr;
-    int rows_ = 0, cursor_ = 0, top_ = 0, wheel_ = 0, anchor_ = 0;
+    int rows_ = 0, cursor_ = 0, top_ = 0, left_ = 0, wheel_ = 0, anchor_ = 0;
+    int sizing_ = -1, sizeX_ = 0;  // the column whose end is being dragged, and where that began
+    bool sized_ = false;           // it has been moved
+    std::vector<int> sizedFrom_;   // the widths then
     bool twice_ = false, onFold_ = false, dragging_ = false;
     int band_ = 0;                // 1: pressed on the empty space, 2: and dragged from there
     POINT bandFrom_{}, bandTo_{};  // x in the client area; y from the top of the first row, scrolled or not
