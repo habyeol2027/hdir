@@ -6,6 +6,8 @@ HDir is a fast, small file manager for Windows with two or four panels, made to 
 with the mouse. It is a single `hdir.exe` of about 5 MB: nothing to install, and no administrator rights needed.
 It runs on 64-bit Windows 10 and 11.
 
+![HDir with two panels: documents on the left, thumbnails of pictures on the right](docs/images/two-panels.en.png)
+
 ## Features
 
 **Files and folders**
@@ -16,10 +18,14 @@ It runs on 64-bit Windows 10 and 11.
 
 Undo cannot bring back what was deleted permanently or overwritten, nor changes inside a ZIP file or on a server.
 
+![Four panels: documents, pictures, a project with its Git status, and backups](docs/images/four-panels.en.png)
+
 **Finding**
 - *Find on this PC* (`Ctrl+Shift+F`): files and folders of all drives by name, as you type
 - *Search for files* (`Ctrl+F`): below a folder, by name, by the text inside, by size and by date
 - Wildcards such as `*.txt`, and the first consonants of Korean names
+
+![Find on this PC: the files whose names hold "quarterly report"](docs/images/find-on-this-pc.en.png)
 
 **Viewing and comparing**
 - Viewer (`F3`) and preview in a panel (`Ctrl+Q`): text, code in color, hexadecimal, images, PDF, and the text of
@@ -27,6 +33,8 @@ Undo cannot bring back what was deleted permanently or overwritten, nor changes 
 - With four panels, the preview is beside or below the files, and there can be two of them
 - Compare two folders and bring them in line, or compare the text of two files and edit both
 - Disk usage, and checksums: SHA-256, SHA-512, SHA-1, MD5 and CRC-32
+
+![Four panels in the dark theme, two of them previews: a picture and code in color](docs/images/preview.en.png)
 
 **Archives**
 - Open archives like folders: ZIP, also with a password, and 7z, RAR and TAR
