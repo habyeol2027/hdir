@@ -233,6 +233,33 @@ static bool RunVerb(HWND hwnd, const std::wstring& dir, const Names& names, cons
 
 bool CopyToClipboard(HWND hwnd, const std::wstring& dir, const Names& names, bool cut) { return RunVerb(hwnd, dir, names, cut ? "cut" : "copy"); }
 
+bool CopyFiles(HWND hwnd, const Names& paths) {
+    if (paths.empty() || !OpenClipboard(hwnd)) return false;
+    auto put = [](UINT format, const void* head, size_t headSize, const void* body, size_t bodySize) {
+        HGLOBAL m = GlobalAlloc(GMEM_MOVEABLE, headSize + bodySize);
+        if (!m) return false;
+        char* p = (char*)GlobalLock(m);
+        memcpy(p, head, headSize);
+        if (bodySize) memcpy(p + headSize, body, bodySize);
+        GlobalUnlock(m);
+        if (SetClipboardData(format, m)) return true;
+        GlobalFree(m);
+        return false;
+    };
+    std::wstring list;
+    for (auto& p : paths) (list += p) += L'\0';
+    list += L'\0';
+    DROPFILES d{};
+    d.pFiles = sizeof d;
+    d.fWide = TRUE;
+    const DWORD effect = DROPEFFECT_COPY;
+    EmptyClipboard();
+    bool ok = put(CF_HDROP, &d, sizeof d, list.data(), list.size() * sizeof(wchar_t));
+    put(PreferredEffect(), &effect, sizeof effect, nullptr, 0);
+    CloseClipboard();
+    return ok;
+}
+
 bool ShowProperties(HWND hwnd, const std::wstring& dir, const Names& names) {
     return names.empty() ? SHObjectProperties(hwnd, SHOP_FILEPATH, dir.c_str(), nullptr) : RunVerb(hwnd, dir, names, "properties");
 }

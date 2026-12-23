@@ -79,6 +79,7 @@ const ShortcutSheet& MainShortcuts() {
         {Mark(L"Tools"), 2, {
             {Mark(L"Find files and folders"), L"Ctrl+E"},
             {Mark(L"Search for files"), L"Ctrl+F"},
+            {Mark(L"Find on this PC"), L"Ctrl+Shift+F"},
             {Mark(L"Compare the two folders"), L"Shift+F2"},
             {Mark(L"Compare the text of two files"), L"Ctrl+F2"},
             {Mark(L"Calculate and check checksums"), L"Ctrl+Shift+K"},
@@ -140,6 +141,17 @@ const ShortcutSheet& SearchShortcuts() {
             {Mark(L"Delete"), L"F8, Del"},
             {Mark(L"Delete permanently"), L"Shift+F8, Shift+Del"}}},
     }};
+    return s;
+}
+
+const ShortcutSheet& PcSearchShortcuts() {
+    static const ShortcutSheet s = [] {
+        ShortcutSheet v = SearchShortcuts();
+        v.title = Mark(L"Find on this PC");
+        v.groups[0].lines.push_back({Mark(L"Refresh"), L"F5"});
+        v.groups.push_back({Mark(L"Edit"), 0, {{Mark(L"Copy"), L"Ctrl+C"}, {Mark(L"Select all"), L"Ctrl+A"}}});
+        return v;
+    }();
     return s;
 }
 

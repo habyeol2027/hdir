@@ -12,7 +12,7 @@ static const wchar_t* const kRetired[] = {L"workspaces", L"copyname", L"sidebar"
 
 ToolItems DefaultTools() {
     ToolItems v;
-    for (auto* name : {L"recent", L"favourites", L"search", L"",
+    for (auto* name : {L"recent", L"favourites", L"search", L"findpc", L"",
                        L"quad", L"swap", L"swaprows", L"quickview", L"",
                        L"newfolder", L"newfile", L"difftext", L"compare", L"", L"terminal"}) {
         ToolItem t;
@@ -51,7 +51,7 @@ ToolItems LoadTools(const Settings& s) {
             if (v[i].kind == ToolItem::Command && (v[i].target == L"multirename" || v[i].target == L"pack" || v[i].target == L"unpack")) RemoveTool(v, i);
     // Buttons that came later are added once, and stay away if the user removes them.
     static const struct { int version; const wchar_t *name, *after; } kLater[] = {
-        {1, L"quad", L"quickview"}, {2, L"swap", L"quad"}, {2, L"swaprows", L"swap"}, {4, L"recent", nullptr}};  // null: at the very front
+        {1, L"quad", L"quickview"}, {2, L"swap", L"quad"}, {2, L"swaprows", L"swap"}, {4, L"recent", nullptr}, {5, L"findpc", L"search"}};  // null: at the very front
     for (auto& n : kLater) {
         if (s.GetInt("toolsVersion", 0) >= n.version || v.empty() || v.size() >= kMaxTools) continue;
         auto find = [&](const wchar_t* name) {
@@ -69,7 +69,7 @@ ToolItems LoadTools(const Settings& s) {
 
 void SaveTools(Settings& s, const ToolItems& items) {
     s.SetInt("tools", (int)items.size());
-    s.SetInt("toolsVersion", 4);
+    s.SetInt("toolsVersion", 5);
     for (size_t i = 0; i < items.size(); ++i) {
         const ToolItem& t = items[i];
         std::string k = "tool" + std::to_string(i);

@@ -26,6 +26,7 @@ MenuResult ShowItemMenu(HWND hwnd, const std::wstring& dir, const Names& names, 
 MenuResult ShowFolderMenu(HWND hwnd, const std::wstring& dir, POINT screen, const std::vector<OwnItem>& own, int& chosen);
 
 bool CopyToClipboard(HWND hwnd, const std::wstring& dir, const Names& names, bool cut);
+bool CopyFiles(HWND hwnd, const Names& paths);  // the same for files of different folders
 bool ShowProperties(HWND hwnd, const std::wstring& dir, const Names& names);  // in the window of Windows; no names: of the folder itself
 bool CopyText(HWND hwnd, const std::wstring& text);
 bool ClipboardHasFiles();

@@ -78,6 +78,9 @@ private:
     void Run(const core::CommandLine& c);
     std::wstring WorkFolder();  // where programs start: the open folder, or a place near it
     void Search(const std::wstring& name = L"");
+    SearchHost FoundHost();
+    std::wstring IndexFolder() const;
+    void ClearIndex();
     bool RunFound(HWND owner, FoundAction a, const std::vector<std::wstring>& found, SearchHost::Done done);
     bool AskFolder(HWND owner, const std::wstring& verb, const std::wstring& question, const std::vector<std::wstring>& names, std::wstring& dest);
     void FindBox();

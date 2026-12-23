@@ -50,8 +50,9 @@ NameFilter::NameFilter(const std::wstring& query) {
     }
 }
 
-bool NameFilter::Match(const std::wstring& name) const {
-    std::wstring n = Lower(name);
+bool NameFilter::Match(const std::wstring& name) const { return MatchLower(Lower(name)); }
+
+bool NameFilter::MatchLower(const std::wstring& n) const {
     for (auto& w : words_)
         if (w.find_first_of(L"*?") != std::wstring::npos ? !Wild(n, w) : !Contains(n, w)) return false;
     return true;

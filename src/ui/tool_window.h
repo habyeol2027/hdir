@@ -12,7 +12,7 @@ namespace ui {
 // A list with columns that asks for the text of visible rows only.
 class Grid {
 public:
-    struct Column { core::Msg title; int width; UINT align; bool rule = false, off = false; };  // width in 96-DPI pixels, at least that of the title; 0 takes what is left; rule: a line before it; off: not shown
+    struct Column { core::Msg title; int width; UINT align; bool rule = false, off = false, optional = false; };  // width in 96-DPI pixels, at least that of the title; 0 takes what is left; rule: a line before it; off: not shown; optional: with sizable, the user can turn it on and off
     std::vector<Column> columns;
     std::function<std::wstring(int row, int col)> text;
     std::function<COLORREF(int row, int col)> color;  // optional
@@ -35,6 +35,11 @@ public:
                                                       // and one from the empty space below them those its box touches
     std::function<void(int col)> onBlank;             // a click on the empty space below the rows
     std::function<void(POINT screen)> onMenu;         // for the marked rows, or the one at the cursor
+    // Lines between the titles, by which the widths are changed as in the file list: a drag, a double click to fit the
+    // rows in sight, a right click for the usual ones and the optional columns. Wider than the window, it scrolls sideways.
+    bool sizable = false;
+    std::vector<int> widths;                          // set by that, in 96-DPI pixels; 0 or missing: the usual one
+    std::function<void()> onWidths;                   // after a change, also of which columns are shown
     core::Msg empty;                                  // shown when there are no rows
     std::wstring problem;                             // shown instead, when there is one
 
@@ -43,6 +48,10 @@ public:
     void SetRows(int n, bool keepPosition);
     void Select(int row) { MoveTo(row); }
     int cursor() const { return rows_ ? cursor_ : -1; }
+    // Where a range of marked rows begins. To be set again when that row has moved.
+    int anchor() const { return rows_ ? anchor_ : -1; }
+    void SetAnchor(int row) { anchor_ = std::clamp(row, 0, std::max(0, rows_ - 1)); }
+    bool dragging() const { return dragging_ || sizing_ >= 0; }  // the rows should not change now
     std::vector<int> Selected() const;                // the marked rows, or else the one at the cursor
     bool AnyMarked() const;
     bool twice() const { return twice_; }             // within onClick: the second click of a double click
@@ -59,12 +68,20 @@ private:
     void Step(int row);  // by a key; marks the rows on the way when Shift is down
     void DragTo(POINT p);  // in the client area, or out of it
     std::vector<int> Edges(int width) const;
+    int HeadLine(int x, int y) const;  // the column whose end is there, or -1
+    static int HeadGap() { return S(3); }  // the line is that far before the end of the column
+    void SetWidth(int col, int width);
+    void Fit(int col);
+    void ScrollSide(int left);
     int RowH() const { return RowHeight(25); }
     int HeadH() const { return S(26); }
     int Visible() const;
 
     HWND hwnd_ = nullptr;
-    int rows_ = 0, cursor_ = 0, top_ = 0, wheel_ = 0, anchor_ = 0;
+    int rows_ = 0, cursor_ = 0, top_ = 0, left_ = 0, wheel_ = 0, anchor_ = 0;
+    int sizing_ = -1, sizeX_ = 0;  // the column whose end is being dragged, and where that began
+    bool sized_ = false;           // it has been moved
+    std::vector<int> sizedFrom_;   // the widths then
     bool twice_ = false, onFold_ = false, dragging_ = false;
     int band_ = 0;                // 1: pressed on the empty space, 2: and dragged from there
     POINT bandFrom_{}, bandTo_{};  // x in the client area; y from the top of the first row, scrolled or not

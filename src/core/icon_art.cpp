@@ -72,6 +72,9 @@ Shapes ShapesOf(const std::wstring& n) {
     if (n == L"search")
         return Paper(2, 1, 14, 17, kGray) + Shapes{{Line, kSilver, {5, 5, 11, 5, 1.4f}}, {Line, kSilver, {5, 8, 8, 8, 1.4f}},
             {Line, kAmber, {14.5f, 14.5f, 18, 18, 2.6f}}, {Disc, kBlue, {12, 12, 5}}, {Disc, kSky, {12, 12, 3.3f}}};
+    if (n == L"findpc")  // the whole computer; the glass is orange, to be told from the one above
+        return {{Line, kGray, {7, 13, 7, 16.5f, 2}}, {Line, kGray, {4, 17, 9, 17, 2}}, {Box, kBlue, {0.5f, 1.5f, 17.5f, 13.5f, 1.8f}}, {Box, kSky, {2.2f, 3.2f, 15.8f, 11.8f, 0.6f}},
+                {Line, kOrange, {15.5f, 14.5f, 18.5f, 17.8f, 2.6f}}, {Disc, kOrange, {12.8f, 11.3f, 4.9f}}, {Disc, kWhite, {12.8f, 11.3f, 3.1f}}};
     if (n == L"quickview")  // a list of files, and the photo chosen there in the other panel
         return {{Box, kBlue, {0.5f, 2, 19.5f, 18, 2}}, {Box, kWhite, {2, 3.5f, 8, 16.5f, 0.6f}}, {Box, kSky, {9.5f, 3.5f, 18, 16.5f, 0.6f}},
                 {Line, kSilver, {3.6f, 6.2f, 6.4f, 6.2f, 1.4f}}, {Line, kBlue, {3.6f, 10, 6.4f, 10, 1.6f}}, {Line, kSilver, {3.6f, 13.8f, 6.4f, 13.8f, 1.4f}},

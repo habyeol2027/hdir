@@ -14,6 +14,7 @@ public:
     explicit NameFilter(const std::wstring& query);
     bool empty() const { return words_.empty(); }
     bool Match(const std::wstring& name) const;
+    bool MatchLower(const std::wstring& lower) const;  // for a name that is in lower case already
 
 private:
     std::vector<std::wstring> words_;

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "core/columns.h"
 #include "core/icon_art.h"
 #include "ui/scrollbars.h"
 #include "ui/tools.h"
@@ -50,7 +51,54 @@ void Grid::ScrollTo(int t) {
     top_ = std::clamp(t, 0, std::max(0, rows_ - Visible()));
     SCROLLINFO s{sizeof s, SIF_ALL, 0, std::max(0, rows_ - 1), (UINT)Visible(), top_, 0};
     SetBar(hwnd_, SB_VERT, s);
+    if (sizable) ScrollSide(left_);
     Redraw();
+}
+
+void Grid::ScrollSide(int left) {
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    const int all = Edges(r.right).back() + left_;
+    left_ = std::clamp(left, 0, std::max(0, all - (int)r.right));
+    SCROLLINFO h{sizeof h, SIF_RANGE | SIF_PAGE | SIF_POS, 0, std::max(0, all - 1), (UINT)std::max(1L, r.right), left_, 0};
+    SetBar(hwnd_, SB_HORZ, h);
+    Redraw();
+}
+
+int Grid::HeadLine(int px, int y) const {
+    if (!sizable || y < 0 || y >= HeadH()) return -1;
+    RECT r;
+    GetClientRect(hwnd_, &r);
+    auto x = Edges(r.right);
+    for (int c = (int)columns.size() - 1; c >= 0; --c)  // the last first: a column made very narrow leaves its end reachable
+        if (!columns[c].off && std::abs(px - (x[c + 1] - HeadGap())) <= S(4)) return c;
+    return -1;
+}
+
+void Grid::SetWidth(int col, int width) {
+    using W = core::ColumnWidths;
+    widths.resize(columns.size());
+    widths[col] = width ? std::clamp(width, col ? W::kMin : W::kMinName, W::kMaxWidth) : 0;
+    ScrollTo(top_);
+}
+
+// As wide as what is in it in the rows in sight, as one long text among very many would make it useless, and at least as its title; the usual width when there is nothing.
+void Grid::Fit(int col) {
+    HDC dc = GetDC(hwnd_);
+    HGDIOBJ old = SelectObject(dc, g.font);
+    auto width = [&](const std::wstring& s) {
+        SIZE z{};
+        GetTextExtentPoint32W(dc, s.c_str(), (int)s.size(), &z);
+        return (int)z.cx;
+    };
+    int most = 0;
+    for (int r = top_; r < std::min(rows_, top_ + Visible() + 1); ++r) most = std::max(most, width(text(r, col)));
+    const int title = width(Tr(columns[col].title));
+    SelectObject(dc, old);
+    ReleaseDC(hwnd_, dc);
+    int iw = 0, ih = 0;
+    if (!col && icon && g.icons) { ImageList_GetIconSize(g.icons, &iw, &ih); iw += S(6); }
+    SetWidth(col, most ? MulDiv(std::max(most + iw, title) + S(8) + S(6), 96, (int)g.dpi) + 1 : 0);
 }
 
 void Grid::MoveTo(int r) {
@@ -121,16 +169,18 @@ void Grid::Step(int r) {
 
 std::vector<int> Grid::Edges(int width) const {
     int fixed = 0, flex = 0;
-    std::vector<int> x{0}, own;
+    std::vector<int> x{-left_}, own;
     HDC dc = GetDC(hwnd_);
     for (auto& c : columns) {
-        own.push_back(c.off ? 0 : c.width ? std::max(S(c.width), TextWidth(dc, Tr(c.title), g.font) + S(18)) : 0);
+        const size_t i = own.size();
+        const int set = i < widths.size() ? S(widths[i]) : 0;
+        own.push_back(c.off ? 0 : set ? set : c.width ? std::max(S(c.width), TextWidth(dc, Tr(c.title), g.font) + S(18)) : 0);
         fixed += own.back();
-        flex += !c.width && !c.off;
+        flex += !own.back() && !c.off;
     }
     ReleaseDC(hwnd_, dc);
     for (size_t i = 0; i < own.size(); ++i)
-        x.push_back(x.back() + (own[i] || columns[i].off ? own[i] : std::max(S(60), (width - fixed) / std::max(1, flex))));
+        x.push_back(x.back() + (own[i] || columns[i].off ? own[i] : std::max(S(sizable ? 120 : 60), (width - fixed) / std::max(1, flex))));
     return x;
 }
 
@@ -144,6 +194,8 @@ void Grid::Paint() {
     };
     for (size_t c = 0; c < columns.size(); ++c) if (!columns[c].off) Text(p.dc, Tr(columns[c].title), cell((int)c, 0, HeadH()), t.dim, g.font, columns[c].align);
     Fill(p.dc, {0, HeadH() - 1, p.rc.right, HeadH()}, t.border);
+    for (size_t c = 0; c < columns.size() && sizable; ++c)
+        if (const int at = x[c + 1] - HeadGap(); !columns[c].off) Fill(p.dc, {at, S(5), at + std::max(1, S(1)), HeadH() - S(5)}, t.border);
     if (!rows_) Text(p.dc, problem.empty() ? Tr(empty) : problem, {0, HeadH() + S(30), p.rc.right, HeadH() + S(60)}, t.dim, g.font, DT_CENTER);
     bool focused = GetFocus() == hwnd_;
     int y = HeadH();
@@ -244,6 +296,21 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             auto x = Edges(c.right);
             int px = GET_X_LPARAM(l), y = GET_Y_LPARAM(l), col = (int)(std::upper_bound(x.begin(), x.end(), px) - x.begin()) - 1;
             col = std::clamp(col, 0, (int)columns.size() - 1);
+            if (int line = HeadLine(px, y); line >= 0 && m != WM_RBUTTONDOWN) {
+                if (m == WM_LBUTTONDBLCLK) {
+                    Fit(line);
+                    if (onWidths) onWidths();
+                    return 0;
+                }
+                sizing_ = line;
+                sizeX_ = px;
+                sized_ = false;
+                sizedFrom_.clear();
+                for (size_t c = 0; c < columns.size(); ++c) sizedFrom_.push_back(columns[c].off ? (c < widths.size() ? widths[c] : 0) : MulDiv(x[c + 1] - x[c], 96, (int)g.dpi));
+                SetCapture(hwnd_);
+                return 0;
+            }
+            if (sizable && y < HeadH() && px >= x.back()) return 0;  // after the last column
             if (y < HeadH()) { if (onHead && m != WM_RBUTTONDOWN) onHead(col); return 0; }
             int r = top_ + (y - HeadH()) / RowH();
             if (r >= rows_) {
@@ -294,7 +361,24 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         }
+        case WM_SETCURSOR: {
+            POINT q;
+            GetCursorPos(&q);
+            ScreenToClient(hwnd_, &q);
+            if (LOWORD(l) != HTCLIENT || HeadLine(q.x, q.y) < 0) break;
+            SetCursor(LoadCursorW(nullptr, IDC_SIZEWE));
+            return TRUE;
+        }
         case WM_MOUSEMOVE:
+            if (sizing_ >= 0) {
+                // Only that column changes; those after it keep their widths and move along.
+                if (int dx = MulDiv(GET_X_LPARAM(l) - sizeX_, 96, (int)g.dpi); dx || sized_) {
+                    sized_ = true;
+                    widths = sizedFrom_;
+                    SetWidth(sizing_, std::max(1, sizedFrom_[sizing_] + dx));
+                }
+                return 0;
+            }
             if (dragging_) DragTo({GET_X_LPARAM(l), GET_Y_LPARAM(l)});
             return 0;
         case WM_TIMER: {  // while the pointer is held above or below the rows: on, a row at a time
@@ -306,14 +390,31 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_LBUTTONUP:
-            if (dragging_) ReleaseCapture();
+            if (dragging_ || sizing_ >= 0) ReleaseCapture();
             return 0;
         case WM_CAPTURECHANGED:
+            if (sizing_ >= 0 && sized_ && onWidths) onWidths();
+            sizing_ = -1;
             dragging_ = false;
             KillTimer(hwnd_, 1);
             if (band_) { band_ = 0; Redraw(); }
             return 0;
         case WM_CONTEXTMENU: {
+            if (POINT q{GET_X_LPARAM(l), GET_Y_LPARAM(l)}; sizable && l != -1 && ScreenToClient(hwnd_, &q) && q.y >= 0 && q.y < HeadH()) {
+                HMENU menu = CreatePopupMenu();
+                for (size_t c = 0; c < columns.size(); ++c)
+                    if (columns[c].optional) AppendMenuW(menu, MF_STRING | (columns[c].off ? 0 : MF_CHECKED), 10 + c, Tr(columns[c].title));
+                if (GetMenuItemCount(menu) > 0) AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+                AppendMenuW(menu, MF_STRING, 1, Tr(L"Usual column widths"));
+                int id = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, GET_X_LPARAM(l), GET_Y_LPARAM(l), 0, hwnd_, nullptr);
+                DestroyMenu(menu);
+                if (id >= 10) columns[id - 10].off = !columns[id - 10].off;
+                else if (id == 1) widths.clear();
+                else return 0;
+                ScrollTo(top_);
+                if (onWidths) onWidths();
+                return 0;
+            }
             if (!onMenu || !rows_) break;
             POINT q{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
             if (l == -1) {  // from the keyboard: at the cursor row
@@ -352,7 +453,24 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
                     return 0;
             }
             break;
+        case WM_HSCROLL: {
+            SCROLLINFO s{sizeof s, SIF_ALL, 0, 0, 0, 0, 0};
+            GetBar(hwnd_, SB_HORZ, s);
+            switch (LOWORD(w)) {
+                case SB_LINELEFT: ScrollSide(left_ - S(40)); break;
+                case SB_LINERIGHT: ScrollSide(left_ + S(40)); break;
+                case SB_PAGELEFT: ScrollSide(left_ - (int)s.nPage); break;
+                case SB_PAGERIGHT: ScrollSide(left_ + (int)s.nPage); break;
+                case SB_THUMBTRACK: ScrollSide(s.nTrackPos); break;
+            }
+            return 0;
+        }
+        case WM_MOUSEHWHEEL:
+            if (!sizable) break;
+            ScrollSide(left_ + MulDiv(GET_WHEEL_DELTA_WPARAM(w), S(80), WHEEL_DELTA));
+            return 0;
         case WM_MOUSEWHEEL: {
+            if (sizable && (w & MK_SHIFT)) { ScrollSide(left_ - MulDiv(GET_WHEEL_DELTA_WPARAM(w), S(80), WHEEL_DELTA)); return 0; }
             wheel_ += GET_WHEEL_DELTA_WPARAM(w) * 3;
             int n = wheel_ / WHEEL_DELTA;
             wheel_ -= n * WHEEL_DELTA;
