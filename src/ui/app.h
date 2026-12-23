@@ -34,6 +34,7 @@ struct App {
     HIMAGELIST icons = nullptr;  // owned by the shell
     int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
     bool showHidden = false, git = true;
+    bool pcNetwork = false;  // "Find on this PC" looks on the network drives too
     bool rightSelects = true;  // a right click marks a file, as in Total Commander; held for a second, it opens the menu
     int density = 0;  // of the rows in all lists: 0 normal, 1 dense, 2 very dense
     int margins = 0;  // around the bars: the toolbar, the tabs, the paths, the column heads and the status line. 0 normal, 1 narrow, 2 very narrow

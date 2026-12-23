@@ -29,7 +29,7 @@ static std::wstring Order(const ToolItems& v) {
 
 static void TestSettings() {
     Settings none;
-    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 15);
+    CHECK(LoadTools(none) == DefaultTools() && DefaultTools().size() == 16);
 
     ToolItems v = DefaultTools();
     v.push_back(ToolFor(L"C:\\한글=폴더", true));
@@ -56,16 +56,16 @@ static void TestSettings() {
     old.Set("tool0", L"command:quickview");
     old.Set("tool1", L"separator");
     old.Set("tool2", L"command:compare");
-    CHECK(Order(LoadTools(old)) == L"recentquickviewquadswapswaprows|compare");
+    CHECK(Order(LoadTools(old)) == L"recentquickviewquadswapswaprows|comparefindpc");
     old.Set("tool0", L"command:search");
-    CHECK(Order(LoadTools(old)) == L"recentsearch|comparequadswapswaprows");
+    CHECK(Order(LoadTools(old)) == L"recentsearchfindpc|comparequadswapswaprows");
     old.Set("tool0", L"command:quad");
-    CHECK(Order(LoadTools(old)) == L"recentquadswapswaprows|compare");
+    CHECK(Order(LoadTools(old)) == L"recentquadswapswaprows|comparefindpc");
     old.SetInt("toolsVersion", 1);
     old.Set("tool0", L"command:quickview");  // the one for four panels was removed
-    CHECK(Order(LoadTools(old)) == L"recentquickview|compareswapswaprows");
+    CHECK(Order(LoadTools(old)) == L"recentquickview|compareswapswaprowsfindpc");
     old.Set("tool0", L"command:swap");
-    CHECK(Order(LoadTools(old)) == L"recentswapswaprows|compare");
+    CHECK(Order(LoadTools(old)) == L"recentswapswaprows|comparefindpc");
     old.SetInt("tools", 0);
     CHECK(LoadTools(old).empty());
     Settings removed;  // taken away by the user: not added again
@@ -76,28 +76,35 @@ static void TestSettings() {
     Settings recent;
     SaveTools(recent, {Cmd(L"search"), Cmd(L"recent")});
     recent.SetInt("toolsVersion", 3);
-    CHECK(Order(LoadTools(recent)) == L"searchrecent");
+    CHECK(Order(LoadTools(recent)) == L"searchfindpcrecent");
     SaveTools(recent, {ToolFor(L"C:\\a", true), Cmd(L"search")});
     CHECK(Order(LoadTools(recent)) == L"C:\\asearch");
     recent.SetInt("toolsVersion", 3);
-    CHECK(Order(LoadTools(recent)) == L"recentC:\\asearch");
+    CHECK(Order(LoadTools(recent)) == L"recentC:\\asearchfindpc");
 
     // The buttons for renaming multiple files and for ZIP are taken away once, and stay if added again.
     Settings rename;
     SaveTools(rename, {Cmd(L"search"), ToolItem{}, Cmd(L"multirename"), Cmd(L"compare")});
     CHECK(Order(LoadTools(rename)) == L"search|multirenamecompare");
     rename.SetInt("toolsVersion", 2);
-    CHECK(Order(LoadTools(rename)) == L"recentsearch|compare");
+    CHECK(Order(LoadTools(rename)) == L"recentsearchfindpc|compare");
     SaveTools(rename, {Cmd(L"search"), ToolItem{}, Cmd(L"multirename")});
     rename.SetInt("toolsVersion", 2);
-    CHECK(Order(LoadTools(rename)) == L"recentsearch");
+    CHECK(Order(LoadTools(rename)) == L"recentsearchfindpc");
     SaveTools(rename, {Cmd(L"compare"), Cmd(L"pack"), Cmd(L"unpack"), ToolItem{}, Cmd(L"terminal")});
     CHECK(Order(LoadTools(rename)) == L"comparepackunpack|terminal");
     rename.SetInt("toolsVersion", 2);
-    CHECK(Order(LoadTools(rename)) == L"recentcompare|terminal");
+    CHECK(Order(LoadTools(rename)) == L"recentcompare|terminalfindpc");
+
+    // The search of the whole computer comes after the other one, once.
+    Settings pc;
+    SaveTools(pc, {Cmd(L"search"), Cmd(L"terminal")});
+    CHECK(Order(LoadTools(pc)) == L"searchterminal");
+    pc.SetInt("toolsVersion", 4);
+    CHECK(Order(LoadTools(pc)) == L"searchfindpcterminal");
 
     // A saved toolbar stays as it is when the default one changes.
-    CHECK(Order(DefaultTools()) == L"recentfavouritessearch|quadswapswaprowsquickview|newfoldernewfiledifftextcompare|terminal");
+    CHECK(Order(DefaultTools()) == L"recentfavouritessearchfindpc|quadswapswaprowsquickview|newfoldernewfiledifftextcompare|terminal");
     Settings kept;
     SaveTools(kept, {Cmd(L"terminal"), Cmd(L"compare")});
     CHECK(Order(LoadTools(kept)) == L"terminalcompare");
@@ -114,7 +121,7 @@ static void TestSettings() {
     bad.Set("tool6", L"command:copyname");
     bad.Set("tool7", L"command:sidebar");
     bad.Set("tool8", L"command:newtab");
-    CHECK(Order(LoadTools(bad)) == L"recentsearch");
+    CHECK(Order(LoadTools(bad)) == L"recentsearchfindpc");
 
     // What every panel has a button for goes from a saved toolbar of any version, and the rest stays in its order.
     Settings panel;
@@ -195,7 +202,7 @@ static void TestArguments() {
 static void TestIcons() {
     for (auto& t : DefaultTools()) if (t.kind == ToolItem::Command) CHECK(!DrawIcon(t.target, 20).empty());
     std::set<std::vector<uint32_t>> all;
-    const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"quickview", L"multirename", L"compare", L"difftext",
+    const wchar_t* names[] = {L"folder", L"program", L"document", L"search", L"findpc", L"quickview", L"multirename", L"compare", L"difftext",
         L"diskusage", L"pack", L"unpack", L"terminal", L"newfile", L"select", L"deselect", L"invert", L"foldersizes", L"copypath",
         L"clipcopy", L"clipcut", L"paste", L"delete", L"undo", L"recent", L"favourites", L"swap",
         L"hidden", L"git", L"quad", L"server", L"swaprows", L"newfolder", L"view", L"edit", L"copy", L"move", L"copy-left", L"move-left",

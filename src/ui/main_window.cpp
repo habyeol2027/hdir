@@ -44,7 +44,7 @@ enum Cmd {
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK, C_PROPERTIES,
     C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU, C_ABOUT,
     C_TAB_DIGIT, C_TAB_DIGIT_LAST = C_TAB_DIGIT + 9,  // Alt+0 to Alt+9
-    C_KEYS, C_HASH, C_EXPORT, C_IMPORT
+    C_KEYS, C_HASH, C_EXPORT, C_IMPORT, C_PC_SEARCH, C_PC_CLEAR
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
@@ -52,6 +52,7 @@ enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
 // Names and shortcuts for the toolbar and for the menus.
 static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_SEARCH, Mark(L"Search for files"), L"Ctrl+F"},
+    {C_PC_SEARCH, Mark(L"Find on this PC"), L"Ctrl+Shift+F"},
     {C_QUICK, Mark(L"Preview (other panel)"), L"Ctrl+Q"},
     {C_MULTI_RENAME, Mark(L"Rename multiple files"), L"Ctrl+M"},
     {C_COMPARE, Mark(L"Compare the two folders"), L"Shift+F2"},
@@ -97,6 +98,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_EDITOR, Mark(L"Choose the editor (F4)"), L""},
     {C_EXPORT, Mark(L"Export the settings"), L""},
     {C_IMPORT, Mark(L"Import the settings"), L""},
+    {C_PC_CLEAR, Mark(L"Delete the file list of this PC"), L""},
     {C_RESET, Mark(L"Reset all settings"), L""},
     {C_ABOUT, Mark(L"About HDir"), L""},
     {C_KEYS, Mark(L"Keyboard shortcuts"), L"F1"},
@@ -127,17 +129,17 @@ static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] 
     {Mark(L"File"), L'F', {C_NEWFILE, C_NEWDIR, 0, C_VIEW, C_EDIT, 0, C_COPY, C_MOVE, C_MULTI_RENAME, 0, C_PACK, C_UNPACK, 0, C_DELETE, 0, C_PROPERTIES}},
     {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
     {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS, C_MARGINS}},
-    {Mark(L"Tools"), L'T', {C_SEARCH, C_COMPARE, C_DIFF, C_HASH, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
-    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_STYLE, C_LANG_SYS, 0, C_RIGHT_SELECTS, 0, C_TOOLBAR, C_EDITOR, 0, C_EXPORT, C_IMPORT, C_RESET}},
+    {Mark(L"Tools"), L'T', {C_SEARCH, C_PC_SEARCH, C_COMPARE, C_DIFF, C_HASH, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
+    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_STYLE, C_LANG_SYS, 0, C_RIGHT_SELECTS, 0, C_TOOLBAR, C_EDITOR, 0, C_EXPORT, C_IMPORT, C_PC_CLEAR, C_RESET}},
 };
 static const int kUngrouped[] = {C_RECENT, C_FAVS};  // below the groups
 static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_COPY, C_MOVE, C_MULTI_RENAME, C_PACK, C_UNPACK, C_SELECT, C_DESELECT,  // open a window first
-                              C_SEARCH, C_COMPARE, C_DIFF, C_HASH, C_USAGE, C_SERVERS, C_EDITOR, C_EXPORT, C_IMPORT, C_RESET, C_RECENT, C_FAVS};
+                              C_SEARCH, C_PC_SEARCH, C_COMPARE, C_DIFF, C_HASH, C_USAGE, C_SERVERS, C_EDITOR, C_EXPORT, C_IMPORT, C_PC_CLEAR, C_RESET, C_RECENT, C_FAVS};
 // Those that can be put on the toolbar. The names are in the users' settings, so they must never change.
 // core/icon_art.cpp has an icon for each.
 // Left out: those of kMoves, and what has a button in every panel: the quick filter and the thumbnails.
 static const struct { int id; const wchar_t* name; } kTools[] = {
-    {C_SEARCH, L"search"}, {C_QUICK, L"quickview"}, {C_MULTI_RENAME, L"multirename"},
+    {C_SEARCH, L"search"}, {C_PC_SEARCH, L"findpc"}, {C_QUICK, L"quickview"}, {C_MULTI_RENAME, L"multirename"},
     {C_COMPARE, L"compare"}, {C_DIFF, L"difftext"}, {C_HASH, L"checksum"},
     {C_USAGE, L"diskusage"}, {C_PACK, L"pack"}, {C_UNPACK, L"unpack"},
     {C_TERMINAL, L"terminal"}, {C_NEWFILE, L"newfile"}, {C_NEWDIR, L"newfolder"},
@@ -171,6 +173,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.mode = (ThemeMode)std::clamp(set_.GetInt("theme", 0), 0, kThemes - 1);
     g.style = (Style)std::clamp(set_.GetInt("design", 0), 0, kStyles - 1);
     g.showHidden = set_.GetInt("showHidden", 0) != 0;
+    g.pcNetwork = set_.GetInt("pcSearchNetwork", 0) != 0;
     g.density = std::clamp(set_.GetInt("compact", 0), 0, 2);
     g.rightSelects = set_.GetInt("rightClick", 0) == 0;
     g.margins = std::clamp(set_.GetInt("narrowMargins", 0), 0, 2);
@@ -378,6 +381,7 @@ void MainWindow::Save() {
     s.SetInt("design", (int)g.style);
     if (!language_.empty()) s.Set("language", language_);
     s.SetInt("showHidden", g.showHidden);
+    s.SetInt("pcSearchNetwork", g.pcNetwork);
     s.SetInt("compact", g.density);
     s.SetInt("rightClick", g.rightSelects ? 0 : 1);
     s.SetInt("narrowMargins", g.margins);
@@ -896,6 +900,8 @@ void MainWindow::Command(int id) {
         case C_SERVERS: Servers(); break;
         case C_DISCONNECT: Disconnect(); break;
         case C_SEARCH: Search(); break;
+        case C_PC_SEARCH: OpenPcSearch(IndexFolder(), FoundHost()); break;
+        case C_PC_CLEAR: ClearIndex(); break;
         case C_FIND: FindBox(); break;
         case C_USAGE: Usage(); break;
         case C_QUICK: QuickView(); break;
@@ -1533,6 +1539,11 @@ bool MainWindow::Fixed(const std::wstring& place) {
 void MainWindow::Search(const std::wstring& name) {
     Panel& p = cur();
     if (p.remote() || p.networkPlace()) return ShowStatus(Tr(L"Only folders of this computer can be searched. Ctrl+S filters the open folder."));
+    OpenSearch(p.inArchive() ? ParentPath(p.archive()) : p.path(), FoundHost(), name);
+}
+
+// What the search windows can do with what they have found.
+SearchHost MainWindow::FoundHost() {
     SearchHost host;
     host.reveal = [this](const std::wstring& path) {
         SetForegroundWindow(hwnd_);
@@ -1541,7 +1552,34 @@ void MainWindow::Search(const std::wstring& name) {
     host.run = [this](HWND owner, FoundAction a, const std::vector<std::wstring>& paths, SearchHost::Done done) {
         return RunFound(owner, a, paths, std::move(done));
     };
-    OpenSearch(p.inArchive() ? ParentPath(p.archive()) : p.path(), std::move(host), name);
+    return host;
+}
+
+// The lists of all files are for this computer only, so they do not go into the folder that may travel to others with the
+// user. With a settings file elsewhere, as beside the program on a stick, they stay next to it.
+std::wstring MainWindow::IndexFolder() const {
+    wchar_t roaming[MAX_PATH]{}, local[MAX_PATH]{};
+    const std::wstring config = ParentPath(NormalizePath(opt_.config));
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, roaming)) && SamePath(config, JoinPath(roaming, L"HDir")) &&
+        SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local))) {
+        CreateDirectoryW(JoinPath(local, L"HDir").c_str(), nullptr);
+        return JoinPath(JoinPath(local, L"HDir"), L"index");
+    }
+    return JoinPath(config, L"hdir-index");
+}
+
+void MainWindow::ClearIndex() {
+    const std::wstring folder = IndexFolder();
+    const unsigned long long size = PcSearchStored(folder);
+    Dialog d;
+    d.title = Tr(L"Delete the file list of this PC");
+    d.text = Tr(L"\"Find on this PC\" keeps the names of all files in a list on this computer ({0}). It is made again the next time you search.\nYour files stay as they are.", FormatSize(size));
+    d.buttons = {{IDOK, Tr(L"Delete")}, {IDCANCEL, Tr(L"Cancel")}};
+    if (RunDialog(hwnd_, d) != IDOK) return;
+    HCURSOR before = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+    bool ok = ClearPcSearch(folder);
+    SetCursor(before);
+    ShowStatus(ok ? Tr(L"The file list was deleted.") : Tr(L"The file list could not be deleted."));
 }
 
 bool MainWindow::RunFound(HWND owner, FoundAction a, const std::vector<std::wstring>& found, SearchHost::Done done) {
@@ -2077,7 +2115,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {'2', 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP},
         {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN}, {'G', 1, C_GIT},
-        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'E', 1, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'K', 1, C_SERVERS},
+        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'E', 1, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_PC_SEARCH}, {'K', 1, C_SERVERS},
         {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {'K', 3, C_HASH}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE},
         // As in Explorer, beside the keys above.

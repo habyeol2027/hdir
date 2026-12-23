@@ -19,6 +19,7 @@ const ShortcutSheet& MainShortcuts();
 const ShortcutSheet& TextCompareShortcuts();
 const ShortcutSheet& FolderCompareShortcuts();
 const ShortcutSheet& SearchShortcuts();
+const ShortcutSheet& PcSearchShortcuts();
 const ShortcutSheet& ViewerShortcuts();
 
 // The keys of a line one by one, the ranges spelled out: "Ctrl+1~3, F5" gives Ctrl+1, Ctrl+2, Ctrl+3 and F5.

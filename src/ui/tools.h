@@ -21,6 +21,11 @@ struct SearchHost {
 // name: search for it at once, unless it is empty.
 void OpenSearch(const std::wstring& folder, SearchHost host, const std::wstring& name = L"");
 
+// By name, on all drives. indexFolder: where the lists of all files are kept; always the same one.
+void OpenPcSearch(const std::wstring& indexFolder, SearchHost host);
+unsigned long long PcSearchStored(const std::wstring& indexFolder);  // the size of these lists
+bool ClearPcSearch(const std::wstring& indexFolder);                 // deletes them; closes the window
+
 using RenameList = std::vector<std::pair<std::wstring, std::wstring>>;
 void OpenMultiRename(const std::wstring& dir, std::vector<core::RenameItemIn> items, std::vector<std::wstring> present,
                      std::function<void(const std::wstring& dir, const RenameList&)> run);
