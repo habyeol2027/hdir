@@ -100,6 +100,8 @@ public:
     void LanguageChanged();  // the window is drawn anew afterwards
     void Restyle();  // theme, fonts, density, or DPI changed
 
+    int Edge() const { return quad_ || Classic() ? std::max(2, S(2)) : 1; }  // width of the border
+
 private:
     struct Tab {
         std::wstring path, focus;
@@ -160,7 +162,6 @@ private:
     const Tab& tab() const { return tabs_[tab_]; }
     int TabsH() const { return Margin(5, 2) + BarSize(28); }
     int Pad() const { return Margin(5, 3, 2); }  // above and below the buttons under the tabs
-    int Edge() const { return quad_ || Classic() ? std::max(2, S(2)) : 1; }  // width of the border
     int HeadH() const { return TabsH() + Pad() + BarSize(28) + Pad(); }
 
     void FillTree();

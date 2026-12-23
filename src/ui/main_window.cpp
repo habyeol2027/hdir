@@ -692,6 +692,7 @@ void MainWindow::Layout() {
         for (auto& q : previews_) {
             if (!q.hwnd || q.panel != i) continue;
             RECT r = PanelRect(i);
+            InflateRect(&r, -p_[i]->Edge(), -p_[i]->Edge());  // for the frame, which Paint draws
             MoveWindow(q.hwnd, r.left, r.top, r.right - r.left, r.bottom - r.top, TRUE);
         }
         ShowWindow(p_[i]->hwnd(), grid_.Covers(i) || !grid_.Shows(i) ? SW_HIDE : SW_SHOWNA);
@@ -717,6 +718,12 @@ void MainWindow::Paint() {
     Fill(p.dc, p.rc, t.window);
     btns_.Paint(p.dc);
     toolbar_.Paint(p.dc);
+    for (auto& q : previews_) {  // framed like the panels
+        if (!q.hwnd) continue;
+        RECT r = PanelRect(q.panel);
+        if (Classic()) Bevel(p.dc, r, false);
+        else Fill(p.dc, r, t.border);
+    }
     auto line = [&](int x, const RECT& b) {  // engraved in the classic design
         Fill(p.dc, {x, b.top + S(6), x + std::max(1, S(1)), b.bottom - S(6)}, t.border);
         if (Classic()) Fill(p.dc, {x + std::max(1, S(1)), b.top + S(6), x + 2 * std::max(1, S(1)), b.bottom - S(6)}, RGB(255, 255, 255));
