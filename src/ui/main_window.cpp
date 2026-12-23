@@ -45,7 +45,8 @@ enum Cmd {
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK, C_PROPERTIES,
     C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU, C_ABOUT,
     C_TAB_DIGIT, C_TAB_DIGIT_LAST = C_TAB_DIGIT + 9,  // Alt+0 to Alt+9
-    C_KEYS, C_HASH, C_EXPORT, C_IMPORT, C_PC_SEARCH, C_PC_CLEAR
+    C_KEYS, C_HASH, C_EXPORT, C_IMPORT, C_PC_SEARCH, C_PC_CLEAR,
+    C_PREVIEW_BESIDE, C_PREVIEW_BELOW, C_PREVIEW_TWO
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
 enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
@@ -109,6 +110,9 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_MARGINS, Mark(L"Normal margins"), L""},
     {C_MARGINS + 1, Mark(L"Narrow margins"), L""},
     {C_MARGINS + 2, Mark(L"Very narrow margins"), L""},
+    {C_PREVIEW_BESIDE, Mark(L"Preview on the left or right"), L""},
+    {C_PREVIEW_BELOW, Mark(L"Preview above or below"), L""},
+    {C_PREVIEW_TWO, Mark(L"Two previews with four panels"), L""},
     {C_RIGHT_SELECTS, Mark(L"Right click selects, holding it opens the menu"), L""},
     {C_RIGHT_MENU, Mark(L"Right click opens the menu"), L""},
     {C_STYLE, Mark(L"Standard design"), L""},
@@ -129,7 +133,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
 static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] = {
     {Mark(L"File"), L'F', {C_NEWFILE, C_NEWDIR, 0, C_VIEW, C_EDIT, 0, C_COPY, C_MOVE, C_MULTI_RENAME, 0, C_PACK, C_UNPACK, 0, C_DELETE, 0, C_PROPERTIES}},
     {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
-    {Mark(L"View"), L'V', {C_QUICK, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS, C_MARGINS}},
+    {Mark(L"View"), L'V', {C_QUICK, C_PREVIEW_BESIDE, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS, C_MARGINS}},
     {Mark(L"Tools"), L'T', {C_SEARCH, C_PC_SEARCH, C_COMPARE, C_DIFF, C_HASH, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
     {Mark(L"Settings"), L'S', {C_THEME_SYS, C_STYLE, C_LANG_SYS, 0, C_RIGHT_SELECTS, 0, C_TOOLBAR, C_EDITOR, 0, C_EXPORT, C_IMPORT, C_PC_CLEAR, C_RESET}},
 };
@@ -186,6 +190,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     splitRows_ = std::clamp(set_.GetInt("splitRows", 500), 200, 800);
     grid_.quad = set_.GetInt("quad", 0) != 0;
     if (grid_.quad) grid_.closed = std::clamp(set_.GetInt("closedPanel", -1), -1, 3);
+    grid_.previewRows = set_.GetInt("previewRows", 0) != 0;
+    grid_.previewTwo = set_.GetInt("previewTwo", 0) != 0;
     if ((grid_.closed == 0 && !o.left.empty()) || (grid_.closed == 1 && !o.right.empty())) grid_.closed = -1;  // asked for
     for (std::string key : {"nameWidth", "sizeWidth", "dateWidth"})  // earlier versions had the same for all panels
         for (std::string panel : kPanelKeys) if (set_.Has(key) && !set_.Has(panel + key)) set_.Set(panel + key, set_.Get(key));
@@ -300,10 +306,8 @@ void MainWindow::SetUp(Panel* p) {
     p->onDrop = [this](const Names& f, const std::wstring& d, bool m) { Dropped(f, d, m); };
     p->onFavourites = [this] { for (Panel* q : Made()) q->FavouritesChanged(); };
     p->onChange = [this, p] {
-        if (p == &cur()) {
-            UpdateButtons();
-            if (quick_) SetTimer(hwnd_, TIMER_QUICK, 120, nullptr);  // not for every row while a key is held
-        }
+        if (p == &cur()) UpdateButtons();
+        if (grid_.covered && (p == &cur() || grid_.TwoPreviews())) SetTimer(hwnd_, TIMER_QUICK, 120, nullptr);  // not for every row while a key is held
         CheckMeasure();
     };
 }
@@ -339,7 +343,7 @@ void MainWindow::ChangeLanguage(const std::wstring& code) {
     for (Panel* p : Made()) p->LanguageChanged();
     ToolWindow::RelabelAll();
     RelabelViewers();
-    if (quick_) { QuickView(); QuickView(); }  // made anew in the new language
+    RemakePreviews();  // made anew in the new language
     UpdateButtons();
     Layout();
     RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
@@ -397,6 +401,8 @@ void MainWindow::Save() {
     s.SetInt("quad", grid_.quad);
     s.SetInt("closedPanel", grid_.closed);
     s.SetInt("activePanel", grid_.active);
+    s.SetInt("previewRows", grid_.previewRows);
+    s.SetInt("previewTwo", grid_.previewTwo);
     s.SetInt("git", g.git);
     s.SetInt("toolbar", toolbar_.visible);
     SaveTools(s, toolbar_.items);
@@ -537,6 +543,7 @@ void MainWindow::CheckMeasure() {
 }
 
 void MainWindow::Activate(int i) {
+    if (grid_.Covers(i)) return;
     bool other = i != grid_.active;
     grid_.active = i;
     for (int k = 0; k < 4; ++k) {
@@ -544,13 +551,16 @@ void MainWindow::Activate(int i) {
         p_[k]->SetActive(k == i);
         p_[k]->SetQuad(grid_.quad);
     }
-    if (quick_) Layout();
-    if (quick_ && other) SetTimer(hwnd_, TIMER_QUICK, 120, nullptr);
+    if (grid_.covered && other) SetTimer(hwnd_, TIMER_QUICK, 120, nullptr);
     UpdateButtons();
 }
 
 void MainWindow::FocusPanel(int i) {
-    Activate(i);  // first, as the quick view may cover the panel
+    if (grid_.Covers(i)) {
+        for (auto& q : previews_) if (q.hwnd && q.panel == i) SetFocus(q.hwnd);
+        return;
+    }
+    Activate(i);
     SetFocus(cur().list().hwnd());
 }
 
@@ -575,6 +585,8 @@ void MainWindow::ClosePanel(int i) {
 void MainWindow::ShowPanels() {
     for (int i = 0; i < (int)Made().size(); ++i) p_[i]->SetShown(grid_.Shows(i));
     FitQuad();
+    FitPreviews();
+    Layout();  // first, as a preview may have covered the panel
     FocusPanel(grid_.active);
     Layout();
     Save();
@@ -677,12 +689,12 @@ void MainWindow::Layout() {
     }
     EndDeferWindowPos(d);
     for (int i = 0; i < (int)Made().size(); ++i) {
-        bool covered = quick_ && i == grid_.Preview();
-        if (covered) {
+        for (auto& q : previews_) {
+            if (!q.hwnd || q.panel != i) continue;
             RECT r = PanelRect(i);
-            MoveWindow(quick_, r.left, r.top, r.right - r.left, r.bottom - r.top, TRUE);
+            MoveWindow(q.hwnd, r.left, r.top, r.right - r.left, r.bottom - r.top, TRUE);
         }
-        ShowWindow(p_[i]->hwnd(), covered || !grid_.Shows(i) ? SW_HIDE : SW_SHOWNA);
+        ShowWindow(p_[i]->hwnd(), grid_.Covers(i) || !grid_.Shows(i) ? SW_HIDE : SW_SHOWNA);
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -741,7 +753,7 @@ void MainWindow::Restyle(UINT oldDpi) {
     for (Panel* p : Made()) p->Restyle();
     ToolWindow::RestyleAll(oldDpi);
     RestyleViewers(oldDpi);
-    if (quick_) { QuickView(); QuickView(); }  // made anew in the new colours
+    RemakePreviews();  // made anew in the new colours
     Layout();
     RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME);
 }
@@ -773,12 +785,17 @@ void MainWindow::MainMenu() {
             AppendMenuW(sub, MF_STRING | (c.id == now ? MF_CHECKED : 0), (UINT_PTR)c.id, Tr(c.title));
         }
         AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, Tr(title));
+        return sub;
     };
     HMENU m = CreatePopupMenu();
     for (auto& group : kGroups) {
         HMENU sub = CreatePopupMenu();
         for (int id : group.ids) {
-            if (id == C_ROWS) choice(sub, C_ROWS, C_ROWS_LAST, C_ROWS + g.density, Mark(L"Row spacing"));
+            if (id == C_PREVIEW_BESIDE) {
+                HMENU how = choice(sub, C_PREVIEW_BESIDE, C_PREVIEW_BELOW, grid_.previewRows ? C_PREVIEW_BELOW : C_PREVIEW_BESIDE, Mark(L"Preview with four panels"));
+                add(how, 0);
+                add(how, C_PREVIEW_TWO);
+            } else if (id == C_ROWS) choice(sub, C_ROWS, C_ROWS_LAST, C_ROWS + g.density, Mark(L"Row spacing"));
             else if (id == C_MARGINS) choice(sub, C_MARGINS, C_MARGINS_LAST, C_MARGINS + g.margins, Mark(L"Margins"));
             else if (id == C_RIGHT_SELECTS) choice(sub, C_RIGHT_SELECTS, C_RIGHT_MENU, g.rightSelects ? C_RIGHT_SELECTS : C_RIGHT_MENU, Mark(L"Right click"));
             else if (id == C_STYLE) choice(sub, C_STYLE, C_STYLE_LAST, C_STYLE + (int)g.style, Mark(L"Design"));
@@ -816,7 +833,7 @@ void MainWindow::About() {
 
 void MainWindow::Command(int id) {
     Panel& p = cur();
-    if (quick_ && (id == C_DRIVE_L || id == C_DRIVE_R) && grid_.Side(id == C_DRIVE_R) == grid_.Preview()) QuickView();  // that panel is covered
+    if ((id == C_DRIVE_L || id == C_DRIVE_R) && grid_.Covers(grid_.Side(id == C_DRIVE_R))) QuickView();  // that panel is covered
     if (id >= C_THEME_SYS && id <= C_THEME_LAST) {
         g.mode = (ThemeMode)(id - C_THEME_SYS);
         UpdateTheme();
@@ -843,7 +860,7 @@ void MainWindow::Command(int id) {
         case C_PATH: p.EditPath(); break;
         case C_SIDEBAR: p.ToggleSidebar(); break;
         case C_SWITCH:
-            if (quick_ && !grid_.quad) SetFocus(quick_);
+            if (previews_[0].hwnd && !grid_.quad) SetFocus(previews_[0].hwnd);
             else FocusPanel(grid_.Next(1));
             break;
         case C_SWITCH_BACK: if (grid_.quad) FocusPanel(grid_.Next(-1)); break;
@@ -875,8 +892,8 @@ void MainWindow::Command(int id) {
                 ShowStatus(id == C_SWAP ? Tr(L"There is no panel beside this one.") : Tr(L"There is no panel above or below this one. Ctrl+Shift+Q shows four panels."));
                 break;
             }
-            auto [a, b] = grid_.Swap(other);  // the active panel stays so in its new place
-            std::swap(p_[a], p_[b]);
+            for (auto [a, b] : grid_.Swap(other)) std::swap(p_[a], p_[b]);  // the active panel stays so in its new place
+            FitPreviews();
             Layout();
             Activate(grid_.active);
             break;
@@ -911,6 +928,17 @@ void MainWindow::Command(int id) {
         case C_FIND: FindBox(); break;
         case C_USAGE: Usage(); break;
         case C_QUICK: QuickView(); break;
+        case C_PREVIEW_BESIDE:
+        case C_PREVIEW_BELOW:
+        case C_PREVIEW_TWO:
+            if (id == C_PREVIEW_TWO) grid_.previewTwo = !grid_.previewTwo;
+            else grid_.previewRows = id == C_PREVIEW_BELOW;
+            if (grid_.covered) {
+                grid_.PlacePreviews();
+                FitPreviews();
+                Layout();
+            }
+            break;
         case C_GIT:
             g.git = !g.git;
             for (Panel* q : Shown()) q->StartGit();
@@ -1019,7 +1047,8 @@ void MainWindow::InitToolbar() {
 
 bool MainWindow::IsOn(int id) {
     switch (id) {
-        case C_QUICK: return quick_ != nullptr;
+        case C_QUICK: return grid_.covered != 0;
+        case C_PREVIEW_TWO: return grid_.previewTwo;
         case C_QUAD: return grid_.Count() == 4;
         case C_THUMBS: return cur().thumbs();
         case C_HIDDEN: return g.showHidden;
@@ -1673,39 +1702,64 @@ void MainWindow::FindBox() {
 // ---- Quick view ----
 
 void MainWindow::QuickView() {
-    if (quick_) {
-        HWND h = quick_;
-        quick_ = nullptr;
-        KillTimer(hwnd_, TIMER_QUICK);
-        if (GetFocus() == h) SetFocus(cur().list().hwnd());
-        DestroyWindow(h);
-        Layout();
-        return;
-    }
-    quick_ = CreatePreview(hwnd_, [this] { SetFocus(cur().list().hwnd()); });
-    quickPath_.clear();
+    if (grid_.covered) grid_.covered = 0;
+    else grid_.PlacePreviews();
+    FitPreviews();
     Layout();
+}
+
+// One window for each covered panel. A window that stays keeps its panel if it can, so that nothing is loaded again.
+void MainWindow::FitPreviews() {
+    unsigned left = grid_.covered;
+    for (auto& q : previews_) {
+        if (q.hwnd && left >> q.panel & 1) left &= ~(1u << q.panel);
+        else q.panel = -1;
+    }
+    for (auto& q : previews_) {
+        if (q.panel >= 0) continue;
+        for (int i = 0; i < 4 && q.panel < 0; ++i) if (left >> i & 1) q.panel = i;
+        if (q.panel >= 0) {
+            left &= ~(1u << q.panel);
+            if (!q.hwnd) q.hwnd = CreatePreview(hwnd_, [this] { SetFocus(cur().list().hwnd()); });
+        } else if (HWND h = q.hwnd) {
+            q = {};
+            if (GetFocus() == h) SetFocus(cur().list().hwnd());
+            DestroyWindow(h);
+        }
+    }
     UpdateQuickView();
 }
 
+// In the colours and the language of now.
+void MainWindow::RemakePreviews() {
+    unsigned covered = std::exchange(grid_.covered, 0);
+    FitPreviews();
+    grid_.covered = covered;
+    FitPreviews();
+}
+
 void MainWindow::UpdateQuickView() {
-    if (!quick_) return;
-    auto& list = cur().list();
+    KillTimer(hwnd_, TIMER_QUICK);
+    for (auto& q : previews_) if (q.hwnd) UpdatePreview(q, *p_[grid_.Source(q.panel)]);
+}
+
+void MainWindow::UpdatePreview(Preview& q, Panel& p) {
+    auto& list = p.list();
     std::wstring path, note;
     if (list.items().empty() || list.items()[list.cursor()].isParent()) note = Tr(L"Select a file to preview it here.");
     else {
         const Entry& e = list.items()[list.cursor()];
-        path = JoinPath(cur().path(), e.name);
+        path = JoinPath(p.path(), e.name);
         if (e.isDir()) note = Tr(L"This is a folder: {0}", e.name);
-        else if (cur().remote()) note = Tr(L"Press F3 to view a file on a server.");
-        else if (cur().inArchive()) note = Tr(L"Press F3 to view a file inside an archive.");
+        else if (p.remote()) note = Tr(L"Press F3 to view a file on a server.");
+        else if (p.inArchive()) note = Tr(L"Press F3 to view a file inside an archive.");
         else if (e.attr & (FILE_ATTRIBUTE_OFFLINE | 0x00400000 /* RECALL_ON_DATA_ACCESS */)) note = Tr(L"This file is online-only. Opening it would download it, so there is no preview.");
         FILETIME t = e.mtime;
         path += L"|" + std::to_wstring(e.size) + L"|" + std::to_wstring(((ULONGLONG)t.dwHighDateTime << 32) | t.dwLowDateTime);
     }
-    if (path + note == quickPath_ && !quickPath_.empty()) return;  // nothing new, after a mere refresh
-    quickPath_ = path + note;
-    ShowPreview(quick_, path.substr(0, path.find(L'|')), note);
+    if (path + note == q.shown && !q.shown.empty()) return;  // nothing new, after a mere refresh
+    q.shown = path + note;
+    ShowPreview(q.hwnd, path.substr(0, path.find(L'|')), note);
 }
 
 void MainWindow::MultiRename() {
@@ -2106,7 +2160,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
     wchar_t cls[16];
     GetClassNameW(m.hwnd, cls, 16);
     if (!_wcsicmp(cls, L"Edit")) return false;  // typing in the path bar
-    if (m.hwnd == quick_ && !(m.wParam == 'Q' && GetKeyState(VK_CONTROL) < 0)) return false;  // it has keys of its own
+    if ((m.hwnd == previews_[0].hwnd || m.hwnd == previews_[1].hwnd) && !(m.wParam == 'Q' && GetKeyState(VK_CONTROL) < 0)) return false;  // it has keys of its own
     struct Key { WPARAM vk; int mod; int cmd; };  // mod: 1 Ctrl, 2 Shift, 4 Alt
     static const Key keys[] = {
         {VK_F1, 0, C_KEYS}, {VK_F10, 0, C_MENU}, {VK_TAB, 0, C_SWITCH}, {VK_TAB, 2, C_SWITCH_BACK}, {'Q', 3, C_QUAD},

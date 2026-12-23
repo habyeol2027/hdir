@@ -86,7 +86,15 @@ private:
     void FindBox();
     void Usage();
     void QuickView();        // on or off
+    struct Preview {
+        HWND hwnd = nullptr;
+        int panel = -1;      // that it covers
+        std::wstring shown;  // the file, with its size and date, or a note
+    };
+    void FitPreviews();
+    void RemakePreviews();
     void UpdateQuickView();
+    void UpdatePreview(Preview& q, Panel& p);
     void MultiRename();
     void Compare();
     void CompareText();
@@ -142,8 +150,7 @@ private:
     core::Settings set_;
     JobQueue jobs_;
     std::vector<core::UndoRecord> undo_;
-    HWND quick_ = nullptr;       // covers a panel: see PanelGrid::Preview
-    std::wstring quickPath_;
+    Preview previews_[2];         // see PanelGrid::covered
     bool closing_ = false, dragging_ = false;
     bool reset_ = false;          // the settings file belongs to the program started anew
     std::wstring language_;       // the code chosen in the menu; empty: as Windows
