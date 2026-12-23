@@ -144,6 +144,8 @@ void Grid::Paint() {
     };
     for (size_t c = 0; c < columns.size(); ++c) if (!columns[c].off) Text(p.dc, Tr(columns[c].title), cell((int)c, 0, HeadH()), t.dim, g.font, columns[c].align);
     Fill(p.dc, {0, HeadH() - 1, p.rc.right, HeadH()}, t.border);
+    for (size_t c = 1; c < columns.size() && lines; ++c)
+        if (!columns[c].off) Fill(p.dc, {x[c], S(5), x[c] + std::max(1, S(1)), HeadH() - S(5)}, t.border);
     if (!rows_) Text(p.dc, problem.empty() ? Tr(empty) : problem, {0, HeadH() + S(30), p.rc.right, HeadH() + S(60)}, t.dim, g.font, DT_CENTER);
     bool focused = GetFocus() == hwnd_;
     int y = HeadH();

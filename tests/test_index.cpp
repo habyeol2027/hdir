@@ -11,6 +11,7 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <tuple>
 
 #include "core/path_util.h"
 #include "core/pc_index.h"
@@ -109,7 +110,8 @@ static void TestIndex() {
     WIN32_FILE_ATTRIBUTE_DATA d;
     GetFileAttributesExW(P(L"Report 2026.xlsx").c_str(), GetFileExInfoStandard, &d);
     auto ticks = [](FILETIME f) { return (unsigned long long)f.dwHighDateTime << 32 | f.dwLowDateTime; };
-    CHECK(e.name == L"Report 2026.xlsx" && e.size == 1234 && !e.isDir() && ticks(d.ftLastWriteTime) - ticks(e.mtime) < 10000000);
+    CHECK(e.name == L"Report 2026.xlsx" && e.size == 1234 && !e.isDir() && ticks(d.ftLastWriteTime) - ticks(e.mtime) < 10000000 &&
+          ticks(d.ftCreationTime) - ticks(e.ctime) < 10000000);
     CHECK(x.Dir(ids[0]) == root);
     bool gone = true;
     CHECK(!x.Freshen(ids[0], gone) && !gone);
@@ -162,6 +164,7 @@ static void TestIndex() {
     CHECK(!FileIndex::Load(file, root, stamp));
     CHECK(x.Save(file, 77));
     auto y = FileIndex::Load(file, root, stamp);
+    CHECK(y && ticks(y->Get(ids[0]).ctime) == ticks(x.Get(ids[0]).ctime));
     CHECK(y && stamp == 77 && y->Count() == x.Count() && Found(*y, L"") == Found(x, L"") && Right(*y));
     Put(P(L"after.txt"));
     Refresh(*y, {root});
@@ -293,6 +296,35 @@ static void TestService(bool watch) {
             printf("flood: %.1f s, %llu found\n", (double)(GetTickCount64() - t) / 1000, count(x));
         }
     }
+    // Of more than are shown it is the first ones in the order that is wanted; without a name it is everything.
+    for (size_t most : {5, 20}) {
+        PcIndex all(folder, drives), few(folder, drives, most);
+        for (PcIndex* x : {&all, &few}) {
+            x->Open(false, nullptr);
+            x->Ask({});
+            CHECK(Until([&] { return x->State().phase == PcState::Ready && count(*x) > 50 && count(*x) == x->State().items; }));
+        }
+        for (PcSort sort : {PcSort::Name, PcSort::Folder, PcSort::Size, PcSort::Date, PcSort::Created})
+            for (bool desc : {false, true}) {
+                PcQuery w;
+                w.sort = sort;
+                w.desc = desc;
+                unsigned a = all.Ask(w), b = few.Ask(w);
+                CHECK(Until([&] { return all.Result()->run == a && few.Result()->run == b; }));
+                auto r = all.Result(), s = few.Result();
+                CHECK(s->hits.size() == most && s->total == r->total && r->hits.size() == r->total);
+                bool same = true;
+                // Not the paths: which of two with the same name and value comes first is open.
+                auto value = [&](const PcResult& x, size_t i) {
+                    Entry e = x.Get(i);
+                    FILETIME f = sort == PcSort::Date ? e.mtime : sort == PcSort::Created ? e.ctime : FILETIME{};
+                    return std::tuple(e.name, sort == PcSort::Folder ? x.Dir(i) : L"", sort == PcSort::Size && !e.isDir() ? e.size : 0, f.dwHighDateTime, f.dwLowDateTime);
+                };
+                for (size_t i = 0; i < most; ++i) same = same && value(*r, i) == value(*s, i);
+                CHECK(same);
+            }
+    }
+
     // Ended while it reads, and without having been opened.
     for (int i = 0; i < 5; ++i) { PcIndex x(folder, drives); x.Open(false, nullptr); x.Ask(q); Sleep(i * 3); }
     { PcIndex x(folder, drives); }
@@ -336,6 +368,34 @@ static int Measure(const wstring& drive) {
         QueryPerformanceCounter(&b);
         printf("find: %.0f ms, %llu found\n", (b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart, total);
     }
+
+    // Everything, in every order, from the list that has just been made.
+    const wstring folder = wstring(temp) + L"hdir-measure-" + std::to_wstring(GetCurrentProcessId());
+    fs::create_directories(folder);
+    PcDrive d;
+    d.root = drive;
+    d.serial = 1;
+    wchar_t name[32];
+    swprintf(name, 32, L"%c-%08X.idx", drive[0], 1u);
+    x->Save(folder + L"\\" + name, 1);
+    x = nullptr;
+    {
+        PcIndex all(folder, [&](bool) { return std::vector<PcDrive>{d}; });
+        all.Open(false, nullptr);
+        all.Ask({});
+        Until([&] { return all.Result()->total > 0; });
+        for (int round = 0; round < 2; ++round)
+            for (PcSort sort : {PcSort::Name, PcSort::Folder, PcSort::Size, PcSort::Date, PcSort::Created}) {
+                PcQuery q;
+                q.sort = sort;
+                q.desc = sort >= PcSort::Size;
+                t = GetTickCount64();
+                unsigned run = all.Ask(q);
+                Until([&] { return all.Result()->run == run; });
+                printf("everything, order %d: %.2f s, %llu found, process %.1f MB (peak %.1f)\n", (int)sort, since(t), all.Result()->total, memory().first, memory().second);
+            }
+    }
+    Wipe(folder);
     return 0;
 }
 

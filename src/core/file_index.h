@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
@@ -23,7 +24,7 @@ struct IndexProgress {
     std::wstring dir;  // guarded by m
 };
 
-// The names of all files and folders of one drive, or of one folder in the tests, in little memory: about 20 bytes and
+// The names of all files and folders of one drive, or of one folder in the tests, in little memory: about 25 bytes and
 // the name in UTF-8 for each. An item is known by its number, which stays the same as long as the object lives.
 // All functions can be called from several threads.
 class FileIndex {
@@ -43,11 +44,15 @@ public:
     bool Matches(uint32_t id, const NameFilter& name, FileKind kind) const;  // whether it is there or gone
 
     Entry Get(uint32_t id) const;  // without the sort key
+    // For sorting very many: of all of these at once.
+    enum class Number { Size, Date, Created, Folder };  // Size: 0 for folders, else one more than it is; Folder: as Folder()
+    void Numbers(Number what, const uint32_t* ids, size_t n, unsigned long long* out) const;
+    void Names(const uint32_t* ids, size_t n, const std::function<void(size_t, const std::wstring&)>& take) const;
     uint32_t Folder(uint32_t id) const;
     std::wstring Path(uint32_t id) const;
     std::wstring Dir(uint32_t id) const;  // the folder it is in
     bool Alive(uint32_t id) const;
-    // Takes the size and the date from the disk. gone: there is no such file any more. true: something was different.
+    // Takes the size and the dates from the disk. gone: there is no such file any more. true: something was different.
     bool Freshen(uint32_t id, bool& gone);
 
     size_t Count() const;   // of what is there
@@ -76,7 +81,7 @@ private:
     const std::wstring root_;
     mutable std::shared_mutex m_;
     // Item 0 is the root. A folder always comes before what is in it.
-    std::vector<uint32_t> name_, parent_, time_, sizeLow_;  // name_: where it begins in names_; time_: seconds since 1980
+    std::vector<uint32_t> name_, parent_, time_, created_, sizeLow_;  // name_: where it begins in names_; the times: seconds since 1980
     std::vector<uint16_t> sizeHigh_;
     std::vector<uint8_t> flags_;
     std::vector<char> names_;  // each ends with a zero

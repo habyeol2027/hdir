@@ -703,8 +703,6 @@ const Translation kMongolian[] = {
     {L"All drives", L"Бүх диск"},
     {L"Include network drives", L"Сүлжээний дискийг оруулах"},
     {L"Part of the name, or *.txt", L"Нэрийн хэсэг эсвэл *.txt"},
-    {L"Type a part of the name.", L"Нэрийн хэсгийг бичнэ үү."},
-    {L"{0} files and folders", L"{0} файл, хавтас"},
     {L"{0} found, the first {1} are shown", L"{0} олдлоо, эхний {1}-г харуулж байна"},
     {L"Making the list of all files…", L"Бүх файлын жагсаалтыг үүсгэж байна…"},
     {L"Checking for changes…", L"Өөрчлөлтийг шалгаж байна…"},

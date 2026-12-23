@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <condition_variable>
+#include <map>
 #include <random>
 #include <set>
 #include <thread>
@@ -101,6 +102,8 @@ struct PcIndex::Impl {
     std::thread builder;
     bool built = false, buildOk = false;
     unsigned long long buildSeen = 0;
+    ULONGLONG findAgain = 0;  // not before this time, for changes on the disk
+    size_t max = kPcMax;
 
     std::thread keeper, finder, watcher;
     HANDLE port = nullptr;
@@ -323,7 +326,7 @@ struct PcIndex::Impl {
         x->Refresh(v, quit, changed);
         if (changed.empty()) return;
         NameFilter name(q.name);
-        bool seen = !q.empty() && std::any_of(changed.begin(), changed.end(), [&](uint32_t id) { return x->Matches(id, name, q.kind); });
+        bool seen = std::any_of(changed.begin(), changed.end(), [&](uint32_t id) { return x->Matches(id, name, q.kind); });
         std::lock_guard<std::mutex> l(m);
         d->unsaved = true;
         if (seen) refind = true;
@@ -372,13 +375,14 @@ struct PcIndex::Impl {
                     for (auto& d : drives)
                         if (d->index && !d->failed && (!d->whole || !d->sure || (d->lost && now - d->lostAt > 5000 && now > d->lostAt))) { build = d; break; }
                 if (building && !building->next) items = progress->items;
-                if (items > buildSeen && !query.empty()) { buildSeen = items; refind = true; }  // more to be found
+                if (items > buildSeen) { buildSeen = items; refind = true; }  // more to be found
             }
             if (build) StartBuild(build);
             bool find, reading;
             {
                 std::lock_guard<std::mutex> g(m);
-                find = std::exchange(refind, false) && open;
+                find = refind && open && GetTickCount64() >= findAgain;
+                if (find || !open) refind = false;
                 if (find) asked = true;
                 reading = building != nullptr;
                 if (!open && !building && std::none_of(drives.begin(), drives.end(), [](auto& d) { return d->index != nullptr; })) {
@@ -413,42 +417,107 @@ struct PcIndex::Impl {
         for (auto& t : pool) t.join();
     }
 
-    void Sort(PcResult& r, const PcQuery& q) {
-        struct Row { PcResult::Hit hit; std::string key; unsigned long long first = 0; };
-        std::vector<Row> rows(r.hits.size());
-        InParallel(rows.size(), [&](size_t a, size_t b) {
-            for (size_t i = a; i < b && !cancelFind; ++i) {
-                rows[i].hit = r.hits[i];
-                Entry e = r.Get(i);
-                rows[i].key = SortKey(e.name);
-                if (q.sort == PcSort::Size) rows[i].first = e.isDir() ? 0 : e.size + 1;
-                if (q.sort == PcSort::Date) rows[i].first = (unsigned long long)e.mtime.dwHighDateTime << 32 | e.mtime.dwLowDateTime;
-            }
+    // The beginning of the sort key of every name, as a number: enough to tell which ones come first among very many. The
+    // names never change, so each is made only once. Used by the finder alone.
+    std::map<std::weak_ptr<FileIndex>, std::vector<unsigned long long>, std::owner_less<>> starts;
+
+    void Starts(const std::shared_ptr<FileIndex>& x, const std::vector<uint32_t>& ids, unsigned long long* out) {
+        std::erase_if(starts, [](auto& s) { return s.first.expired(); });
+        auto& known = starts[x];
+        uint32_t most = 0;
+        for (uint32_t id : ids) most = std::max(most, id);
+        if (known.size() <= most) { known.reserve(most + most / 16 + 1); known.resize(most + 1); }
+        std::vector<uint32_t> need;
+        for (uint32_t id : ids) if (!known[id]) need.push_back(id);
+        InParallel(need.size(), [&](size_t a, size_t b) {
+            for (; a < b && !cancelFind; a += 4096)
+                x->Names(need.data() + a, std::min<size_t>(4096, b - a), [&](size_t k, const std::wstring& name) {
+                    std::string key = SortKey(name);
+                    unsigned long long v = 0;
+                    for (size_t i = 0; i < 8; ++i) v = v << 8 | (i < key.size() ? (unsigned char)key[i] : 0);
+                    known[need[a + k]] = v;
+                });
         });
-        if (q.sort == PcSort::Folder) {  // each folder once
-            std::unordered_map<unsigned long long, unsigned long long> place;
-            auto folderOf = [&](const Row& w) { return (unsigned long long)w.hit.drive << 32 | r.drives[w.hit.drive]->Folder(w.hit.id); };
-            std::vector<std::pair<std::string, unsigned long long>> dirs;
-            for (auto& w : rows) if (place.emplace(folderOf(w), 0).second) dirs.push_back({SortKey(r.drives[w.hit.drive]->Dir(w.hit.id)), folderOf(w)});
-            std::sort(dirs.begin(), dirs.end());
-            for (size_t i = 0; i < dirs.size(); ++i) place[dirs[i].second] = i;
-            for (auto& w : rows) w.first = place[folderOf(w)];
+        for (size_t i = 0; i < ids.size(); ++i) out[i] = known[ids[i]];
+    }
+
+    // Everything that matches, in order; of very many only the first ones, but the right ones.
+    void Search(PcResult& r, const PcQuery& q) {
+        const NameFilter name(q.name);
+        std::vector<PcResult::Hit> hits;
+        std::vector<unsigned long long> first;  // what they are sorted by; for the name only the beginning of it
+        for (size_t d = 0; d < r.drives.size() && !cancelFind; ++d) {
+            const auto& x = r.drives[d];
+            std::vector<uint32_t> ids;
+            x->Find(name, q.kind, cancelFind, SIZE_MAX, ids, r.total);
+            if (cancelFind) return;
+            const size_t at = hits.size();
+            hits.reserve(at + ids.size());
+            for (uint32_t id : ids) hits.push_back({(uint32_t)d, id});
+            first.resize(hits.size());
+            using N = FileIndex::Number;
+            if (q.sort == PcSort::Name) { if (r.total > max) Starts(x, ids, first.data() + at); }
+            else x->Numbers(q.sort == PcSort::Size ? N::Size : q.sort == PcSort::Date ? N::Date : q.sort == PcSort::Created ? N::Created : N::Folder, ids.data(), ids.size(), first.data() + at);
         }
         if (cancelFind) return;
+        if (q.sort == PcSort::Name && r.drives.size() > 1 && hits.size() > max) {
+            // The drives before the one where there were too many.
+            for (size_t a = 0, b; a < hits.size() && !cancelFind; a = b) {
+                std::vector<uint32_t> ids;
+                for (b = a; b < hits.size() && hits[b].drive == hits[a].drive; ++b) ids.push_back(hits[b].id);
+                if (!first[a]) Starts(r.drives[hits[a].drive], ids, first.data() + a);
+            }
+        }
+        if (q.sort == PcSort::Folder) {  // each folder once
+            for (size_t i = 0; i < hits.size(); ++i) first[i] |= (unsigned long long)hits[i].drive << 32;
+            std::vector<unsigned long long> ids = first;
+            std::sort(ids.begin(), ids.end());
+            ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+            std::vector<std::pair<std::string, unsigned long long>> dirs(ids.size());
+            InParallel(ids.size(), [&](size_t a, size_t b) {
+                for (; a < b && !cancelFind; ++a) dirs[a] = {SortKey(r.drives[ids[a] >> 32]->Path((uint32_t)ids[a])), ids[a]};
+            });
+            std::sort(dirs.begin(), dirs.end());
+            std::unordered_map<unsigned long long, unsigned long long> place;
+            place.reserve(dirs.size());
+            for (size_t i = 0; i < dirs.size(); ++i) place[dirs[i].second] = i;
+            for (auto& f : first) f = place[f];
+        }
+        if (cancelFind) return;
+        auto before = [&](unsigned long long a, unsigned long long b) { return q.desc ? a > b : a < b; };
+        if (hits.size() > max) {
+            std::vector<unsigned long long> v = first;
+            std::nth_element(v.begin(), v.begin() + (ptrdiff_t)max - 1, v.end(), before);
+            const unsigned long long last = v[max - 1];
+            size_t kept = 0;  // with all that are equal to the last one, as the whole name decides between them
+            for (size_t i = 0; i < hits.size(); ++i)
+                if (!before(last, first[i])) { hits[kept] = hits[i]; first[kept++] = first[i]; }
+            hits.resize(kept);
+        }
+
+        struct Row { PcResult::Hit hit; std::string key; unsigned long long first; };
+        std::vector<Row> rows(hits.size());
+        InParallel(rows.size(), [&](size_t a, size_t b) {
+            for (; a < b && !cancelFind; ++a) rows[a] = {hits[a], SortKey(r.Name(hits[a])), q.sort == PcSort::Name ? 0 : first[a]};
+        });
+        if (cancelFind) return;
         std::sort(rows.begin(), rows.end(), [&](const Row& a, const Row& b) {
-            if (a.first != b.first) return q.desc ? a.first > b.first : a.first < b.first;
+            if (a.first != b.first) return before(a.first, b.first);
             int c = a.key.compare(b.key);
             if (c) return q.desc && q.sort == PcSort::Name ? c > 0 : c < 0;
             return a.hit.drive != b.hit.drive ? a.hit.drive < b.hit.drive : a.hit.id < b.hit.id;
         });
-        for (size_t i = 0; i < rows.size(); ++i) r.hits[i] = rows[i].hit;
+        r.hits.resize(std::min(rows.size(), max));
+        for (size_t i = 0; i < r.hits.size(); ++i) r.hits[i] = rows[i].hit;
     }
 
     void Seek() {
         std::unique_lock<std::mutex> l(m);
         for (;;) {
-            wakeFinder.wait(l, [&] { return stop || asked || !fresh.empty(); });
+            wakeFinder.wait(l, [&] { return stop || asked || !fresh.empty() || (!open && !starts.empty()); });
             if (stop) return;
+            if (!open) starts.clear();
+            if (!asked && fresh.empty()) continue;
             if (asked) {
                 asked = false;
                 cancelFind = false;
@@ -458,17 +527,11 @@ struct PcIndex::Impl {
                 for (auto& d : drives)
                     if (d->index && (q.drive.empty() || q.drive == d->root)) r->drives.push_back(d->index);
                 l.unlock();
-                if (!q.empty()) {
-                    NameFilter name(q.name);
-                    std::vector<uint32_t> ids;
-                    for (size_t i = 0; i < r->drives.size() && !cancelFind; ++i) {
-                        ids.clear();
-                        r->drives[i]->Find(name, q.kind, cancelFind, kPcMax - r->hits.size(), ids, r->total);
-                        for (uint32_t id : ids) r->hits.push_back({(uint32_t)i, id});
-                    }
-                    if (!cancelFind) Sort(*r, q);
-                }
+                const ULONGLONG began = GetTickCount64();
+                Search(*r, q);
+                const ULONGLONG now = GetTickCount64();
                 l.lock();
+                findAgain = now + std::min<ULONGLONG>((now - began) * 10, 5000);  // a computer that is busy with its files is not kept busy by this too
                 if (cancelFind || !open) continue;  // another question came in the meantime
                 result = r;
                 l.unlock();
@@ -500,9 +563,10 @@ struct PcIndex::Impl {
     }
 };
 
-PcIndex::PcIndex(std::wstring folder, std::function<std::vector<PcDrive>(bool)> drives) : p_(std::make_unique<Impl>()) {
+PcIndex::PcIndex(std::wstring folder, std::function<std::vector<PcDrive>(bool)> drives, size_t max) : p_(std::make_unique<Impl>()) {
     p_->folder = std::move(folder);
     p_->list = std::move(drives);
+    p_->max = max;
 }
 
 PcIndex::~PcIndex() {
@@ -559,6 +623,7 @@ void PcIndex::Close() {
     p_->fresh.clear();
     p_->cancelFind = true;
     p_->wakeKeeper.notify_all();
+    p_->wakeFinder.notify_all();
 }
 
 unsigned PcIndex::Ask(const PcQuery& q) {

@@ -703,8 +703,6 @@ const Translation kGerman[] = {
     {L"All drives", L"Alle Laufwerke"},
     {L"Include network drives", L"Netzlaufwerke einbeziehen"},
     {L"Part of the name, or *.txt", L"Teil des Namens oder *.txt"},
-    {L"Type a part of the name.", L"Geben Sie einen Teil des Namens ein."},
-    {L"{0} files and folders", L"{0} Dateien und Ordner"},
     {L"{0} found, the first {1} are shown", L"{0} gefunden, die ersten {1} werden angezeigt"},
     {L"Making the list of all files…", L"Liste aller Dateien wird erstellt…"},
     {L"Checking for changes…", L"Änderungen werden gesucht…"},

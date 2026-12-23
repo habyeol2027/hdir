@@ -703,8 +703,6 @@ const Translation kKorean[] = {
     {L"All drives", L"모든 드라이브"},
     {L"Include network drives", L"네트워크 드라이브 포함"},
     {L"Part of the name, or *.txt", L"이름의 일부 또는 *.txt"},
-    {L"Type a part of the name.", L"이름의 일부를 입력하세요."},
-    {L"{0} files and folders", L"파일과 폴더 {0}개"},
     {L"{0} found, the first {1} are shown", L"{0}개 찾음, 처음 {1}개만 표시"},
     {L"Making the list of all files…", L"전체 파일 색인을 만드는 중…"},
     {L"Checking for changes…", L"바뀐 파일을 확인하는 중…"},

@@ -17,21 +17,21 @@ struct PcDrive {
 };
 std::vector<PcDrive> PcDrives(bool network);  // those with a disk in them; network: with the connected network drives
 
-enum class PcSort { Name, Folder, Size, Date };
+enum class PcSort { Name, Folder, Size, Date, Created };
 struct PcQuery {
-    std::wstring name;   // as in NameFilter
+    std::wstring name;   // as in NameFilter; empty: everything
     FileKind kind = FileKind::All;
     std::wstring drive;  // "C:\"; empty: all
     PcSort sort = PcSort::Name;
     bool desc = false;
-    bool empty() const { return NameFilter(name).empty() && kind == FileKind::All; }  // nothing is searched for
 };
 struct PcResult {
     struct Hit { uint32_t drive, id; };
     std::vector<std::shared_ptr<FileIndex>> drives;
-    std::vector<Hit> hits;        // up to kPcMax
+    std::vector<Hit> hits;        // up to kPcMax, the first ones in the order of the question
     unsigned long long total = 0;
     unsigned run = 0;             // the number of the question
+    std::wstring Name(Hit h) const { return drives[h.drive]->Get(h.id).name; }
     Entry Get(size_t i) const { return drives[hits[i].drive]->Get(hits[i].id); }
     std::wstring Dir(size_t i) const { return drives[hits[i].drive]->Dir(hits[i].id); }
     std::wstring Path(size_t i) const { return drives[hits[i].drive]->Path(hits[i].id); }
@@ -49,8 +49,8 @@ struct PcState {
 // program runs. Its threads start with the first Open.
 class PcIndex {
 public:
-    // folder: where the files are kept. drives: for the tests, instead of PcDrives.
-    explicit PcIndex(std::wstring folder, std::function<std::vector<PcDrive>(bool)> drives = PcDrives);
+    // folder: where the files are kept. For the tests: drives instead of PcDrives, and max instead of kPcMax.
+    explicit PcIndex(std::wstring folder, std::function<std::vector<PcDrive>(bool)> drives = PcDrives, size_t max = kPcMax);
     ~PcIndex();  // waits for its threads
     PcIndex(const PcIndex&) = delete;
 

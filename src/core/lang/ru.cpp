@@ -703,8 +703,6 @@ const Translation kRussian[] = {
     {L"All drives", L"Все диски"},
     {L"Include network drives", L"Включая сетевые диски"},
     {L"Part of the name, or *.txt", L"Часть имени или *.txt"},
-    {L"Type a part of the name.", L"Введите часть имени."},
-    {L"{0} files and folders", L"файлов и папок: {0}"},
     {L"{0} found, the first {1} are shown", L"найдено: {0}, показаны первые {1}"},
     {L"Making the list of all files…", L"Создаётся список всех файлов…"},
     {L"Checking for changes…", L"Проверка изменений…"},

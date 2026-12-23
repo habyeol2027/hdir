@@ -48,7 +48,7 @@ class PcSearchWindow : public ToolWindow {
 public:
     explicit PcSearchWindow(SearchHost host) : host_(std::move(host)) {
         open_ = this;
-        Create(900, 600);
+        Create(1040, 640);
     }
     ~PcSearchWindow() override {
         Index().Close();
@@ -77,10 +77,11 @@ private:
         driveB_ = Button(P_DRIVE, {});
         SetLabel(driveB_, Mark(L"All drives"), kDrop);
         again_ = Button(P_AGAIN, Mark(L"Refresh"));
-        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Folder"), 0, DT_LEFT}, {Mark(L"Size"), 80, DT_RIGHT}, {Mark(L"Date modified"), 130, DT_LEFT}};
+        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Folder"), 0, DT_LEFT}, {Mark(L"Size"), 80, DT_RIGHT}, {Mark(L"Date modified"), 130, DT_LEFT}, {Mark(L"Date created"), 130, DT_LEFT}};  // in the order of PcSort
+        grid_.lines = true;
         grid_.text = [this](int r, int c) -> std::wstring {
             Look(r);
-            return c == 0 ? row_.name : c == 1 ? dir_ : c == 2 ? (row_.isDir() ? L"" : FormatSize(row_.size)) : Date(row_.mtime);
+            return c == 0 ? row_.name : c == 1 ? dir_ : c == 2 ? (row_.isDir() ? L"" : FormatSize(row_.size)) : Date(c == 3 ? row_.mtime : row_.ctime);
         };
         grid_.icon = [this](int r) { Look(r); return IconFor(row_); };
         grid_.onOpen = [this](int r) { host_.reveal(result_->Path(r)); };
@@ -104,9 +105,9 @@ private:
             }
             return false;
         };
-        grid_.empty = Mark(L"Type a part of the name.");
         grid_.Create(hwnd_);
         Follow();
+        Ask();  // everything, until something is typed
         Tell();
     }
 
@@ -140,7 +141,6 @@ private:
             return;
         }
         switch (id) {
-            case IDOK: if (grid_.cursor() >= 0 && !Old()) host_.reveal(result_->Path(grid_.cursor())); break;
             case IDCANCEL:
                 if (GetFocus() == grid_.hwnd() && grid_.AnyMarked()) { grid_.MarkRange(0, -1); break; }
                 PostMessageW(hwnd_, WM_CLOSE, 0, 0);
@@ -214,7 +214,6 @@ private:
         q.drive = drive_;
         q.sort = (PcSort)sort_;
         q.desc = desc_;
-        nothing_ = q.empty();
         run_ = Index().Ask(q);
     }
     bool Old() const { return result_->run != run_; }  // the rows are still those of the question before
@@ -270,7 +269,6 @@ private:
         fresh_.assign(now->hits.size(), 0);
         look_.clear();
         seen_ = -1;
-        grid_.empty = nothing_ ? Mark(L"Type a part of the name.") : Mark(L"Nothing was found.");
         grid_.SetRows((int)now->hits.size(), same);
         // Not while the text is being typed: the first rows are to stay in sight then.
         if (cursor >= 0 && GetFocus() == grid_.hwnd() && cursor != grid_.cursor()) grid_.Select(cursor);
@@ -283,6 +281,7 @@ private:
             note_.clear();
         }
         PcState s = Index().State();
+        grid_.empty = s.phase == PcState::Reading ? Mark(L"Making the list of all files…") : Mark(L"Nothing was found.");
         std::wstring t;
         unsigned long long size = 0;
         size_t n = 0;
@@ -294,7 +293,6 @@ private:
         }
         const wchar_t* dot = L"   ·   ";
         if (n) t = Tr(L"{0} selected, {1}", n, FormatSize(size)) + dot + Tr(L"F6 copy, Shift+F6 move, F8 delete");
-        else if (nothing_) t = Tr(L"{0} files and folders", Grouped(s.items));
         else if (result_->total > result_->hits.size()) t = Tr(L"{0} found, the first {1} are shown", Grouped(result_->total), Grouped(result_->hits.size()));
         else t = Tr(L"{0} found", Grouped(result_->total));
         if (s.phase == PcState::Reading) t += dot + std::wstring(Tr(L"Making the list of all files…")) + L" " + s.dir;
@@ -402,7 +400,7 @@ private:
     FileKind kind_ = FileKind::All;
     std::wstring drive_, note_;  // note_: shown instead of the usual status while it is set
     int sort_ = 0;
-    bool desc_ = false, nothing_ = true, busy_ = false;
+    bool desc_ = false, busy_ = false;
     unsigned run_ = 0, noteRun_ = 0;
     ULONGLONG noteEnd_ = 0;
     std::shared_ptr<const PcResult> result_ = std::make_shared<PcResult>();

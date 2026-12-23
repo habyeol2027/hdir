@@ -703,8 +703,6 @@ const Translation kSpanish[] = {
     {L"All drives", L"Todas las unidades"},
     {L"Include network drives", L"Incluir unidades de red"},
     {L"Part of the name, or *.txt", L"Parte del nombre o *.txt"},
-    {L"Type a part of the name.", L"Escriba una parte del nombre."},
-    {L"{0} files and folders", L"{0} archivos y carpetas"},
     {L"{0} found, the first {1} are shown", L"{0} {0:encontrado|encontrados}, se muestran los primeros {1}"},
     {L"Making the list of all files…", L"Creando la lista de todos los archivos…"},
     {L"Checking for changes…", L"Buscando cambios…"},

@@ -703,8 +703,6 @@ const Translation kChineseSimplified[] = {
     {L"All drives", L"所有驱动器"},
     {L"Include network drives", L"包括网络驱动器"},
     {L"Part of the name, or *.txt", L"名称的一部分，或 *.txt"},
-    {L"Type a part of the name.", L"请输入名称的一部分。"},
-    {L"{0} files and folders", L"{0} 个文件和文件夹"},
     {L"{0} found, the first {1} are shown", L"找到 {0} 个，显示前 {1} 个"},
     {L"Making the list of all files…", L"正在建立所有文件的列表…"},
     {L"Checking for changes…", L"正在检查更改…"},

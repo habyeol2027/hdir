@@ -703,8 +703,6 @@ const Translation kChineseTraditional[] = {
     {L"All drives", L"所有磁碟機"},
     {L"Include network drives", L"包括網路磁碟機"},
     {L"Part of the name, or *.txt", L"名稱的一部分，或 *.txt"},
-    {L"Type a part of the name.", L"請輸入名稱的一部分。"},
-    {L"{0} files and folders", L"{0} 個檔案和資料夾"},
     {L"{0} found, the first {1} are shown", L"找到 {0} 個，顯示前 {1} 個"},
     {L"Making the list of all files…", L"正在建立所有檔案的清單…"},
     {L"Checking for changes…", L"正在檢查變更…"},

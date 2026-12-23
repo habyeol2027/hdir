@@ -703,8 +703,6 @@ const Translation kFrench[] = {
     {L"All drives", L"Tous les lecteurs"},
     {L"Include network drives", L"Inclure les lecteurs réseau"},
     {L"Part of the name, or *.txt", L"Partie du nom ou *.txt"},
-    {L"Type a part of the name.", L"Saisissez une partie du nom."},
-    {L"{0} files and folders", L"{0} fichiers et dossiers"},
     {L"{0} found, the first {1} are shown", L"{0} {0:trouvé|trouvés}, les {1} premiers sont affichés"},
     {L"Making the list of all files…", L"Création de la liste de tous les fichiers…"},
     {L"Checking for changes…", L"Recherche des modifications…"},

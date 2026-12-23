@@ -703,8 +703,6 @@ const Translation kJapanese[] = {
     {L"All drives", L"すべてのドライブ"},
     {L"Include network drives", L"ネットワーク ドライブを含める"},
     {L"Part of the name, or *.txt", L"名前の一部、または *.txt"},
-    {L"Type a part of the name.", L"名前の一部を入力してください。"},
-    {L"{0} files and folders", L"ファイルとフォルダー {0} 個"},
     {L"{0} found, the first {1} are shown", L"{0} 個見つかりました (最初の {1} 個を表示)"},
     {L"Making the list of all files…", L"全ファイルの一覧を作成しています…"},
     {L"Checking for changes…", L"変更を確認しています…"},

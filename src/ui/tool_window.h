@@ -35,6 +35,7 @@ public:
                                                       // and one from the empty space below them those its box touches
     std::function<void(int col)> onBlank;             // a click on the empty space below the rows
     std::function<void(POINT screen)> onMenu;         // for the marked rows, or the one at the cursor
+    bool lines = false;                               // between the titles, as in the file list
     core::Msg empty;                                  // shown when there are no rows
     std::wstring problem;                             // shown instead, when there is one
 

@@ -97,7 +97,7 @@ bool OfKind(const std::wstring& lower, FileKind k) {
 }  // namespace
 
 struct FileIndex::Listing {
-    struct Row { uint32_t name, time; unsigned long long size; uint8_t flags; };
+    struct Row { uint32_t name, time, created; unsigned long long size; uint8_t flags; };
     std::vector<Row> rows;
     std::vector<char> names;
     void Clear() { rows.clear(); names.clear(); }
@@ -108,6 +108,7 @@ FileIndex::FileIndex(std::wstring root) : root_(std::move(root)) {
     name_ = {0};
     parent_ = {0};
     time_ = {0};
+    created_ = {0};
     sizeLow_ = {0};
     sizeHigh_ = {0};
     flags_ = {kDir};
@@ -131,7 +132,7 @@ DWORD FileIndex::List(const std::wstring& dir, bool top, Listing& out, const std
         if (top && (a & FILE_ATTRIBUTE_DIRECTORY) && !_wcsicmp(f.cFileName, L"$Recycle.Bin")) link = true;  // not looked into
         uint8_t flags = (uint8_t)((a & FILE_ATTRIBUTE_DIRECTORY ? kDir : 0) | (a & FILE_ATTRIBUTE_HIDDEN ? kHidden : 0) | (a & FILE_ATTRIBUTE_SYSTEM ? kSystem : 0) |
                                   (a & FILE_ATTRIBUTE_READONLY ? kReadOnly : 0) | (link ? kLink : 0));
-        out.rows.push_back({(uint32_t)out.names.size(), Seconds(f.ftLastWriteTime), (unsigned long long)f.nFileSizeHigh << 32 | f.nFileSizeLow, flags});
+        out.rows.push_back({(uint32_t)out.names.size(), Seconds(f.ftLastWriteTime), Seconds(f.ftCreationTime), (unsigned long long)f.nFileSizeHigh << 32 | f.nFileSizeLow, flags});
         Encode(f.cFileName, out.names);
         out.names.push_back(0);
     } while (FindNextFileW(h, &f));
@@ -151,6 +152,7 @@ void FileIndex::Room(size_t items, size_t bytes) {
     grow(name_, items);
     grow(parent_, items);
     grow(time_, items);
+    grow(created_, items);
     grow(sizeLow_, items);
     grow(sizeHigh_, items);
     grow(flags_, items);
@@ -165,6 +167,7 @@ uint32_t FileIndex::Append(uint32_t folder, const Listing& l, size_t row) {
     names_.insert(names_.end(), s, s + strlen(s) + 1);
     parent_.push_back(folder);
     time_.push_back(r.time);
+    created_.push_back(r.created);
     sizeLow_.push_back((uint32_t)r.size);
     sizeHigh_.push_back((uint16_t)std::min(r.size >> 32, 0xFFFFull));
     flags_.push_back(r.flags);
@@ -241,6 +244,7 @@ bool FileIndex::Build(IndexProgress& p, int threads) {
     name_.shrink_to_fit();
     parent_.shrink_to_fit();
     time_.shrink_to_fit();
+    created_.shrink_to_fit();
     sizeLow_.shrink_to_fit();
     sizeHigh_.shrink_to_fit();
     flags_.shrink_to_fit();
@@ -351,6 +355,7 @@ void FileIndex::Refresh(const std::vector<std::wstring>& folders, const std::ato
                 if (f == old.end() || ((flags_[f->second] ^ r.flags) & (kDir | kLink))) { add.push_back(i); continue; }
                 uint32_t id = f->second;
                 time_[id] = r.time;
+                created_[id] = r.created;
                 sizeLow_[id] = (uint32_t)r.size;
                 sizeHigh_[id] = (uint16_t)std::min(r.size >> 32, 0xFFFFull);
                 flags_[id] = r.flags;
@@ -386,10 +391,11 @@ bool FileIndex::Freshen(uint32_t id, bool& gone) {
         return false;
     }
     std::unique_lock<std::shared_mutex> l(m_);
-    uint32_t t = Seconds(d.ftLastWriteTime);
+    uint32_t t = Seconds(d.ftLastWriteTime), made = Seconds(d.ftCreationTime);
     uint16_t high = (uint16_t)std::min(d.nFileSizeHigh, (DWORD)0xFFFF);
-    if (time_[id] == t && sizeLow_[id] == d.nFileSizeLow && sizeHigh_[id] == high) return false;
+    if (time_[id] == t && created_[id] == made && sizeLow_[id] == d.nFileSizeLow && sizeHigh_[id] == high) return false;
     time_[id] = t;
+    created_[id] = made;
     sizeLow_[id] = d.nFileSizeLow;
     sizeHigh_[id] = high;
     return true;
@@ -471,10 +477,27 @@ Entry FileIndex::Get(uint32_t id) const {
     Decode(names_.data() + name_[id], e.name);
     e.size = (unsigned long long)sizeHigh_[id] << 32 | sizeLow_[id];
     e.mtime = Time(time_[id]);
+    e.ctime = Time(created_[id]);
     uint8_t f = flags_[id];
     e.attr = (f & kDir ? FILE_ATTRIBUTE_DIRECTORY : 0) | (f & kHidden ? FILE_ATTRIBUTE_HIDDEN : 0) | (f & kSystem ? FILE_ATTRIBUTE_SYSTEM : 0) |
              (f & kReadOnly ? FILE_ATTRIBUTE_READONLY : 0) | (f & kLink ? FILE_ATTRIBUTE_REPARSE_POINT : 0);
     return e;
+}
+void FileIndex::Numbers(Number what, const uint32_t* ids, size_t n, unsigned long long* out) const {
+    std::shared_lock<std::shared_mutex> l(m_);
+    for (size_t k = 0; k < n; ++k) {
+        const uint32_t i = ids[k];
+        out[k] = what == Number::Date ? time_[i] : what == Number::Created ? created_[i] : what == Number::Folder ? parent_[i]
+               : flags_[i] & kDir ? 0 : ((unsigned long long)sizeHigh_[i] << 32 | sizeLow_[i]) + 1;
+    }
+}
+void FileIndex::Names(const uint32_t* ids, size_t n, const std::function<void(size_t, const std::wstring&)>& take) const {
+    std::shared_lock<std::shared_mutex> l(m_);
+    std::wstring name;
+    for (size_t k = 0; k < n; ++k) {
+        Decode(names_.data() + name_[ids[k]], name);
+        take(k, name);
+    }
 }
 size_t FileIndex::Count() const {
     std::shared_lock<std::shared_mutex> l(m_);
@@ -482,7 +505,7 @@ size_t FileIndex::Count() const {
 }
 size_t FileIndex::Memory() const {
     std::shared_lock<std::shared_mutex> l(m_);
-    return name_.capacity() * 4 + parent_.capacity() * 4 + time_.capacity() * 4 + sizeLow_.capacity() * 4 + sizeHigh_.capacity() * 2 + flags_.capacity() +
+    return name_.capacity() * 4 + parent_.capacity() * 4 + time_.capacity() * 4 + created_.capacity() * 4 + sizeLow_.capacity() * 4 + sizeHigh_.capacity() * 2 + flags_.capacity() +
            names_.capacity() + slots_.capacity() * 4;
 }
 
@@ -495,7 +518,7 @@ struct Header {
     unsigned long long stamp;
     uint32_t crc, zero;     // of everything after the header
 };
-constexpr char kMagic[8] = {'H', 'D', 'i', 'r', 'I', 'd', 'x', '1'};
+constexpr char kMagic[8] = {'H', 'D', 'i', 'r', 'I', 'd', 'x', '2'};
 
 bool WriteAll(HANDLE h, const void* p, size_t n) {
     for (const char* c = (const char*)p; n;) {
@@ -527,6 +550,7 @@ bool FileIndex::Save(const std::wstring& file, unsigned long long stamp) const {
         copy.name_.reserve(n);
         copy.parent_.reserve(n);
         copy.time_.reserve(n);
+        copy.created_.reserve(n);
         copy.sizeLow_.reserve(n);
         copy.sizeHigh_.reserve(n);
         copy.flags_.reserve(n);
@@ -540,6 +564,7 @@ bool FileIndex::Save(const std::wstring& file, unsigned long long stamp) const {
             copy.names_.insert(copy.names_.end(), s, s + strlen(s) + 1);
             copy.parent_.push_back(moved[parent_[i]]);
             copy.time_.push_back(time_[i]);
+            copy.created_.push_back(created_[i]);
             copy.sizeLow_.push_back(sizeLow_[i]);
             copy.sizeHigh_.push_back(sizeHigh_[i]);
             copy.flags_.push_back(flags_[i]);
@@ -552,13 +577,13 @@ bool FileIndex::Save(const std::wstring& file, unsigned long long stamp) const {
     h.items = (uint32_t)c.name_.size();
     h.bytes = (uint32_t)c.names_.size();
     h.stamp = stamp;
-    h.crc = Crc(Crc(Crc(Crc(Crc(Crc(Crc(0, c.name_), c.parent_), c.time_), c.sizeLow_), c.sizeHigh_), c.flags_), c.names_);
+    h.crc = Crc(Crc(Crc(Crc(Crc(Crc(Crc(Crc(0, c.name_), c.parent_), c.time_), c.created_), c.sizeLow_), c.sizeHigh_), c.flags_), c.names_);
 
     std::wstring temp = file + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
     HANDLE f = CreateFileW(ToApiPath(temp).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return false;
     auto put = [&](auto& v) { return WriteAll(f, v.data(), v.size() * sizeof v[0]); };
-    bool ok = WriteAll(f, &h, sizeof h) && put(c.name_) && put(c.parent_) && put(c.time_) && put(c.sizeLow_) && put(c.sizeHigh_) && put(c.flags_) && put(c.names_);
+    bool ok = WriteAll(f, &h, sizeof h) && put(c.name_) && put(c.parent_) && put(c.time_) && put(c.created_) && put(c.sizeLow_) && put(c.sizeHigh_) && put(c.flags_) && put(c.names_);
     CloseHandle(f);
     ok = ok && MoveFileExW(ToApiPath(temp).c_str(), ToApiPath(file).c_str(), MOVEFILE_REPLACE_EXISTING);
     if (!ok) DeleteFileW(ToApiPath(temp).c_str());
@@ -571,17 +596,17 @@ std::shared_ptr<FileIndex> FileIndex::Load(const std::wstring& file, const std::
     auto x = std::make_shared<FileIndex>(root);
     Header h{};
     LARGE_INTEGER size{};
-    const unsigned long long each = 4 * 4 + 2 + 1;
+    const unsigned long long each = 5 * 4 + 2 + 1;
     bool ok = GetFileSizeEx(f, &size) && ReadAll(f, &h, sizeof h) && !memcmp(h.magic, kMagic, 8) && h.items && h.bytes &&
               (unsigned long long)size.QuadPart == sizeof h + h.items * each + h.bytes;
     auto get = [&](auto& v, size_t n) {
         v.resize(n);
         return ReadAll(f, v.data(), n * sizeof v[0]);
     };
-    ok = ok && get(x->name_, h.items) && get(x->parent_, h.items) && get(x->time_, h.items) && get(x->sizeLow_, h.items) && get(x->sizeHigh_, h.items) &&
+    ok = ok && get(x->name_, h.items) && get(x->parent_, h.items) && get(x->time_, h.items) && get(x->created_, h.items) && get(x->sizeLow_, h.items) && get(x->sizeHigh_, h.items) &&
          get(x->flags_, h.items) && get(x->names_, h.bytes);
     CloseHandle(f);
-    ok = ok && h.crc == Crc(Crc(Crc(Crc(Crc(Crc(Crc(0, x->name_), x->parent_), x->time_), x->sizeLow_), x->sizeHigh_), x->flags_), x->names_);
+    ok = ok && h.crc == Crc(Crc(Crc(Crc(Crc(Crc(Crc(Crc(0, x->name_), x->parent_), x->time_), x->created_), x->sizeLow_), x->sizeHigh_), x->flags_), x->names_);
     // Even a file with a right sum must not lead outside of the tables, or in circles.
     ok = ok && !x->names_.back() && (x->flags_[0] & kDir);
     for (uint32_t i = 1; ok && i < h.items; ++i) ok = x->name_[i] < h.bytes && x->parent_[i] < i && (x->flags_[x->parent_[i]] & kDir) && !(x->flags_[i] & kDead);
