@@ -138,6 +138,7 @@ protected:
     struct Check { HWND box, label; };
     Check AddCheck(int id, core::Msg text, bool on);  // Command(id) when it changes
     void SetLabel(HWND h, core::Msg text, const wchar_t* after = L"");  // follows the language from then on
+    void SetTip(HWND h, core::Msg text);  // shown while the pointer rests on it; follows the language too
     // Widths for Layout, which depend on the language. others: what else the button may say.
     static int LabelW(HWND h, int least);
     static int ButtonWidth(HWND h, int least, const std::vector<core::Msg>& others = {}, const wchar_t* after = L"");
@@ -164,6 +165,10 @@ private:
     struct Wording { HWND h; core::Msg text; const wchar_t* after; bool cue; };
     void Put(const Wording& w);
     std::vector<Wording> words_;
+    struct Tip { HWND h; core::Msg text; };
+    void PutTip(const Tip& t);
+    std::vector<Tip> tipTexts_;
+    HWND tips_ = nullptr;
     struct Icon { HWND h; const wchar_t* art; HIMAGELIST list; };
     std::vector<Icon> icons_;
     void PutIcon(Icon& i);

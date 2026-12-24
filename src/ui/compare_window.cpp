@@ -85,10 +85,13 @@ private:
             AttachPathList(e, false);
         }
         compareB_ = Button(M_COMPARE, Mark(L"Compare"), true);
-        sub_ = Tile(M_SUB, Mark(L"Include subfolders"), L"subtree", true);
-        content_ = Tile(M_CONTENT, Mark(L"Compare the content"), L"search", true);
-        same_ = Tile(M_SAME, Mark(L"Show equal files too"), L"same", true);
+        sub_ = Tile(M_SUB, Mark(L"Subfolders"), L"subtree", true);
+        content_ = Tile(M_CONTENT, Mark(L"Content"), L"search", true);
+        same_ = Tile(M_SAME, Mark(L"Equal files"), L"same", true);
         for (HWND t : {sub_, content_, same_}) SetTileOn(t, true);
+        SetTip(sub_, Mark(L"Include subfolders"));  // the tiles are short
+        SetTip(content_, Mark(L"Compare the content"));
+        SetTip(same_, Mark(L"Show equal files too"));
         copyB_ = Tile(M_COPY, Mark(L"Copy"), L"copy");
         deleteB_ = Tile(M_DELETE, Mark(L"Delete"), L"delete");
         Side(0);

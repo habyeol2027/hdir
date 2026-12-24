@@ -535,6 +535,7 @@ static void SetEditMargins(HWND h) { SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGI
 void ToolWindow::RestyleAll(UINT oldDpi) {
     for (HWND h : Open()) {
         ApplyTitleBar(h);
+        if (HWND tips = ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->tips_) ApplyThemeTo(tips);
         EnumChildWindows(h, [](HWND c, LPARAM) { ApplyThemeTo(c); return TRUE; }, 0);
         if (oldDpi != g.dpi) {
             EnumChildWindows(h, [](HWND c, LPARAM) {
@@ -562,6 +563,7 @@ void ToolWindow::RelabelAll() {
     for (HWND h : Open()) {
         auto* w = (ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA);
         for (auto& x : w->words_) w->Put(x);
+        for (auto& x : w->tipTexts_) w->PutTip(x);
         w->UpdateTitle();
         w->Relabel();
         RECT c;
@@ -622,6 +624,25 @@ void ToolWindow::SetLabel(HWND h, Msg text, const wchar_t* after) {
     std::erase_if(words_, [&](auto& x) { return x.h == h; });
     words_.push_back({h, text, after, false});
     Put(words_.back());
+}
+void ToolWindow::SetTip(HWND h, Msg text) {
+    if (!tips_) {
+        tips_ = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, 0, 0, 0, 0, hwnd_, nullptr,
+                                GetModuleHandleW(nullptr), nullptr);
+        ApplyThemeTo(tips_);
+    }
+    tipTexts_.push_back({h, text});
+    PutTip(tipTexts_.back());
+}
+void ToolWindow::PutTip(const Tip& t) {
+    TOOLINFOW ti{};
+    ti.cbSize = sizeof ti;
+    ti.uFlags = TTF_SUBCLASS | TTF_IDISHWND;
+    ti.hwnd = hwnd_;
+    ti.uId = (UINT_PTR)t.h;
+    SendMessageW(tips_, TTM_DELTOOLW, 0, (LPARAM)&ti);
+    ti.lpszText = const_cast<wchar_t*>((const wchar_t*)Tr(t.text));
+    SendMessageW(tips_, TTM_ADDTOOLW, 0, (LPARAM)&ti);
 }
 int ToolWindow::LabelW(HWND h, int least) {
     HDC dc = GetDC(h);
