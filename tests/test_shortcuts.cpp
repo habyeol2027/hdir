@@ -95,7 +95,7 @@ static void TestMain() {
 
 // The cases of DiffWindow::Shortcut, which are with Ctrl, and its FunctionKey.
 static void TestTextCompare() {
-    std::set<std::wstring> shown = KeysOf(TextCompareShortcuts()), bound{L"Ctrl+Z", L"Ctrl+Y", L"Ctrl+Shift+Z"};
+    std::set<std::wstring> shown = KeysOf(TextCompareShortcuts()), bound{L"Ctrl+Z", L"Ctrl+Y", L"Ctrl+Shift+Z", L"Esc"};
     std::string src = Source("ui/diff_window.cpp");
     size_t a = src.find("bool Shortcut(WPARAM key) override {"), b = src.find("return false;", a);
     CHECK(a != std::string::npos && b != std::string::npos);
@@ -103,6 +103,7 @@ static void TestTextCompare() {
     std::regex entry(R"(case '(.)':)");
     for (std::sregex_iterator i(body.begin(), body.end(), entry), end; i != end; ++i) bound.insert(L"Ctrl+" + Wide((*i)[1]));
     CHECK(bound.size() >= 13);
+    CHECK(body.find("case 'W': Command(IDCANCEL);") != std::string::npos);  // closes, as Esc does
     a = src.find("bool FunctionKey(WPARAM key) override {");
     b = src.find("return true;", a);
     std::string fn = src.substr(a, b - a);

@@ -1117,7 +1117,8 @@ private:
             case 'O': Toggle(only_, D_ONLY); return true;
             case 'B': Toggle(space_, D_SPACE); return true;
             case 'I': Toggle(case_, D_CASE); return true;
-            case 'W': Toggle(blanks_, D_BLANKS); return true;
+            case 'H': Toggle(blanks_, D_BLANKS); return true;
+            case 'W': Command(IDCANCEL); return true;  // as Esc
             case '1': Press(pickL_, D_PICK_L); return true;
             case '2': Press(pickR_, D_PICK_R); return true;
         }
