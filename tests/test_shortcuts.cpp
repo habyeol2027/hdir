@@ -117,7 +117,8 @@ static void TestTextCompare() {
 
 static void TestOthers() {
     auto folders = KeysOf(FolderCompareShortcuts());
-    for (auto* k : {L"Ctrl+R", L"Ctrl+L", L"Ctrl+Shift+R", L"Ctrl+Shift+L", L"Del", L"Enter"}) CHECK(folders.count(k));
+    for (auto* k : {L"Ctrl+R", L"Ctrl+L", L"Ctrl+Shift+R", L"Ctrl+Shift+L", L"Del", L"Enter", L"Ctrl+W", L"Esc"}) CHECK(folders.count(k));
+    CHECK(Source("ui/compare_window.cpp").find("if (key == 'W') { Command(IDCANCEL);") != std::string::npos);  // closes, as Esc does
     auto search = KeysOf(SearchShortcuts());
     for (auto* k : {L"Enter", L"F3", L"F6", L"Shift+F6", L"F8", L"Del", L"Shift+F8", L"Shift+Del"}) CHECK(search.count(k));
     auto pc = KeysOf(PcSearchShortcuts());

@@ -395,6 +395,7 @@ private:
 
     // Ctrl+R and Ctrl+L copy what is selected, as in the text comparison; with Shift, all that is newer.
     bool Shortcut(WPARAM key) override {
+        if (key == 'W') { Command(IDCANCEL); return true; }  // as Esc
         if (key != 'R' && key != 'L') return false;
         Manual(key == 'R' ? SyncAction::ToRight : SyncAction::ToLeft);
         return true;

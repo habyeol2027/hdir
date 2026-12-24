@@ -127,7 +127,8 @@ const ShortcutSheet& FolderCompareShortcuts() {
         {Mark(L"View"), 1, {
             {Mark(L"Open the folder"), L"→"},
             {Mark(L"Close the folder"), L"←"},
-            {Mark(L"Compare the text of two files"), L"Enter"}}},
+            {Mark(L"Compare the text of two files"), L"Enter"},
+            {Mark(L"Close"), L"Ctrl+W, Esc"}}},
     }};
     return s;
 }
