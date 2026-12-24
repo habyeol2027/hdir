@@ -156,7 +156,7 @@ const Translation kGerman[] = {
     {L"Comparing…", L"Wird verglichen…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   gleich {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"ausgelassen: {0} (nicht lesbar, nur online, ein Link oder Datei und Ordner mit gleichem Namen)"},
-    {L"Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"Enter: Text vergleichen, Strg+R / Strg+L: Auswahl nach rechts / links kopieren, Entf: Auswahl löschen, Strg+Umschalt+R / Strg+Umschalt+L: alles Neuere kopieren"},
+    {L"Click an arrow: copy, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"Pfeil anklicken: kopieren, Enter: Text vergleichen, Strg+R / Strg+L: Auswahl nach rechts / links kopieren, Entf: Auswahl löschen, Strg+Umschalt+R / Strg+Umschalt+L: alles Neuere kopieren"},
     {L"There is nothing selected on this side to copy.", L"Auf dieser Seite ist nichts zum Kopieren ausgewählt."},
     {L"There is nothing selected on this side to delete.", L"Auf dieser Seite ist nichts zum Löschen ausgewählt."},
     {L"There is nothing newer on the left to copy.", L"Links gibt es nichts Neueres zum Kopieren."},

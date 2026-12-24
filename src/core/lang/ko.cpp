@@ -156,7 +156,7 @@ const Translation kKorean[] = {
     {L"Comparing…", L"비교하는 중…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}개   ← {1}개   ≠ {2}개   ·   같음 {3}개"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"제외 {0}개 (읽을 수 없거나 온라인 전용이거나 링크, 또는 파일과 폴더가 같은 이름)"},
-    {L"Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"Enter: 글 비교, Ctrl+R / Ctrl+L: 선택한 것을 오른쪽 / 왼쪽으로 복사, Del: 선택한 것 삭제, Ctrl+Shift+R / Ctrl+Shift+L: 새 파일 모두 복사"},
+    {L"Click an arrow: copy, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"화살표 클릭: 복사, Enter: 글 비교, Ctrl+R / Ctrl+L: 선택한 것을 오른쪽 / 왼쪽으로 복사, Del: 선택한 것 삭제, Ctrl+Shift+R / Ctrl+Shift+L: 새 파일 모두 복사"},
     {L"There is nothing selected on this side to copy.", L"이쪽에 선택한 것 중 복사할 것이 없습니다."},
     {L"There is nothing selected on this side to delete.", L"이쪽에 선택한 것 중 삭제할 것이 없습니다."},
     {L"There is nothing newer on the left to copy.", L"왼쪽에 새로 복사할 것이 없습니다."},

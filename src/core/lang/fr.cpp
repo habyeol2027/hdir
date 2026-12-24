@@ -156,7 +156,7 @@ const Translation kFrench[] = {
     {L"Comparing…", L"Comparaison…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   identiques {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"exclus : {0} (illisible, en ligne uniquement, un lien, ou un fichier et un dossier du même nom)"},
-    {L"Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"Enter : comparer le texte, Ctrl+R / Ctrl+L : copier la sélection à droite / gauche, Suppr : la supprimer, Ctrl+Maj+R / Ctrl+Maj+L : copier tout ce qui est plus récent"},
+    {L"Click an arrow: copy, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"Clic sur une flèche : copier, Enter : comparer le texte, Ctrl+R / Ctrl+L : copier la sélection à droite / gauche, Suppr : la supprimer, Ctrl+Maj+R / Ctrl+Maj+L : copier tout ce qui est plus récent"},
     {L"There is nothing selected on this side to copy.", L"Rien n'est sélectionné de ce côté à copier."},
     {L"There is nothing selected on this side to delete.", L"Rien n'est sélectionné de ce côté à supprimer."},
     {L"There is nothing newer on the left to copy.", L"Il n'y a rien de plus récent à gauche à copier."},

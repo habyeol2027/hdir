@@ -156,7 +156,7 @@ const Translation kChineseTraditional[] = {
     {L"Comparing…", L"正在比較…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   相同 {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"已排除 {0} 個（無法讀取、僅限線上、連結，或檔案與資料夾同名）"},
-    {L"Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"Enter：比較文字，Ctrl+R / Ctrl+L：將所選內容複製到右邊 / 左邊，Del：刪除所選內容，Ctrl+Shift+R / Ctrl+Shift+L：複製所有較新的檔案"},
+    {L"Click an arrow: copy, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"按一下箭頭：複製，Enter：比較文字，Ctrl+R / Ctrl+L：將所選內容複製到右邊 / 左邊，Del：刪除所選內容，Ctrl+Shift+R / Ctrl+Shift+L：複製所有較新的檔案"},
     {L"There is nothing selected on this side to copy.", L"這一側沒有選取可複製的內容。"},
     {L"There is nothing selected on this side to delete.", L"這一側沒有選取可刪除的內容。"},
     {L"There is nothing newer on the left to copy.", L"左側沒有較新的內容可複製。"},

@@ -156,7 +156,7 @@ const Translation kRussian[] = {
     {L"Comparing…", L"Сравнение…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   одинаковых {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"исключено: {0} (не читается, только в сети, ссылка либо файл и папка с одним именем)"},
-    {L"Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"Enter: сравнить текст, Ctrl+R / Ctrl+L: копировать выбранное вправо / влево, Del: удалить выбранное, Ctrl+Shift+R / Ctrl+Shift+L: копировать всё более новое"},
+    {L"Click an arrow: copy, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"Щелчок по стрелке: копировать, Enter: сравнить текст, Ctrl+R / Ctrl+L: копировать выбранное вправо / влево, Del: удалить выбранное, Ctrl+Shift+R / Ctrl+Shift+L: копировать всё более новое"},
     {L"There is nothing selected on this side to copy.", L"На этой стороне не выбрано ничего для копирования."},
     {L"There is nothing selected on this side to delete.", L"На этой стороне не выбрано ничего для удаления."},
     {L"There is nothing newer on the left to copy.", L"Слева нет ничего более нового для копирования."},
