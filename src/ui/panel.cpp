@@ -9,6 +9,7 @@
 
 #include "core/command_line.h"
 #include "core/i18n.h"
+#include "core/move_item.h"
 #include "core/network.h"
 #include "core/path_complete.h"
 #include "core/tab_widths.h"
@@ -23,6 +24,7 @@ constexpr UINT WM_LOADED = WM_APP + 10, WM_TREE_LOADED = WM_APP + 11, WM_END_EDI
                WM_MEASURED = WM_APP + 15, WM_TAB_ICON = WM_APP + 16;
 enum { ID_SIDE = 1, ID_DRIVE, ID_STAR, ID_FILTER, ID_VIEW, ID_NEWTAB, ID_CLOSE };
 enum { TIMER_LOADING = 1, TIMER_CHANGED };
+constexpr UINT_PTR TIMER_FAV_DRAG = 0x4844;  // of the tree, which has timers of its own
 
 constexpr int kThumbSizes[] = {32, 48, 64, 96, 128, 192, 256}, kThumbLast = 6;
 
@@ -860,7 +862,23 @@ LRESULT CALLBACK Panel::FilterProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR,
 
 // A deep folder shifts the tree sideways. Scrolling up to shallow rows shifts it back, or
 // their names would be cut off on the left.
-LRESULT CALLBACK Panel::TreeProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+LRESULT CALLBACK Panel::TreeProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR ref) {
+    auto* self = (Panel*)ref;
+    if (self->draggingFav()) switch (m) {
+        case WM_TIMER: {
+            if (w != TIMER_FAV_DRAG) break;
+            POINT p;
+            GetCursorPos(&p);
+            ScreenToClient(h, &p);
+            RECT rc;
+            GetClientRect(h, &rc);
+            if (p.y < 0 || p.y >= rc.bottom) self->MoveFavDrag(p);  // else the moves of the mouse are enough
+            return 0;
+        }
+        case WM_MOUSEMOVE: self->MoveFavDrag({GET_X_LPARAM(l), GET_Y_LPARAM(l)}); return 0;
+        case WM_LBUTTONUP: self->DropFav({GET_X_LPARAM(l), GET_Y_LPARAM(l)}); return 0;
+        case WM_CAPTURECHANGED: self->EndFavDrag(); return 0;
+    }
     // SetWindowTheme takes the scroll bars off and puts them back, in six changes of the style. The tree would
     // measure the text of all its rows after each, which takes seconds with thousands of folders.
     if (m == WM_STYLECHANGED && w == (WPARAM)GWL_STYLE) {
@@ -892,6 +910,7 @@ void Panel::ToggleFavourite(const std::wstring& p) {
 
 void Panel::FavouritesChanged() {
     if (tree_) {
+        if (draggingFav()) ReleaseCapture();
         HTREEITEM fav = TreeView_GetRoot(tree_);
         while (HTREEITEM c = TreeView_GetChild(tree_, fav)) TreeView_DeleteItem(tree_, c);
         FillFavourites(fav);
@@ -999,6 +1018,76 @@ void Panel::TreeMenu() {
         }
     }
     if ((id == UP || id == DOWN || id == RENAME) && onFavourites) onFavourites();
+}
+
+void Panel::StartFavDrag(HTREEITEM h) {
+    if (!h || g.favs.size() < 2 || TreeView_GetParent(tree_, h) != TreeView_GetRoot(tree_)) return;
+    int at = 0;
+    for (HTREEITEM i = h; (i = TreeView_GetPrevSibling(tree_, i));) ++at;
+    SetCapture(tree_);
+    dragFav_ = at;
+    TreeView_SelectDropTarget(tree_, h);
+    TreeView_SetInsertMarkColor(tree_, g.th.accent);
+    SetTimer(tree_, TIMER_FAV_DRAG, 100, nullptr);  // scrolls while the pointer rests above or below the tree
+}
+
+void Panel::MoveFavDrag(POINT p) {
+    TVHITTESTINFO ht{};
+    ht.pt = p;
+    RECT rc;
+    GetClientRect(tree_, &rc);
+    RECT below;  // the row after the favorites: once it is in sight there is no need to go on
+    if (ht.pt.y < 0) SendMessageW(tree_, WM_VSCROLL, SB_LINEUP, 0);
+    else if (ht.pt.y >= rc.bottom && !TreeView_GetItemRect(tree_, TreeView_GetNextSibling(tree_, TreeView_GetRoot(tree_)), &below, FALSE))
+        SendMessageW(tree_, WM_VSCROLL, SB_LINEDOWN, 0);
+    // The first and the last row stand for what is beyond them.
+    ht.pt.y = std::clamp(ht.pt.y, 0L, std::max(0L, rc.bottom - 1));
+    const bool inside = ht.pt.x >= 0 && ht.pt.x < rc.right;
+    HTREEITEM h = inside ? TreeView_HitTest(tree_, &ht) : nullptr, fav = TreeView_GetRoot(tree_), mark = nullptr;
+    const int count = (int)g.favs.size();
+    int slot = -1;
+    bool after = false;
+    if (h && h == fav) {
+        slot = 0;
+        mark = TreeView_GetChild(tree_, fav);
+    } else if (h && TreeView_GetParent(tree_, h) == fav) {
+        slot = 0;
+        for (HTREEITEM i = h; (i = TreeView_GetPrevSibling(tree_, i));) ++slot;
+        RECT r;
+        after = TreeView_GetItemRect(tree_, h, &r, FALSE) && ht.pt.y >= (r.top + r.bottom) / 2;
+        slot += after;
+        mark = h;
+    } else if (h && h == TreeView_GetNextSibling(tree_, fav)) {  // the row below the last favorite
+        slot = count;
+        after = true;
+        for (HTREEITEM i = TreeView_GetChild(tree_, fav); i; i = TreeView_GetNextSibling(tree_, i)) mark = i;
+    }
+    SetCursor(LoadCursorW(nullptr, slot < 0 ? IDC_NO : IDC_ARROW));
+    if (slot == dragSlot_) return;
+    dragSlot_ = slot;
+    const bool stays = slot == dragFav_ || slot == dragFav_ + 1;
+    TreeView_SetInsertMark(tree_, stays ? nullptr : mark, after);
+}
+
+void Panel::DropFav(POINT p) {
+    MoveFavDrag(p);
+    const int from = dragFav_, slot = dragSlot_;
+    ReleaseCapture();  // calls EndFavDrag
+    if (slot < 0 || !MoveItem(g.favs, (size_t)from, (size_t)slot)) return;
+    int top = 0;  // the favorites stay in sight: the tree does not go to the open folder
+    for (HTREEITEM i = TreeView_GetFirstVisible(tree_); i && (i = TreeView_GetPrevVisible(tree_, i));) ++top;
+    if (onFavourites) onFavourites();
+    HTREEITEM first = TreeView_GetRoot(tree_);
+    while (top-- > 0 && first) first = TreeView_GetNextVisible(tree_, first);
+    if (first) TreeView_SelectSetFirstVisible(tree_, first);
+    SendMessageW(tree_, WM_HSCROLL, SB_LEFT, 0);
+}
+
+void Panel::EndFavDrag() {
+    dragFav_ = dragSlot_ = -1;
+    KillTimer(tree_, TIMER_FAV_DRAG);
+    TreeView_SetInsertMark(tree_, nullptr, FALSE);
+    TreeView_SelectDropTarget(tree_, nullptr);
 }
 
 static std::wstring DriveRoot(int i) { return std::wstring(1, (wchar_t)(L'A' + i)) + L":\\"; }
@@ -1205,7 +1294,7 @@ void Panel::ToggleSidebar() {
         treeDrop_.leave = [this] { TreeView_SelectDropTarget(tree_, nullptr); };
         treeDrop_.drop = listDrop_.drop;
         treeDrop_.Register(tree_);
-        SetWindowSubclass(tree_, TreeProc, 1, 0);
+        SetWindowSubclass(tree_, TreeProc, 1, (DWORD_PTR)this);
         CoverBars(tree_);
     }
     if (!sidebar_ && GetFocus() == tree_) SetFocus(list_.hwnd());
@@ -1458,6 +1547,7 @@ LRESULT Panel::Notify(NMHDR* n) {
             if (d && !d->path.empty()) Go(d->path);
             return n->code == NM_RETURN;
         }
+        case TVN_BEGINDRAGW: StartFavDrag(((NMTREEVIEWW*)n)->itemNew.hItem); return 0;
         case NM_RCLICK: TreeMenu(); return 1;
         case NM_SETFOCUS:
             if (onFocus) onFocus();

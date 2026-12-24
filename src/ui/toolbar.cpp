@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "core/icon_art.h"
+#include "core/move_item.h"
 #include "core/path_util.h"
 #include "ui/dialog.h"
 #include "ui/list_menu.h"
@@ -216,7 +217,7 @@ void Toolbar::Up(POINT p) {
     ReleaseCapture();  // calls Cancel
     if (i < 0 || (size_t)i >= items.size()) return;
     if (!moved) { if (ItemAt(p) == i) Run((size_t)i); }
-    else if (p.y > area_.top - S(40) && p.y < area_.bottom + S(40) && MoveTool(items, (size_t)i, slot)) onEdit();
+    else if (p.y > area_.top - S(40) && p.y < area_.bottom + S(40) && MoveItem(items, (size_t)i, slot)) onEdit();
 }
 
 void Toolbar::Cancel() {
