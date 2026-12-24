@@ -15,6 +15,7 @@
 #include "ui/dialog.h"
 #include "ui/shell.h"
 #include "ui/scrollbars.h"
+#include "ui/path_list.h"
 #include "ui/tool_window.h"
 #include "ui/tools.h"
 #include "ui/widgets.h"
@@ -932,7 +933,10 @@ private:
         leftE_ = Edit(D_LEFT, left_, Mark(L"Left file"));
         pickL_ = Button(D_PICK_L, L"…");
         rightE_ = Edit(D_RIGHT, right_, Mark(L"Right file"));
-        for (HWND e : {leftE_, rightE_}) SelectOnClick(e);
+        for (HWND e : {leftE_, rightE_}) {
+            SelectOnClick(e);
+            AttachPathList(e, true);
+        }
         pickR_ = Button(D_PICK_R, L"…");
         go_ = Button(D_GO, Mark(L"Compare"), true);
         next_ = Tile(D_NEXT, Mark(L"Next"), L"down");
