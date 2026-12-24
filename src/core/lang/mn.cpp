@@ -156,7 +156,7 @@ const Translation kMongolian[] = {
     {L"Comparing…", L"Харьцуулж байна…"},
     {L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", L"→ {0}   ← {1}   ≠ {2}   ·   ижил {3}"},
     {L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", L"хассан: {0} (уншигдахгүй, зөвхөн онлайн, холбоос, эсвэл ижил нэртэй файл ба хавтас)"},
-    {L"Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"Enter: текстийг харьцуулах, Ctrl+R / Ctrl+L: сонгосныг баруун / зүүн тийш хуулах, Del: сонгосныг устгах, Ctrl+Shift+R / Ctrl+Shift+L: шинэ бүгдийг хуулах"},
+    {L"Click an arrow: copy, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer", L"Сум дээр дарах: хуулах, Enter: текстийг харьцуулах, Ctrl+R / Ctrl+L: сонгосныг баруун / зүүн тийш хуулах, Del: сонгосныг устгах, Ctrl+Shift+R / Ctrl+Shift+L: шинэ бүгдийг хуулах"},
     {L"There is nothing selected on this side to copy.", L"Энэ талд хуулах зүйл сонгогдоогүй байна."},
     {L"There is nothing selected on this side to delete.", L"Энэ талд устгах зүйл сонгогдоогүй байна."},
     {L"There is nothing newer on the left to copy.", L"Зүүн талд хуулах шинэ зүйл алга."},

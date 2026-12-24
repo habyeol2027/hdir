@@ -356,6 +356,8 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             if (onClick) onClick(r, col);
             if (m == WM_LBUTTONDBLCLK && onOpen) onOpen(r);
             if (drag && mark && m == WM_LBUTTONDOWN && !(w & (MK_SHIFT | MK_CONTROL)) && !onFold_) {
+                pressRow_ = r;
+                pressCol_ = col;
                 dragging_ = true;
                 SetCapture(hwnd_);
             }
@@ -389,9 +391,18 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             DragTo(q);
             return 0;
         }
-        case WM_LBUTTONUP:
+        case WM_LBUTTONUP: {
+            const bool click = dragging_ && !band_ && !AnyMarked();  // a drag over other rows has marked some, even when it came back
             if (dragging_ || sizing_ >= 0) ReleaseCapture();
+            if (!click || !onRelease) return 0;
+            RECT c;
+            GetClientRect(hwnd_, &c);
+            const auto x = Edges(c.right);
+            const POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+            if (p.y < HeadH() || p.y >= c.bottom || p.x < x[pressCol_] || p.x >= x[pressCol_ + 1]) return 0;
+            if (const int r = top_ + (p.y - HeadH()) / RowH(); r == pressRow_ && r < rows_) onRelease(r, pressCol_);
             return 0;
+        }
         case WM_CAPTURECHANGED:
             if (sizing_ >= 0 && sized_ && onWidths) onWidths();
             sizing_ = -1;

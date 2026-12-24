@@ -87,7 +87,7 @@ private:
         copyB_ = Tile(M_COPY, Mark(L"Copy"), L"copy");
         deleteB_ = Tile(M_DELETE, Mark(L"Delete"), L"delete");
         Side(0);
-        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {core::Msg{}, 34, DT_CENTER, true},  // what will be done: shown only, never changed here
+        grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {core::Msg{}, 34, DT_CENTER, true},  // where the newer file goes; a click there copies it
                          {Mark(L"Name"), 0, DT_LEFT, true}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}};
         grid_.sign = [this](int i, int c) {  // drawn thick, to tell them apart at a glance
             const CompareLine& l = lines_[i];
@@ -158,6 +158,7 @@ private:
             }
             if (c != kAction && grid_.onFold()) Fold(i, !lines_[i].open);  // each click on the arrow, a quick second one too
         };
+        grid_.onRelease = [this](int i, int c) { if (c == kAction) Arrow(i); };
         grid_.onOpen = [this](int i) {
             const CompareLine l = lines_[i];
             if (clicked_ == kAction || grid_.onFold()) return;
@@ -270,6 +271,7 @@ private:
     void Compare() {
         if (busy_) return;
         if (live_) live_->cancel = true;
+        waiting_.clear();
         if (TextOf(leftE_).empty() || TextOf(rightE_).empty()) {  // one folder alone: the other is still to be chosen
             rows_.clear();
             grid_.empty = {};
@@ -320,6 +322,30 @@ private:
         if (open) closed_.erase(lines_[i].rel);
         else closed_.insert(lines_[i].rel);
         Show(true);
+    }
+
+    static bool Points(const CompareLine& l) {
+        return !l.idle && !l.mixed && (l.action == SyncAction::ToRight || l.action == SyncAction::ToLeft);
+    }
+    // A click on an arrow copies that file or folder the way it points, after asking. While another copy is under way,
+    // it waits for its turn.
+    void Arrow(int i) {
+        const CompareLine& l = lines_[i];
+        if (running_ || !Points(l)) return;
+        if (std::find(waiting_.begin(), waiting_.end(), l.rel) == waiting_.end()) waiting_.push_back(l.rel);
+        if (!busy_) Next();
+    }
+    void Next() {
+        while (!waiting_.empty()) {
+            const std::wstring rel = waiting_.front();
+            waiting_.erase(waiting_.begin());
+            const auto all = CompareLines(rows_, true, {});  // its folder may be closed by now
+            const auto l = std::find_if(all.begin(), all.end(), [&](auto& x) { return x.rel == rel; });
+            if (l == all.end() || !Points(*l)) continue;  // copied meanwhile
+            touched_ = RowsTouched(rows_, *l);
+            if (Start(RowsOf(rows_, *l), true, Mark(L"Copy"))) return;  // a click is easily made by mistake
+            touched_.clear();
+        }
     }
 
     void Verify() {
@@ -396,7 +422,7 @@ private:
         Status((overlap_ ? std::wstring(Tr(L"The folders are the same, or one is inside the other: nothing is copied or deleted here.")) + L"   ·   " : std::wstring()) +
                Tr(L"→ {0}   ← {1}   ≠ {2}   ·   same {3}", c.right, c.left, c.differ, c.same) +
                (c.blocked ? L"   ·   " + Tr(L"left out {0} (unreadable, online-only, a link, or a file and a folder of the same name)", c.blocked) : L"") +
-               L"   ·   " + Tr(L"Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer"));
+               L"   ·   " + Tr(L"Click an arrow: copy, Enter: compare the text, Ctrl+R / Ctrl+L: copy the selection to the right / left, Del: delete it, Ctrl+Shift+R / Ctrl+Shift+L: copy all that is newer"));
     }
 
     // false: there was nothing to do, or the user did not want it.
@@ -454,6 +480,7 @@ private:
             }
             busy_ = false;
             Show(true);
+            Next();
         } else if (m == WM_TIMER && running_) {
             std::lock_guard<std::mutex> g(live_->m);
             Status(std::wstring(Tr(L"Comparing…")) + L"   " + live_->dir);
@@ -470,6 +497,7 @@ private:
     std::vector<CompareRow> rows_;
     std::vector<CompareLine> lines_;    // of the grid
     std::set<std::wstring> closed_;     // folders
+    std::vector<std::wstring> waiting_; // lines whose arrow was clicked, to copy one after another
     std::vector<int> touched_;          // rows to look at again after that
     int clicked_ = -1;                  // the column
     int side_ = 0, shownSide_ = -1;     // of the selection: 0 left, 1 right

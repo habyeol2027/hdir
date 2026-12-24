@@ -24,6 +24,7 @@ public:
     std::function<double(int row)> bar;               // optional; 0..1 drawn in the second column, below 0 for none
     std::function<void(int row)> onOpen;
     std::function<void(int row, int col)> onClick;
+    std::function<void(int row, int col)> onRelease;  // with drag: a plain click let go where it began, so not a drag
     std::function<void(int row, int col)> onRight;    // a right click
     std::function<void(int col)> onHead;
     std::function<bool(int row, WPARAM key)> onKey;   // true: handled
@@ -83,6 +84,7 @@ private:
     bool sized_ = false;           // it has been moved
     std::vector<int> sizedFrom_;   // the widths then
     bool twice_ = false, onFold_ = false, dragging_ = false;
+    int pressRow_ = 0, pressCol_ = 0;  // where the button went down
     int band_ = 0;                // 1: pressed on the empty space, 2: and dragged from there
     POINT bandFrom_{}, bandTo_{};  // x in the client area; y from the top of the first row, scrolled or not
 };
