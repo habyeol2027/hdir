@@ -932,6 +932,7 @@ private:
         leftE_ = Edit(D_LEFT, left_, Mark(L"Left file"));
         pickL_ = Button(D_PICK_L, L"…");
         rightE_ = Edit(D_RIGHT, right_, Mark(L"Right file"));
+        for (HWND e : {leftE_, rightE_}) SelectOnClick(e);
         pickR_ = Button(D_PICK_R, L"…");
         go_ = Button(D_GO, Mark(L"Compare"), true);
         next_ = Tile(D_NEXT, Mark(L"Next"), L"down");
