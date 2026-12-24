@@ -2,6 +2,8 @@
 #include <string>
 #include <vector>
 
+#include "core/dir_listing.h"
+
 namespace core {
 
 // Tab in the path bar, as in cmd: the word before the caret becomes the names in its folder that start with it,
@@ -19,5 +21,13 @@ std::vector<std::wstring> Matches(std::vector<std::wstring> names, const std::ws
 
 // What takes the place of the word: in quotes when it has a space or a sign that cmd would take apart.
 std::wstring CompletedWord(const std::wstring& dir, const std::wstring& name);
+
+// For the list below a field that holds a single path: "C:\temp\a" is the folder "C:\temp\" and the start "a" of a name.
+// dir is empty when there is no folder to look in yet: "C:", a name alone, "\\server\" or a place on a server.
+struct TypedPath { std::wstring dir, prefix; };
+TypedPath SplitTypedPath(std::wstring text);
+
+// Those whose names start with prefix, case ignored, in the order they have; not "..".
+std::vector<Entry> StartingWith(const std::vector<Entry>& entries, const std::wstring& prefix);
 
 }  // namespace core

@@ -101,6 +101,30 @@ static void TestComplete() {
     CHECK(CompletedWord(L"C:\\Program Files\\", L"x") == L"\"C:\\Program Files\\x\"" && CompletedWord(L"d\\", L"a&b") == L"\"d\\a&b\"");
 }
 
+// The list below the paths of the comparison windows.
+static void TestTypedPath() {
+    auto is = [](const wchar_t* text, const wchar_t* dir, const wchar_t* prefix) {
+        const TypedPath t = SplitTypedPath(text);
+        return t.dir == dir && t.prefix == prefix;
+    };
+    CHECK(is(L"c:\\temp\\a", L"c:\\temp\\", L"a") && is(L"c:\\temp\\", L"c:\\temp\\", L"") && is(L"c:\\t", L"c:\\", L"t"));
+    CHECK(is(L"c:/temp/a b", L"c:/temp/", L"a b") && is(L" \"C:\\Program Files\\Com", L"C:\\Program Files\\", L"Com"));
+    CHECK(is(L"\\\\pc\\share\\x", L"\\\\pc\\share\\", L"x"));
+    for (auto t : {L"", L" ", L"c", L"c:", L"temp", L"temp\\a", L"\\a", L"\\\\", L"\\\\pc", L"\\\\pc\\", L"\\\\pc\\sh", L"sftp://u@h/a"}) CHECK(is(t, L"", L""));
+    std::vector<Entry> v;
+    for (auto n : {L"..", L"ab.txt", L"123.txt", L"abc", L"a.txt", L"bbb", L"Aaa"}) {
+        Entry e;
+        e.name = n;
+        e.key = SortKey(e.name);
+        if (!wcschr(n, L'.') || e.isParent()) e.attr = FILE_ATTRIBUTE_DIRECTORY;
+        v.push_back(e);
+    }
+    SortEntries(v, {});
+    auto names = [&](const wchar_t* prefix) { std::wstring s; for (auto& e : StartingWith(v, prefix)) s += e.name + L" "; return s; };
+    CHECK(names(L"a") == L"Aaa abc a.txt ab.txt ");  // folders first
+    CHECK(names(L"AB") == L"abc ab.txt " && names(L"zz").empty() && names(L"") == L"Aaa abc bbb 123.txt a.txt ab.txt ");
+}
+
 static void TestSettle() {
     Settle s;
     CHECK(s.Changed(1000) == 500);                       // a quiet half second
@@ -141,6 +165,7 @@ int wmain() {
     TestColumnTexts();
     TestSettle();
     TestComplete();
+    TestTypedPath();
     // Paths
     CHECK(NormalizePath(L"c:") == L"C:\\");
     CHECK(NormalizePath(L" \"c:/ws/cpp/\" ") == L"C:\\ws\\cpp");

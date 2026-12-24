@@ -9,6 +9,7 @@
 #include "core/dir_listing.h"
 #include "core/path_util.h"
 #include "ui/dialog.h"
+#include "ui/path_list.h"
 #include "ui/tool_window.h"
 #include "ui/tools.h"
 #include "ui/widgets.h"
@@ -79,7 +80,10 @@ private:
         arrow_ = Label(L"↔");
         rightE_ = Edit(M_RIGHT, right_, Mark(L"Right folder"));
         pickR_ = Button(M_PICK_R, L"…");
-        for (HWND e : {leftE_, rightE_}) SelectOnClick(e);
+        for (HWND e : {leftE_, rightE_}) {
+            SelectOnClick(e);
+            AttachPathList(e, false);
+        }
         compareB_ = Button(M_COMPARE, Mark(L"Compare"), true);
         sub_ = Tile(M_SUB, Mark(L"Include subfolders"), L"subtree", true);
         content_ = Tile(M_CONTENT, Mark(L"Compare the content"), L"search", true);
