@@ -122,6 +122,9 @@ protected:
 
     HWND Label(core::Msg text);
     HWND Edit(int id, const std::wstring& text, core::Msg cue = {});
+    // For a path: the first click selects all of it, to type or paste another over it. The next click puts the caret
+    // there, and a drag selects a part, as ever.
+    static void SelectOnClick(HWND edit);
     HWND Button(int id, core::Msg text, bool main = false);
     void ButtonIcon(HWND button, const wchar_t* art);  // one of core/icon_art.h, before the text; again for another one
     // A big icon over its text, without a frame until the pointer is on it. toggle: each click turns it on or off, and on it is tinted.

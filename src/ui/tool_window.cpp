@@ -654,6 +654,34 @@ HWND ToolWindow::Edit(int id, const std::wstring& t, Msg cue) {
     if (!focus_) focus_ = h;
     return h;
 }
+namespace {
+constexpr DWORD_PTR kFresh = 1, kPressed = 2;  // it has just got the keyboard; the first click since then is under way
+LRESULT CALLBACK PathProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR state) {
+    auto set = [&](DWORD_PTR s) { SetWindowSubclass(h, PathProc, id, s); };
+    switch (m) {
+        case WM_SETFOCUS: set(kFresh); break;
+        case WM_KEYDOWN: set(0); break;  // being edited: a click is for the caret
+        case WM_LBUTTONDOWN: {
+            const bool fresh = GetFocus() != h || (state & kFresh);
+            const LRESULT r = DefSubclassProc(h, m, w, l);  // takes the keyboard
+            set(fresh && !(w & MK_SHIFT) ? kPressed : 0);
+            return r;
+        }
+        case WM_LBUTTONUP: {
+            const LRESULT r = DefSubclassProc(h, m, w, l);
+            DWORD from = 0, to = 0;
+            SendMessageW(h, EM_GETSEL, (WPARAM)&from, (LPARAM)&to);
+            if ((state & kPressed) && from == to) SendMessageW(h, EM_SETSEL, 0, -1);  // else a drag has selected a part
+            set(0);
+            return r;
+        }
+        case WM_NCDESTROY: RemoveWindowSubclass(h, PathProc, id); break;
+    }
+    return DefSubclassProc(h, m, w, l);
+}
+}  // namespace
+void ToolWindow::SelectOnClick(HWND edit) { SetWindowSubclass(edit, PathProc, 1, 0); }
+
 ToolWindow::~ToolWindow() {
     for (auto& i : icons_) if (i.list) ImageList_Destroy(i.list);
 }
