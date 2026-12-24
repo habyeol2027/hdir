@@ -939,7 +939,7 @@ private:
         only_ = Tile(D_ONLY, Mark(L"Only differences"), L"onlydiff", true);
         space_ = Tile(D_SPACE, Mark(L"Ignore spaces"), L"space", true);
         case_ = Tile(D_CASE, Mark(L"Ignore case"), L"case", true);
-        blanks_ = Tile(D_BLANKS, Mark(L"Show spaces and tabs"), L"blanks", true);
+        blanks_ = Tile(D_BLANKS, Mark(L"Show spaces"), L"blanks", true);  // and tabs, as F1 says: short here
         edit_ = Tile(D_EDIT, Mark(L"Edit"), L"edit", true);
         save_ = Tile(D_SAVE, Mark(L"Save"), L"save-left");
         EnableWindow(save_, FALSE);

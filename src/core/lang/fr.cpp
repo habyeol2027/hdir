@@ -808,6 +808,7 @@ const Translation kFrench[] = {
     {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir se ferme et se rouvre avec les paramètres de {0}. Les paramètres actuels sont remplacés.\nVos fichiers restent tels quels. Les mots de passe des serveurs ne sont pas dans le fichier : saisissez-les de nouveau là où ils manquent."},
     // ui/diff_window.cpp
     {L"Show spaces and tabs", L"Afficher les espaces et tabulations"},
+    {L"Show spaces", L"Afficher les espaces"},
 };
 const size_t kFrenchCount = std::size(kFrench);
 
