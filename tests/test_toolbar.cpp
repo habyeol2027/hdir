@@ -7,6 +7,7 @@
 
 #include "core/command_line.h"
 #include "core/icon_art.h"
+#include "core/move_item.h"
 #include "core/path_util.h"
 #include "core/terminal.h"
 #include "core/toolbar.h"
@@ -157,12 +158,25 @@ static void TestMove() {
     const ToolItems abc{Cmd(L"a"), Cmd(L"b"), Cmd(L"c")};
     auto moved = [&](size_t from, size_t slot) {
         ToolItems v = abc;
-        bool did = MoveTool(v, from, slot);
+        bool did = MoveItem(v, from, slot);
         CHECK(did == (v != abc));
         return Order(v);
     };
     CHECK(moved(0, 3) == L"bca" && moved(2, 0) == L"cab" && moved(0, 2) == L"bac" && moved(2, 1) == L"acb");
     CHECK(moved(1, 1) == L"abc" && moved(1, 2) == L"abc" && moved(5, 0) == L"abc" && moved(0, 9) == L"abc");
+
+    // The favorites of the sidebar, from every place to every gap: the others keep their order.
+    for (size_t from = 0; from < 4; ++from)
+        for (size_t slot = 0; slot <= 4; ++slot) {
+            std::vector<std::wstring> v{L"0", L"1", L"2", L"3"}, want = v;
+            want.insert(want.begin() + (ptrdiff_t)slot, L"x" + v[from]);
+            want.erase(want.begin() + (ptrdiff_t)(from + (slot <= from)));
+            for (auto& s : want) if (s[0] == L'x') s.erase(0, 1);
+            const bool did = MoveItem(v, from, slot);
+            CHECK(v == want && did == (slot != from && slot != from + 1));
+        }
+    std::vector<int> none;
+    CHECK(!MoveItem(none, 0, 0));
 
     ToolItem sep;
     auto removed = [](ToolItems v, size_t at) { RemoveTool(v, at); return Order(v); };

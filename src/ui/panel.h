@@ -100,6 +100,8 @@ public:
     void LanguageChanged();  // the window is drawn anew afterwards
     void Restyle();  // theme, fonts, density, or DPI changed
 
+    bool draggingFav() const { return dragFav_ >= 0; }
+
     int Edge() const { return quad_ || Classic() ? std::max(2, S(2)) : 1; }  // width of the border
 
 private:
@@ -167,6 +169,10 @@ private:
     void FillTree();
     void FillFavourites(HTREEITEM fav);
     void TreeMenu();
+    void StartFavDrag(HTREEITEM h);  // a favorite is dragged to another place among them
+    void MoveFavDrag(POINT p);
+    void DropFav(POINT p);
+    void EndFavDrag();
     void Watch();
     HTREEITEM NetworkNode() const;
     HTREEITEM AddNode(HTREEITEM parent, const std::wstring& label, const std::wstring& path, int icon, bool kids,
@@ -184,6 +190,7 @@ private:
         size_t at = 0;
         DWORD caret = 0;
     } completing_;
+    int dragFav_ = -1, dragSlot_ = -1;  // the favorite being dragged, and the gap it would go into; -1: none
     UINT treeDpi_ = 0;  // the one that the font and the indent of the tree are for
     DropTarget listDrop_, treeDrop_;
     ULONG watch_ = 0;

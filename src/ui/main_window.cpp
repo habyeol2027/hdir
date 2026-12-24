@@ -2163,6 +2163,11 @@ bool MainWindow::PreTranslate(const MSG& m) {
         if (m.wParam == VK_ESCAPE) ReleaseCapture();
         return true;
     }
+    for (Panel* p : Made())
+        if (p->draggingFav()) {
+            if (m.wParam == VK_ESCAPE) ReleaseCapture();
+            return true;
+        }
     if (!IsChild(hwnd_, m.hwnd)) return false;
     wchar_t cls[16];
     GetClassNameW(m.hwnd, cls, 16);

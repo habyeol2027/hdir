@@ -32,8 +32,6 @@ void SaveQuick(Settings& s, const ToolItems& items);
 // A button for something dropped on the toolbar. Documents are opened, programs also get the selected files.
 ToolItem ToolFor(const std::wstring& path, bool folder);
 
-// slot: the gap it goes into, 0 being the one before the first item. false: it stays where it is.
-bool MoveTool(ToolItems& items, size_t from, size_t slot);
 void RemoveTool(ToolItems& items, size_t at);  // and a separator that is left with nothing to separate
 bool RemoveCommand(ToolItems& items, const std::wstring& name);  // false: it was not there
 

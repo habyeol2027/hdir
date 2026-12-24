@@ -110,14 +110,6 @@ ToolItem ToolFor(const std::wstring& path, bool folder) {
     return t;
 }
 
-bool MoveTool(ToolItems& items, size_t from, size_t slot) {
-    if (from >= items.size() || slot > items.size() || slot == from || slot == from + 1) return false;
-    auto b = items.begin();
-    if (slot < from) std::rotate(b + slot, b + from, b + from + 1);
-    else std::rotate(b + from, b + from + 1, b + slot);
-    return true;
-}
-
 bool RemoveCommand(ToolItems& items, const std::wstring& name) {
     bool any = false;
     for (size_t i = 0; i < items.size();) {
