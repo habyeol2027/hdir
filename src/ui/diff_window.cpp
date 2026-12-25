@@ -25,7 +25,7 @@ using namespace core;
 
 namespace {
 
-constexpr UINT WM_DIFFED = WM_APP + 1;
+constexpr UINT WM_DIFFED = WM_APP + 1, WM_TEXT_SIZE = WM_APP + 2;
 enum { D_LEFT = 100, D_RIGHT, D_PICK_L, D_PICK_R, D_GO, D_PREV, D_NEXT, D_SPACE, D_CASE, D_ONLY, D_EDIT, D_SAVE, D_BLANKS };
 
 struct Done { unsigned run; TextComparison c; int cells = 0; };
@@ -182,8 +182,24 @@ public:
     }
     int cursor() const { return cursor_; }
     void Redraw() { InvalidateRect(hwnd_, nullptr, FALSE); }
+    // Of the text, in every text comparison that is open. The line at the top stays there.
+    static void Resize(int size) {
+        size = std::clamp(size, kDiffTextMin, kDiffTextMax);
+        if (size == g.diffText) return;
+        g.diffText = size;
+        EnumThreadWindows(GetCurrentThreadId(), [](HWND top, LPARAM) {
+            EnumChildWindows(top, [](HWND h, LPARAM) {
+                wchar_t cls[16];
+                if (GetClassNameW(h, cls, 16) && !wcscmp(cls, L"HDirDiff")) SendMessageW(h, WM_TEXT_SIZE, 0, 0);
+                return TRUE;
+            }, 0);
+            return TRUE;
+        }, 0);
+    }
     void Restyle() {
+        const int was = charW_;
         Fonts();
+        if (was > 0) left_ = MulDiv(left_, charW_, was);
         Bars();
         Redraw();
         if (hasCaret_) { Caret(false); Caret(true); }  // of another size
@@ -201,12 +217,13 @@ private:
     }
 
     void Fonts() {
-        if (dpi_ != g.dpi) {
+        if (dpi_ != g.dpi || size_ != g.diffText) {
             dpi_ = g.dpi;
+            size_ = g.diffText;
             for (HFONT f : {mono_, wide_}) if (f) DeleteObject(f);
-            mono_ = CreateFontW(-S(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, FIXED_PITCH, L"Consolas");
+            mono_ = CreateFontW(-S(size_), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, FIXED_PITCH, L"Consolas");
             // Consolas has no Korean glyphs; what GDI would take instead is a tiny bitmap font.
-            wide_ = CreateFontW(-S(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Malgun Gothic");
+            wide_ = CreateFontW(-S(size_), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Malgun Gothic");
             HDC dc = GetDC(hwnd_);
             HGDIOBJ o = SelectObject(dc, mono_);
             TEXTMETRICW tm;
@@ -833,7 +850,15 @@ private:
                 if (EditKey(w, ctrl, shift)) return 0;
                 break;
             }
+            case WM_TEXT_SIZE: Restyle(); return 0;
             case WM_MOUSEWHEEL: {
+                if (GET_KEYSTATE_WPARAM(w) & MK_CONTROL) {
+                    zoomWheel_ += GET_WHEEL_DELTA_WPARAM(w);
+                    const int n = zoomWheel_ / WHEEL_DELTA;
+                    zoomWheel_ -= n * WHEEL_DELTA;
+                    Resize(g.diffText + n);
+                    return 0;
+                }
                 if (GET_KEYSTATE_WPARAM(w) & MK_SHIFT) { ScrollSide(left_ - GET_WHEEL_DELTA_WPARAM(w) * charW_ * 8 / WHEEL_DELTA); return 0; }
                 wheel_ += GET_WHEEL_DELTA_WPARAM(w) * 3;
                 int n = wheel_ / WHEEL_DELTA;
@@ -868,6 +893,7 @@ private:
 
     HWND hwnd_ = nullptr;
     HFONT mono_ = nullptr, wide_ = nullptr;
+    int size_ = 0, zoomWheel_ = 0;
     UINT dpi_ = 0;
     int rowH_ = 16, charW_ = 8, gutter_ = 40, cells_ = 0;
     TextComparison c_;
@@ -1119,11 +1145,16 @@ private:
             case 'I': Toggle(case_, D_CASE); return true;
             case 'H': Toggle(blanks_, D_BLANKS); return true;
             case 'W': Command(IDCANCEL); return true;  // as Esc
+            case VK_OEM_PLUS: case VK_ADD: DiffView::Resize(g.diffText + 1); return true;
+            case VK_OEM_MINUS: case VK_SUBTRACT: DiffView::Resize(g.diffText - 1); return true;
+            case VK_NUMPAD0:
+            case '0': DiffView::Resize(kDiffText); return true;
             case '1': Press(pickL_, D_PICK_L); return true;
             case '2': Press(pickR_, D_PICK_R); return true;
         }
         return false;
     }
+    bool ShiftShortcut(WPARAM key) override { return key == VK_OEM_PLUS && Shortcut(key); }  // where + needs Shift
     bool FunctionKey(WPARAM key) override {
         if (key == VK_F2) Toggle(edit_, D_EDIT);
         else if (key == VK_F5) Press(go_, D_GO);

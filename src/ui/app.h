@@ -22,6 +22,8 @@ constexpr int kStyles = 3;
 enum class ThemeMode { System, Light, Dark, DeepBlue, Nord, Forest, Purple, Sepia, Sky };  // the settings hold the number
 constexpr int kThemes = 9;
 
+constexpr int kDiffText = 12, kDiffTextMin = 8, kDiffTextMax = 40;  // as large as the rest of the program, unless changed
+
 struct Favourite { std::wstring label, path; };
 
 // State shared by every window.
@@ -35,6 +37,7 @@ struct App {
     int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
     bool showHidden = false, git = true;
     bool pcNetwork = false;  // "Find on this PC" looks on the network drives too
+    int diffText = kDiffText;         // the text of the text comparison, in 96-DPI pixels
     bool pcCreated = false;    // the date created is shown there
     std::vector<int> pcWidths;  // of the columns there, as in Grid::widths
     bool rightSelects = true;  // a right click marks a file, as in Total Commander; held for a second, it opens the menu

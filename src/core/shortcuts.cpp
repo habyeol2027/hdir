@@ -101,6 +101,7 @@ const ShortcutSheet& TextCompareShortcuts() {
             {Mark(L"Ignore spaces"), L"Ctrl+B"},
             {Mark(L"Ignore case"), L"Ctrl+I"},
             {Mark(L"Show spaces and tabs"), L"Ctrl+H"},
+            {Mark(L"Text size (Ctrl+wheel)"), L"Ctrl++, Ctrl+-, Ctrl+0"},
             {Mark(L"Choose the left file"), L"Ctrl+1"},
             {Mark(L"Choose the right file"), L"Ctrl+2"},
             {Mark(L"Close"), L"Ctrl+W, Esc"}}},

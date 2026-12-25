@@ -811,6 +811,7 @@ const Translation kChineseSimplified[] = {
     {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir 将关闭并使用 {0} 中的设置重新打开。当前设置将被替换。\n您的文件保持不变。服务器密码不在文件中：请在需要时重新输入。"},
     // ui/diff_window.cpp
     {L"Show spaces and tabs", L"显示空格和制表符"},
+    {L"Text size (Ctrl+wheel)", L"文字大小（Ctrl+滚轮）"},
     {L"Show spaces", L"显示空格"},
 };
 const size_t kChineseSimplifiedCount = std::size(kChineseSimplified);
