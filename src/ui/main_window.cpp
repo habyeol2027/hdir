@@ -180,6 +180,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.showHidden = set_.GetInt("showHidden", 0) != 0;
     g.pcNetwork = set_.GetInt("pcSearchNetwork", 0) != 0;
     g.pcCreated = set_.GetInt("pcSearchCreated", 0) != 0;
+    g.diffText = std::clamp(set_.GetInt("compareTextSize", kDiffText), kDiffTextMin, kDiffTextMax);
     g.pcWidths.clear();
     for (int i = 0; i < 5; ++i) g.pcWidths.push_back(std::clamp(set_.GetInt("pcSearchWidth" + std::to_string(i), 0), 0, core::ColumnWidths::kMaxWidth));
     g.density = std::clamp(set_.GetInt("compact", 0), 0, 2);
@@ -391,6 +392,7 @@ void MainWindow::Save() {
     s.SetInt("showHidden", g.showHidden);
     s.SetInt("pcSearchNetwork", g.pcNetwork);
     s.SetInt("pcSearchCreated", g.pcCreated);
+    s.SetInt("compareTextSize", g.diffText);
     for (size_t i = 0; i < g.pcWidths.size(); ++i) s.SetInt("pcSearchWidth" + std::to_string(i), g.pcWidths[i]);
     s.SetInt("compact", g.density);
     s.SetInt("rightClick", g.rightSelects ? 0 : 1);
