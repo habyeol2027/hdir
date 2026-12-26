@@ -358,6 +358,7 @@ const Translation kGerman[] = {
     {L"Thumbnails", L"Miniaturansichten"},
     {L"Show hidden files", L"Versteckte Dateien anzeigen"},
     {L"Show the Git status", L"Git-Status anzeigen"},
+    {L"Expand the folder tree for favorites", L"Ordnerbaum bei Favoriten aufklappen"},
     {L"Row spacing", L"Zeilenabstand"},
     {L"Margins", L"Ränder"},
     {L"Design", L"Design"},

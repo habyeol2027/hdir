@@ -72,7 +72,9 @@ public:
     void CloseTab(int i);
     void CloseOtherTabs(int i);
     void OpenInTab(int item, bool show);  // a folder or an archive of the list
-    void AddTab(const std::wstring& path, bool show);
+    void AddTab(const std::wstring& path, bool show, const std::wstring* fav = nullptr);  // fav: null for that of the open tab
+    void GoFavourite(const std::wstring& path);
+    void SyncTree();  // also after g.favTree changes
     void NextTab(int step);
     void ShowTab(int i) { if (i >= 0 && i < (int)tabs_.size()) SwitchTab(i); }
     int activeTab() const { return tab_; }
@@ -114,6 +116,7 @@ private:
         int icon = -1;
         std::wstring iconOf;  // the path that the icon was asked for
         bool parked = false;
+        std::wstring fav;  // the favorite it was opened from. The sidebar stays on that while the tab is in it.
     };
     struct Node {
         unsigned id;
@@ -182,7 +185,6 @@ private:
     void LoadNode(HTREEITEM h, bool expand);
     void OnTreeLoaded(std::unique_ptr<TreeLoaded> r);
     void MergeNode(HTREEITEM h, const core::ListResult& r);
-    void SyncTree();
 
     HWND hwnd_ = nullptr, tree_ = nullptr, edit_ = nullptr, filter_ = nullptr;
     struct Completing {  // the names that Tab goes through, while the text is the one it left

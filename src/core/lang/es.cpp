@@ -358,6 +358,7 @@ const Translation kSpanish[] = {
     {L"Thumbnails", L"Miniaturas"},
     {L"Show hidden files", L"Mostrar archivos ocultos"},
     {L"Show the Git status", L"Mostrar el estado de Git"},
+    {L"Expand the folder tree for favorites", L"Expandir el árbol de carpetas al abrir un favorito"},
     {L"Row spacing", L"Espaciado de filas"},
     {L"Margins", L"Márgenes"},
     {L"Design", L"Diseño"},

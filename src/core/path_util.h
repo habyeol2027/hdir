@@ -49,6 +49,7 @@ private:
     std::set<std::wstring> low_;
 };
 // Leaves out repeated paths and those inside a folder that is in the list itself.
+bool IsWithin(const std::wstring& path, const std::wstring& folder);  // by the names alone; also for the folder itself
 std::vector<std::wstring> WithoutNested(const std::vector<std::wstring>& paths);
 
 struct Crumb { std::wstring label, path; };

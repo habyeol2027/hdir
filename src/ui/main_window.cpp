@@ -33,7 +33,7 @@ enum Cmd {
     C_BACK = 100, C_FWD, C_REFRESH, C_MENU, C_SEARCH,
     C_VIEW, C_EDIT, C_COPY, C_MOVE, C_NEWDIR, C_DELETE,
     C_SWITCH, C_UP, C_ROOT, C_PATH, C_SIDEBAR, C_SWAP, C_HIDDEN, C_ROWS, C_ROWS_LAST = C_ROWS + 2,  // in the order of g.density
-    C_MARGINS, C_MARGINS_LAST = C_MARGINS + 2, C_RIGHT_SELECTS, C_RIGHT_MENU, C_STYLE, C_STYLE_LAST = C_STYLE + kStyles - 1,  // in the order of Style
+    C_MARGINS, C_MARGINS_LAST = C_MARGINS + 2, C_RIGHT_SELECTS, C_RIGHT_MENU, C_FAV_TREE, C_STYLE, C_STYLE_LAST = C_STYLE + kStyles - 1,  // in the order of Style
     C_TAB_NEW, C_TAB_CLOSE, C_TAB_NEXT, C_TAB_PREV, C_DRIVE_L, C_DRIVE_R,
     C_SORT_NAME, C_SORT_EXT, C_SORT_DATE, C_SORT_SIZE,
     C_THEME_SYS, C_THEME_LAST = C_THEME_SYS + kThemes - 1,  // in the order of ThemeMode
@@ -116,6 +116,7 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_PREVIEW_TWO, Mark(L"Two previews with four panels"), L""},
     {C_RIGHT_SELECTS, Mark(L"Right click selects, holding it opens the menu"), L""},
     {C_RIGHT_MENU, Mark(L"Right click opens the menu"), L""},
+    {C_FAV_TREE, Mark(L"Expand the folder tree for favorites"), L""},
     {C_STYLE, Mark(L"Standard design"), L""},
     {C_STYLE + 1, Mark(L"Clear lines design"), L""},
     {C_STYLE + 2, Mark(L"Classic design"), L""},
@@ -136,7 +137,7 @@ static const struct { Msg title; wchar_t key; std::vector<int> ids; } kGroups[] 
     {Mark(L"Edit"), L'E', {C_UNDO, 0, C_CLIP_CUT, C_CLIP_COPY, C_PASTE, C_COPY_PATH, 0, C_SELECT, C_DESELECT, C_INVERT}},
     {Mark(L"View"), L'V', {C_QUICK, C_PREVIEW_BESIDE, C_QUAD, C_SWAP, C_SWAP_ROWS, 0, C_THUMBS, C_HIDDEN, C_GIT, C_FILTER, 0, C_ROWS, C_MARGINS}},
     {Mark(L"Tools"), L'T', {C_SEARCH, C_PC_SEARCH, C_COMPARE, C_DIFF, C_HASH, 0, C_USAGE, C_DIR_SIZES, 0, C_TERMINAL, C_SERVERS}},
-    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_STYLE, C_LANG_SYS, 0, C_RIGHT_SELECTS, 0, C_TOOLBAR, C_EDITOR, 0, C_EXPORT, C_IMPORT, C_PC_CLEAR, C_RESET}},
+    {Mark(L"Settings"), L'S', {C_THEME_SYS, C_STYLE, C_LANG_SYS, 0, C_RIGHT_SELECTS, C_FAV_TREE, 0, C_TOOLBAR, C_EDITOR, 0, C_EXPORT, C_IMPORT, C_PC_CLEAR, C_RESET}},
 };
 static const int kUngrouped[] = {C_RECENT, C_FAVS};  // below the groups
 static const int kAsking[] = {C_NEWFILE, C_NEWDIR, C_COPY, C_MOVE, C_MULTI_RENAME, C_PACK, C_UNPACK, C_SELECT, C_DESELECT,  // open a window first
@@ -199,6 +200,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
         for (std::string panel : kPanelKeys) if (set_.Has(key) && !set_.Has(panel + key)) set_.Set(panel + key, set_.Get(key));
     editor_ = set_.Get("editor");
     g.git = set_.GetInt("git", 1) != 0;
+    g.favTree = set_.GetInt("favTree", 0) != 0;
     toolbar_.visible = set_.GetInt("toolbar", 1) != 0;
     toolbar_.items = LoadTools(set_);
     const bool saved = set_.Has("tools");  // by an earlier version, perhaps one that always showed them all
@@ -407,6 +409,7 @@ void MainWindow::Save() {
     s.SetInt("previewRows", grid_.previewRows);
     s.SetInt("previewTwo", grid_.previewTwo);
     s.SetInt("git", g.git);
+    s.SetInt("favTree", g.favTree);
     s.SetInt("toolbar", toolbar_.visible);
     SaveTools(s, toolbar_.items);
     for (size_t i = 0; i < std::size(kMoves); ++i) s.SetInt(kMoves[i].key, toolbar_.fixed[i].shown);
@@ -949,6 +952,10 @@ void MainWindow::Command(int id) {
                 Layout();
             }
             break;
+        case C_FAV_TREE:
+            g.favTree = !g.favTree;
+            for (Panel* q : Made()) q->SyncTree();
+            break;
         case C_GIT:
             g.git = !g.git;
             for (Panel* q : Shown()) q->StartGit();
@@ -1063,6 +1070,7 @@ bool MainWindow::IsOn(int id) {
         case C_THUMBS: return cur().thumbs();
         case C_HIDDEN: return g.showHidden;
         case C_GIT: return g.git;
+        case C_FAV_TREE: return g.favTree;
         case C_TOOLBAR: return toolbar_.visible;
     }
     return false;
@@ -1682,7 +1690,7 @@ void MainWindow::Usage() {
 
 void MainWindow::FindBox() {
     std::vector<PaletteItem> v;
-    for (auto& f : g.favs) v.push_back({Tr(L"Favorite"), f.label, f.path, [this, p = f.path] { cur().Go(p); }});
+    for (auto& f : g.favs) v.push_back({Tr(L"Favorite"), f.label, f.path, [this, p = f.path] { cur().GoFavourite(p); }});
     for (auto& f : g.recent)
         if (!SamePath(f, cur().path())) v.push_back({Tr(L"Recent"), LeafName(f), f, [this, f] { cur().Go(f); }});
     std::wstring here = cur().path();

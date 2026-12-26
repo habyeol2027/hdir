@@ -358,6 +358,7 @@ const Translation kChineseSimplified[] = {
     {L"Thumbnails", L"缩略图"},
     {L"Show hidden files", L"显示隐藏的文件"},
     {L"Show the Git status", L"显示 Git 状态"},
+    {L"Expand the folder tree for favorites", L"打开收藏夹时展开文件夹树"},
     {L"Row spacing", L"行间距"},
     {L"Margins", L"边距"},
     {L"Design", L"外观"},

@@ -12,7 +12,7 @@ It runs on 64-bit Windows 10 and 11.
 
 **Files and folders**
 - Two panels, or four, each with tabs, a sidebar, and columns that can be turned on, off and resized
-- "This PC" and "Favorites" in the sidebar open as lists of the drives and of your favorite folders
+- "This PC" and "Favorites" in the sidebar open as lists of the drives and of your favorite folders. Opening a favorite leaves the folder tree as it is, unless you choose otherwise in Settings
 - Copy, move, rename and delete in the background, with undo (`Ctrl+Z`)
 - Rename many files at once, with counters, dates and regular expressions, and see the result first
 - Quick filter, favorites, recent folders, thumbnails, and the Git status of files (needs Git)

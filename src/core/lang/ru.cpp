@@ -358,6 +358,7 @@ const Translation kRussian[] = {
     {L"Thumbnails", L"Эскизы"},
     {L"Show hidden files", L"Показывать скрытые файлы"},
     {L"Show the Git status", L"Показывать состояние Git"},
+    {L"Expand the folder tree for favorites", L"Раскрывать дерево папок для избранного"},
     {L"Row spacing", L"Интервал между строками"},
     {L"Margins", L"Поля"},
     {L"Design", L"Оформление"},
