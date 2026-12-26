@@ -52,7 +52,7 @@ public:
     void Reload();  // as the user asked for it: connects again as well
     // A folder on a server is read only when the user opens it, never by itself at the start of the program.
     bool remote() const { return core::IsRemote(path()); }
-    bool networkPlace() const { return core::IsNetworkPlace(path()); }  // a list of computers or of shared folders
+    bool place() const { return core::IsPlace(path()); }  // a list of computers, shared folders, drives or favorites: nothing can be changed
     bool parked() const { return tab().parked; }  // it was not read, or the connection is gone
     void Disconnected(const std::wstring& base);  // the user wants no more connection to that server
     bool CanBack() const { return !tab().back.empty(); }

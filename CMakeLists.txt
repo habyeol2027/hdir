@@ -25,7 +25,7 @@ target_compile_options(zlib_static PRIVATE -w)
 
 # Engine: no window code here, so it can be tested without the UI.
 add_library(hdir_core STATIC
-  src/core/dir_listing.cpp src/core/network.cpp src/core/path_util.cpp src/core/settings.cpp
+  src/core/dir_listing.cpp src/core/network.cpp src/core/path_util.cpp src/core/places.cpp src/core/settings.cpp
   src/core/file_ops.cpp src/core/recycle.cpp
   src/core/remote.cpp src/core/net.cpp src/core/ftp.cpp src/core/sftp.cpp src/core/remote_ops.cpp
   src/core/filter.cpp src/core/text_file.cpp

@@ -22,6 +22,10 @@ std::wstring RemotePart(const std::wstring& path);     // "/folder/file"; "" for
 // Above the shared folders: kNetwork has the computers and "\\server" its shared folders. Both can only be looked at.
 inline constexpr wchar_t kNetwork[] = L"\\\\";
 bool IsNetworkPlace(const std::wstring& path);
+// Lists that HDir makes itself: the drives, and the favorites. No file can have such a name.
+inline constexpr wchar_t kThisPc[] = L"::pc", kFavorites[] = L"::favorites";
+bool IsOwnPlace(const std::wstring& path);
+inline bool IsPlace(const std::wstring& path) { return IsOwnPlace(path) || IsNetworkPlace(path); }  // nothing can be changed there
 
 bool IsRoot(const std::wstring& path);                 // "C:\" or "\\server\share"
 std::wstring ParentPath(const std::wstring& path);     // a root is its own parent

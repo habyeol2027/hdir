@@ -15,7 +15,7 @@ struct Entry {
     FILETIME ctime{};  // when it was created; zero where that is not known, as on a server
     DWORD attr = 0;
     bool marked = false;
-    enum Place : unsigned char { Folder, Computer, Share } place = Folder;  // the last two only in the network
+    enum Place : unsigned char { Folder, Computer, Share, Own } place = Folder;  // Computer and Share: in the network. Own: see core/places.h
     enum Sizing : unsigned char { Unknown, Counting, Known } sizing = Unknown;  // of a folder: whether size holds
                                                                                // all that is in it
 

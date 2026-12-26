@@ -220,6 +220,8 @@ const Translation kRussian[] = {
     {L"Date modified", L"Дата изменения"},
     {L"No computers were found.\n\nWindows finds them only while network discovery is turned on. A computer that you know can be opened by its name in the path bar, for example \\\\name", L"Компьютеры не найдены.\n\nWindows находит их, только когда включено сетевое обнаружение. Известный вам компьютер можно открыть по имени в строке пути, например \\\\имя"},
     {L"This is only a list of computers and shared folders. Open a shared folder first.", L"Это только список компьютеров и общих папок. Сначала откройте общую папку."},
+    {L"This is only a list of places. Open a folder first.", L"Это только список мест. Сначала откройте папку."},
+    {L"There are no favorites yet.\n\nThe star at the end of the path bar adds the open folder.", L"Избранного пока нет.\n\nЗвёздочка в конце строки пути добавляет открытую папку."},
     {L"Reading…", L"Чтение…"},
     {L"Nothing matches the filter.", L"Ничто не соответствует фильтру."},
     {L"This folder is empty.", L"Эта папка пуста."},

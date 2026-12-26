@@ -12,6 +12,7 @@
 #include "core/move_item.h"
 #include "core/network.h"
 #include "core/path_complete.h"
+#include "core/places.h"
 #include "core/tab_widths.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
@@ -35,6 +36,7 @@ struct Panel::Loaded {
     bool refresh;
     ListResult r;
     std::wstring zip, inner;
+    core::Labels labels;
     std::wstring Why() const { return r.note.empty() ? ErrorText(r.error) : r.note; }
 };
 struct Panel::GitDone { unsigned gen; GitInfo info; };
@@ -54,6 +56,9 @@ static void RunAsync(HWND target, UINT msg, F work) {
         if (!PostMessageW(target, msg, 0, (LPARAM)p)) delete p;
     }).detach();
 }
+
+static bool OnLocalDisk(const std::wstring& path);
+static int PlainIcon(const std::wstring& path);
 
 void Panel::Create(HWND parent) {
     static ATOM cls = [] {
@@ -184,9 +189,13 @@ void Panel::StartLoad(const std::wstring& path, const std::wstring& focus, Hist 
         list_.note.clear();
         SetTimer(hwnd_, TIMER_LOADING, 250, nullptr);
     }
+    std::vector<NamedPlace> favs;
+    if (path == kFavorites) for (auto& f : g.favs) favs.push_back({f.label, f.path});
     RunAsync<Loaded>(hwnd_, WM_LOADED, [=] {
-        Loaded o{gen, path, focus, h, refresh, {}, L"", L""};
-        if (IsRemote(path)) {
+        Loaded o{gen, path, focus, h, refresh, {}, L"", L"", {}};
+        if (IsOwnPlace(path)) {
+            o.r = ListPlaces(path == kThisPc ? Drives() : favs, o.labels);
+        } else if (IsRemote(path)) {
             o.r = ListRemote(path, {hidden, false}, cancel.get(), o.path);
         } else if (SplitArchive(path, o.zip, o.inner)) {
             if (auto z = OpenZip(o.zip, &o.r.error, cancel.get())) {
@@ -286,11 +295,21 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     list_.note.clear();
     archive_ = r->zip;
     inner_ = r->inner;
-    if (!r->refresh) { CloseFilter(); Watch(); StopMeasuring(); PushRecent(g.recent, r->path, 30); }
+    if (!r->refresh) { CloseFilter(); Watch(); StopMeasuring(); if (!IsOwnPlace(r->path)) PushRecent(g.recent, r->path, 30); }
     if (!r->refresh) Layout();  // first, so the list knows its height when it places the cursor
     list_.sort = t.sort;
     if (t.path == kNetwork && r->r.entries.empty()) NoComputers();
-    list_.folder = inArchive() || remote() || networkPlace() ? L"" : t.path;
+    if (t.path == kFavorites && r->r.entries.empty()) list_.note = Tr(L"There are no favorites yet.\n\nThe star at the end of the path bar adds the open folder.");
+    list_.looks.clear();
+    Names icons;
+    for (auto& [p, label] : r->labels) {
+        auto known = ownIcons_.find(p);
+        const bool local = OnLocalDisk(p);
+        list_.looks[p] = {label, known != ownIcons_.end() ? known->second : PlainIcon(p)};
+        if (known == ownIcons_.end() && local) icons.push_back(p);
+    }
+    AskIcons(icons);
+    list_.folder = inArchive() || remote() || place() ? L"" : t.path;
     list_.SetThumbs(t.thumb);
     if (t.path == kNetwork && tree_)  // the sidebar shows the same computers
         if (Node* n = NodeOf(NetworkNode()); n && n->loaded) MergeNode(NetworkNode(), r->r);
@@ -355,13 +374,13 @@ void Panel::Disconnected(const std::wstring& base) {
 }
 
 bool Panel::Watched(const std::wstring& p) {
-    return !IsRemote(p) && p.rfind(L"\\\\", 0) != 0 && GetDriveTypeW((p.substr(0, 2) + L"\\").c_str()) != DRIVE_REMOTE;
+    return !IsRemote(p) && !IsPlace(p) && p.rfind(L"\\\\", 0) != 0 && GetDriveTypeW((p.substr(0, 2) + L"\\").c_str()) != DRIVE_REMOTE;
 }
 
 void Panel::StartGit() {
     if (gitCancel_) *gitCancel_ = true;
     unsigned gen = ++gitGen_;
-    if (!g.git || inArchive() || remote() || path().rfind(L"\\\\", 0) == 0) {
+    if (!g.git || inArchive() || remote() || place() || path().rfind(L"\\\\", 0) == 0) {
         git_ = {};
         list_.SetMarks({}, false);
         return;
@@ -373,7 +392,8 @@ void Panel::StartGit() {
 // ---- Folder sizes ----
 
 void Panel::MeasureFolders(const std::vector<std::wstring>& names) {
-    if (remote() || networkPlace()) return ShowStatus(Tr(L"The sizes of folders on a server cannot be calculated."));
+    if (IsOwnPlace(path())) return ShowStatus(Tr(L"This is only a list of places. Open a folder first."));
+    if (remote() || place()) return ShowStatus(Tr(L"The sizes of folders on a server cannot be calculated."));
     bool idle = toMeasure_.empty();
     for (auto& n : names) {
         if (std::find(toMeasure_.begin(), toMeasure_.end(), n) != toMeasure_.end()) continue;
@@ -692,6 +712,16 @@ static bool OnLocalDisk(const std::wstring& path) {
     return !IsRemote(path) && path.rfind(L"\\\\", 0) != 0 && GetDriveTypeW((path.substr(0, 2) + L"\\").c_str()) == DRIVE_FIXED;
 }
 
+static int PlainDriveIcon(UINT type) {
+    return StockIcon(type == DRIVE_REMOTE ? SIID_DRIVENET : type == DRIVE_REMOVABLE ? SIID_DRIVEREMOVE : type == DRIVE_CDROM ? SIID_DRIVECD : SIID_DRIVEFIXED);
+}
+// Of a drive or a folder, until its own is known.
+static int PlainIcon(const std::wstring& path) {
+    Entry folder;
+    folder.attr = FILE_ATTRIBUTE_DIRECTORY;
+    return path.size() == 3 && path[1] == L':' ? PlainDriveIcon(GetDriveTypeW(path.c_str())) : IconFor(folder);
+}
+
 // The first icon takes Windows a tenth of a second, so they follow later, for a fast start of the program.
 void Panel::AskIcons(Names paths) {
     if (paths.empty()) return;
@@ -712,7 +742,9 @@ void Panel::AskTabIcons() {
         t.iconOf = t.path;
         t.icon = folder;
         if (!OnLocalDisk(t.path)) {
-            if (IsNetworkPlace(t.path)) t.icon = StockIcon(t.path == kNetwork ? SIID_MYNETWORK : SIID_DESKTOPPC);
+            if (t.path == kThisPc) t.icon = StockIcon(SIID_DESKTOPPC);
+            else if (IsOwnPlace(t.path)) continue;
+            else if (IsNetworkPlace(t.path)) t.icon = StockIcon(t.path == kNetwork ? SIID_MYNETWORK : SIID_DESKTOPPC);
             else if (IsRemote(t.path) || IsRoot(t.path)) t.icon = StockIcon(SIID_DRIVENET);
             continue;
         }
@@ -729,7 +761,7 @@ void Panel::EditPath() {
     GetClientRect(hwnd_, &c);
     int x = (int)btns_.Find(ID_DRIVE)->rc.right + S(8), y = TabsH() + Pad() + (BarSize(28) - S(19)) / 2;
     c.right = btns_.Find(ID_VIEW)->rc.left;
-    edit_ = CreateWindowExW(0, L"EDIT", path().c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, x, y,
+    edit_ = CreateWindowExW(0, L"EDIT", IsOwnPlace(path()) ? L"" : path().c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, x, y,
                             (int)c.right - x - S(8), S(19), hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(edit_, WM_SETFONT, (WPARAM)g.font, 0);
     SetWindowSubclass(edit_, EditProc, 1, (DWORD_PTR)this);
@@ -754,8 +786,9 @@ void Panel::EndEdit(bool go) {
 // As in the Explorer, a name that is no folder can be that of a program.
 void Panel::GoOrRun(const std::wstring& typed) {
     if (typed == path()) return Go(typed);
+    if (IsOwnPlace(path()) && typed.find_first_not_of(L' ') == std::wstring::npos) return;  // the field starts empty there
     const std::wstring to = NormalizePath(typed, path());
-    if (IsNetworkPlace(to)) return Go(to);
+    if (IsPlace(to)) return Go(to);
     const bool local = !remote() && !inArchive();
     core::CommandLine c;
     if (IsRemote(to) || !local) {  // only what the list shows is known to be a folder there
@@ -766,7 +799,7 @@ void Panel::GoOrRun(const std::wstring& typed) {
         DWORD a = GetFileAttributesW(ToApiPath(to).c_str());
         if (a != INVALID_FILE_ATTRIBUTES && ((a & FILE_ATTRIBUTE_DIRECTORY) || IsArchiveName(to))) return Go(to);
     }
-    if (onRun && FindCommand(typed, local ? path() : L"", c)) return onRun(c);
+    if (onRun && FindCommand(typed, local && !place() ? path() : L"", c)) return onRun(c);
     Go(to);
 }
 
@@ -897,6 +930,7 @@ LRESULT CALLBACK Panel::TreeProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, D
 // ---- Favourites ----
 
 void Panel::ToggleFavourite(const std::wstring& p) {
+    if (IsOwnPlace(p)) return;
     auto i = std::find_if(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, p); });
     if (i != g.favs.end()) {
         ShowStatus(Tr(L"Removed from the favorites: {0}", i->label));
@@ -917,6 +951,7 @@ void Panel::FavouritesChanged() {
         SyncTree();
     }
     Layout();
+    if (IsOwnPlace(path())) Refresh();  // the list shows them as well
 }
 
 static std::wstring MenuText(std::wstring s) {
@@ -937,7 +972,7 @@ void Panel::FavouritesMenu(const RECT* button) {
         AppendMenuW(m, MF_STRING, i + 1, ((i < 9 ? L"&" + std::to_wstring(i + 1) + L"  " : L"    ") + MenuText(g.favs[i].label) + L"\t" + MenuText(ShortPath(g.favs[i].path))).c_str());
     if (!g.favs.empty()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
-    AppendMenuW(m, MF_STRING, 1000, fav ? Tr(L"&Remove the open folder from the favorites") : Tr(L"&Add the open folder to the favorites"));
+    AppendMenuW(m, MF_STRING | (IsOwnPlace(path()) ? MF_GRAYED : 0), 1000, fav ? Tr(L"&Remove the open folder from the favorites") : Tr(L"&Add the open folder to the favorites"));
     const RECT head{S(5), HeadH() - S(2), S(5), HeadH() - S(2)};
     int id = button ? ButtonMenu(m, hwnd_, g.main, *button) : ButtonMenu(m, hwnd_, hwnd_, head);
     DestroyMenu(m);
@@ -1092,10 +1127,6 @@ void Panel::EndFavDrag() {
 
 static std::wstring DriveRoot(int i) { return std::wstring(1, (wchar_t)(L'A' + i)) + L":\\"; }
 
-static int PlainDriveIcon(UINT type) {
-    return StockIcon(type == DRIVE_REMOTE ? SIID_DRIVENET : type == DRIVE_REMOVABLE ? SIID_DRIVEREMOVE : type == DRIVE_CDROM ? SIID_DRIVECD : SIID_DRIVEFIXED);
-}
-
 void Panel::DriveMenu() {
     std::vector<HBITMAP> pictures;
     HMENU menu = CreatePopupMenu();
@@ -1116,20 +1147,10 @@ void Panel::DriveMenu() {
         if (!(mask & (1u << i))) continue;
         std::wstring root = DriveRoot(i), label = L"&" + root.substr(0, 2);
         const UINT type = GetDriveTypeW(root.c_str());
-        switch (type) {
-            case DRIVE_FIXED: {  // only local disks are queried: others can block while offline
-                wchar_t vol[64] = L"";
-                ULARGE_INTEGER avail{};
-                GetVolumeInformationW(root.c_str(), vol, 64, nullptr, nullptr, nullptr, nullptr, 0);
-                label += std::wstring(L"  ") + (*vol ? vol : Tr(L"Local disk"));
-                if (GetDiskFreeSpaceExW(root.c_str(), &avail, nullptr, nullptr))
-                    label += L"\t" + Tr(L"{0} free", FormatSize(avail.QuadPart));
-                break;
-            }
-            case DRIVE_REMOTE: label += std::wstring(L"  ") + Tr(L"Network"); break;
-            case DRIVE_REMOVABLE: label += std::wstring(L"  ") + Tr(L"Removable"); break;
-            case DRIVE_CDROM: label += L"  CD/DVD"; break;
-        }
+        if (std::wstring name = DriveName(root); !name.empty()) label += L"  " + name;
+        // Only local disks are asked: others can block while offline.
+        if (ULARGE_INTEGER avail{}; type == DRIVE_FIXED && GetDiskFreeSpaceExW(root.c_str(), &avail, nullptr, nullptr))
+            label += L"\t" + Tr(L"{0} free", FormatSize(avail.QuadPart));
         bool cur = !path().empty() && !remote() && path()[0] == root[0];
         int icon = type == DRIVE_FIXED ? OwnIcon(root) : -1;
         add((size_t)i + 1, label, icon < 0 ? PlainDriveIcon(type) : icon, cur);
@@ -1192,7 +1213,7 @@ void Panel::Layout() {
     bool unc = path().rfind(L"\\\\", 0) == 0;
     std::wstring scheme = path().substr(0, path().find(L':'));
     CharUpperW(scheme.data());
-    drive->text = (remote() ? scheme : unc ? std::wstring(L"UNC") : path().substr(0, 2)) + L"  ▾";
+    drive->text = (IsOwnPlace(path()) ? std::wstring(L"PC") : remote() ? scheme : unc ? std::wstring(L"UNC") : path().substr(0, 2)) + L"  ▾";
     drive->rc = {side->rc.right + S(4), y0, side->rc.right + S(4) + BarSize(52), y1};
     Button *star = btns_.Find(ID_STAR), *filter = btns_.Find(ID_FILTER);
     star->rc = {W - S(5) - bw, y0, W - S(5), y1};
@@ -1202,6 +1223,7 @@ void Panel::Layout() {
     view->rc = {filter->rc.left - S(2) - bw, y0, filter->rc.left - S(2), y1};
     view->checked = thumbs();
     bool fav = std::any_of(g.favs.begin(), g.favs.end(), [&](auto& f) { return SamePath(f.path, path()); });
+    star->enabled = !IsOwnPlace(path());
     star->glyph = fav ? 0xE735 : 0xE734;
     star->tint = !fav ? CLR_INVALID : g.th.dark ? RGB(255, 200, 61) : RGB(242, 169, 0);  // yellow, a deeper one on light ground
     star->tip = fav ? Tr(L"Remove from the favorites") : Tr(L"Add to the favorites");
@@ -1463,6 +1485,11 @@ void Panel::SyncTree() {
     if (!sidebar_ || !tree_) return;
     HTREEITEM pc = TreeView_GetNextSibling(tree_, TreeView_GetRoot(tree_));
     const HTREEITEM net = NetworkNode();
+    if (IsOwnPlace(path())) {
+        TreeView_SelectItem(tree_, path() == kThisPc ? pc : TreeView_GetRoot(tree_));
+        TreeView_EnsureVisible(tree_, TreeView_GetSelection(tree_));
+        return;
+    }
     HTREEITEM cur = path().rfind(kNetwork, 0) == 0 ? net : nullptr;
     for (HTREEITEM h = TreeView_GetChild(tree_, pc); h; h = TreeView_GetNextSibling(tree_, h))
         if (Node* n = NodeOf(h); n && SamePath(n->path.substr(0, 2), path().substr(0, 2))) cur = h;
@@ -1545,6 +1572,8 @@ LRESULT Panel::Notify(NMHDR* n) {
             }
             Node* d = NodeOf(h);
             if (d && !d->path.empty()) Go(d->path);
+            else if (h && h == TreeView_GetRoot(tree_)) Go(kFavorites);
+            else if (h && h == TreeView_GetNextSibling(tree_, TreeView_GetRoot(tree_))) Go(kThisPc);
             return n->code == NM_RETURN;
         }
         case TVN_BEGINDRAGW: StartFavDrag(((NMTREEVIEWW*)n)->itemNew.hItem); return 0;
@@ -1725,6 +1754,10 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             if (d->icon < 0) return 0;
             for (auto& t : tabs_) if (t.path == d->path) t.icon = d->icon;
             ownIcons_[d->path] = d->icon;
+            if (auto look = list_.looks.find(d->path); look != list_.looks.end()) {
+                look->second.icon = d->icon;
+                InvalidateRect(list_.hwnd(), nullptr, FALSE);
+            }
             HTREEITEM fav = tree_ ? TreeView_GetRoot(tree_) : nullptr, pc = fav ? TreeView_GetNextSibling(tree_, fav) : nullptr;
             for (HTREEITEM top : {fav, pc})
                 for (HTREEITEM i = top ? TreeView_GetChild(tree_, top) : nullptr; i; i = TreeView_GetNextSibling(tree_, i)) {

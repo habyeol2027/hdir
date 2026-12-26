@@ -220,6 +220,8 @@ const Translation kGerman[] = {
     {L"Date modified", L"Änderungsdatum"},
     {L"No computers were found.\n\nWindows finds them only while network discovery is turned on. A computer that you know can be opened by its name in the path bar, for example \\\\name", L"Es wurden keine Computer gefunden.\n\nWindows findet sie nur, wenn die Netzwerkerkennung eingeschaltet ist. Einen Computer, den Sie kennen, können Sie mit seinem Namen in der Pfadleiste öffnen, zum Beispiel \\\\Name"},
     {L"This is only a list of computers and shared folders. Open a shared folder first.", L"Dies ist nur eine Liste von Computern und freigegebenen Ordnern. Öffnen Sie zuerst einen freigegebenen Ordner."},
+    {L"This is only a list of places. Open a folder first.", L"Dies ist nur eine Liste von Orten. Öffnen Sie zuerst einen Ordner."},
+    {L"There are no favorites yet.\n\nThe star at the end of the path bar adds the open folder.", L"Es gibt noch keine Favoriten.\n\nDer Stern am Ende der Pfadleiste fügt den geöffneten Ordner hinzu."},
     {L"Reading…", L"Wird gelesen…"},
     {L"Nothing matches the filter.", L"Nichts entspricht dem Filter."},
     {L"This folder is empty.", L"Dieser Ordner ist leer."},

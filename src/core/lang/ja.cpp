@@ -220,6 +220,8 @@ const Translation kJapanese[] = {
     {L"Date modified", L"更新日時"},
     {L"No computers were found.\n\nWindows finds them only while network discovery is turned on. A computer that you know can be opened by its name in the path bar, for example \\\\name", L"コンピューターが見つかりません。\n\nWindows のネットワーク探索が有効なときだけ表示されます。名前がわかっているコンピューターは、パスバーに \\\\名前 と入力して開けます。"},
     {L"This is only a list of computers and shared folders. Open a shared folder first.", L"ここはコンピューターと共有フォルダーの一覧です。先に共有フォルダーを開いてください。"},
+    {L"This is only a list of places. Open a folder first.", L"これは場所の一覧です。先にフォルダーを開いてください。"},
+    {L"There are no favorites yet.\n\nThe star at the end of the path bar adds the open folder.", L"お気に入りはまだありません。\n\nパスバーの右端にある星で、開いているフォルダーを追加できます。"},
     {L"Reading…", L"読み込んでいます…"},
     {L"Nothing matches the filter.", L"フィルターに一致する項目がありません。"},
     {L"This folder is empty.", L"このフォルダーは空です。"},
