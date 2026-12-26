@@ -1455,6 +1455,35 @@ void Panel::RefreshTree(const std::vector<std::wstring>& dirs) {
     }
 }
 
+// A drive that stays keeps its node, with the folders opened in it.
+void Panel::SyncDrives() {
+    if (!tree_) return;
+    HTREEITEM pc = TreeView_GetNextSibling(tree_, TreeView_GetRoot(tree_)), prev = TVI_FIRST, at = TreeView_GetChild(tree_, pc);
+    const DWORD mask = GetLogicalDrives();
+    Names own;
+    bool changed = false;
+    for (int i = 0; i < 26; ++i) {  // both are in the order of the letters
+        const std::wstring root = DriveRoot(i);
+        const bool shown = at && NodeOf(at)->path == root, there = mask >> i & 1;
+        HTREEITEM next = shown ? TreeView_GetNextSibling(tree_, at) : at;
+        if (shown && there) prev = at;
+        else if (shown) {
+            TreeView_DeleteItem(tree_, at);
+            ownIcons_.erase(root);  // the next drive with this letter can be another one
+            changed = true;
+        } else if (there) {
+            const UINT type = GetDriveTypeW(root.c_str());
+            if (type == DRIVE_FIXED) own.push_back(root);
+            prev = AddNode(pc, root.substr(0, 2), root, PlainDriveIcon(type), true, prev);
+            changed = true;
+        }
+        at = next;
+    }
+    if (!changed) return;
+    AskIcons(own);
+    SyncTree();
+}
+
 // Adds and removes only what changed, so that expanded folders stay expanded.
 void Panel::MergeNode(HTREEITEM h, const ListResult& r) {
     std::wstring base = NodeOf(h)->path;

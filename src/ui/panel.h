@@ -80,6 +80,7 @@ public:
 
     void ToggleSidebar();
     void RefreshTree(const std::vector<std::wstring>& changedDirs);
+    void SyncDrives();  // the sidebar shows the drives there are now; does nothing if they are the same
     void EditPath();
     void DriveMenu();
     void FavouritesMenu(const RECT* button = nullptr);  // of the main window, to open below; else at the top of the panel

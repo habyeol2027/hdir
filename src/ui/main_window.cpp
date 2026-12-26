@@ -1,6 +1,7 @@
 #include "ui/main_window.h"
 
 #include <commdlg.h>
+#include <dbt.h>
 #include <psapi.h>
 #include <shlobj.h>
 #include <windowsx.h>
@@ -49,7 +50,7 @@ enum Cmd {
     C_PREVIEW_BESIDE, C_PREVIEW_BELOW, C_PREVIEW_TWO
 };
 constexpr UINT WM_APP_REMOTE = WM_APP + 4;  // sent by worker threads; LPARAM is a RemoteAsk
-enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS };
+enum { TIMER_MESSAGE = 1, TIMER_PROGRESS, TIMER_QUICK, TIMER_ICONS, TIMER_DRIVES };
 
 // Names and shortcuts for the toolbar and for the menus.
 static const struct { int id; Msg title, keys; } kCommands[] = {
@@ -862,7 +863,7 @@ void MainWindow::Command(int id) {
     switch (id) {
         case C_BACK: p.Back(); break;
         case C_FWD: p.Forward(); break;
-        case C_REFRESH: RetryThumbs(); p.Reload(); break;
+        case C_REFRESH: RetryThumbs(); p.Reload(); for (Panel* q : Made()) q->SyncDrives(); break;
         case C_THUMBS: p.ToggleThumbs(); break;
         case C_UP: p.GoUp(); break;
         case C_ROOT: p.GoRoot(); break;
@@ -2366,6 +2367,11 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             if (ready_) Restyle(was);
             return 0;
         }
+        case WM_DEVICECHANGE:
+            // A moment later, as a disk with several volumes tells of each.
+            if ((w == DBT_DEVICEARRIVAL || w == DBT_DEVICEREMOVECOMPLETE) && ready_ && l && ((DEV_BROADCAST_HDR*)l)->dbch_devicetype == DBT_DEVTYP_VOLUME)
+                SetTimer(hwnd_, TIMER_DRIVES, 500, nullptr);
+            return TRUE;
         case WM_SETTINGCHANGE:
             if (l && !wcscmp((const wchar_t*)l, L"ImmersiveColorSet") && g.mode == ThemeMode::System && ready_) {
                 bool was = g.th.dark;
@@ -2376,6 +2382,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_ACTIVATE:
             if (LOWORD(w) != WA_INACTIVE && ready_ && !HIWORD(w)) {
                 SetFocus(cur().list().hwnd());
+                for (Panel* p : Made()) p->SyncDrives();
                 // Back from another program, which may have changed the folders.
                 for (Panel* p : Shown())
                     if (p->list().total() && !p->remote() && !IsNetworkPlace(p->path())) p->Refresh();  // looking for computers takes long
@@ -2409,6 +2416,11 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             KillTimer(hwnd_, w);
             if (w == TIMER_QUICK) { UpdateQuickView(); return 0; }
             if (w == TIMER_ICONS) { toolbar_.LoadIcons(); return 0; }
+            if (w == TIMER_DRIVES) {
+                for (Panel* p : Made()) p->SyncDrives();
+                for (Panel* p : Shown()) if (p->path() == kThisPc) p->Refresh();
+                return 0;
+            }
             message_.clear();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
