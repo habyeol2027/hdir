@@ -203,6 +203,8 @@ int wmain() {
         CHECK(KnownPath(p) == p && NormalizePath(p, L"C:\\x") == p && Breadcrumbs(p).size() == 1);
         CHECK(JoinPath(p, L"D:\\") == L"D:\\" && JoinPath(p, L"ftp://h/a") == L"ftp://h/a" && NormalizePath(L"a", p) == L"C:\\a");
     }
+    CHECK(IsWithin(L"C:\\a", L"c:\\A") && IsWithin(L"C:\\a\\b", L"C:\\a") && IsWithin(L"D:\\x", L"D:\\") && IsWithin(L"ftp://h/a/b", L"ftp://h/a"));
+    CHECK(!IsWithin(L"C:\\ab", L"C:\\a") && !IsWithin(L"C:\\", L"C:\\a") && !IsWithin(L"C:\\a", L"") && !IsWithin(L"", L""));
     CHECK(LeafName(kThisPc) == L"This PC" && LeafName(kFavorites) == L"Favorites" && IsPlace(kNetwork) && !IsPlace(L"C:\\") && !IsOwnPlace(L""));
     {
         Labels labels;

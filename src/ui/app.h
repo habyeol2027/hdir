@@ -36,6 +36,7 @@ struct App {
     HIMAGELIST icons = nullptr;  // owned by the shell
     int thumb = 128;  // size of thumbnails when they are turned on, in 96-DPI pixels
     bool showHidden = false, git = true;
+    bool favTree = false;  // opening a favorite also opens the folders above it under This PC
     bool pcNetwork = false;  // "Find on this PC" looks on the network drives too
     int diffText = kDiffText;         // the text of the text comparison, in 96-DPI pixels
     bool pcCreated = false;    // the date created is shown there

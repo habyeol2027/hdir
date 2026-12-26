@@ -358,6 +358,7 @@ const Translation kKorean[] = {
     {L"Thumbnails", L"썸네일뷰"},
     {L"Show hidden files", L"숨김 파일 표시"},
     {L"Show the Git status", L"Git 상태 표시"},
+    {L"Expand the folder tree for favorites", L"즐겨찾기를 열 때 폴더 트리 펼치기"},
     {L"Row spacing", L"줄 간격"},
     {L"Margins", L"화면 여백"},
     {L"Design", L"디자인"},

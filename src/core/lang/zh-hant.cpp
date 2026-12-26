@@ -358,6 +358,7 @@ const Translation kChineseTraditional[] = {
     {L"Thumbnails", L"縮圖"},
     {L"Show hidden files", L"顯示隱藏的檔案"},
     {L"Show the Git status", L"顯示 Git 狀態"},
+    {L"Expand the folder tree for favorites", L"開啟我的最愛時展開資料夾樹狀目錄"},
     {L"Row spacing", L"行距"},
     {L"Margins", L"邊距"},
     {L"Design", L"外觀"},

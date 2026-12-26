@@ -358,6 +358,7 @@ const Translation kJapanese[] = {
     {L"Thumbnails", L"サムネイル"},
     {L"Show hidden files", L"隠しファイルを表示"},
     {L"Show the Git status", L"Git の状態を表示"},
+    {L"Expand the folder tree for favorites", L"お気に入りを開くときフォルダーツリーを展開"},
     {L"Row spacing", L"行の間隔"},
     {L"Margins", L"余白"},
     {L"Design", L"デザイン"},

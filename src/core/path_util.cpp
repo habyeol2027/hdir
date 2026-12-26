@@ -178,6 +178,12 @@ bool PathSet::HasAbove(const std::wstring& path) const {
     }
     return false;
 }
+bool IsWithin(const std::wstring& path, const std::wstring& folder) {
+    const size_t n = folder.size();
+    auto slash = [](wchar_t c) { return c == L'\\' || c == L'/'; };
+    return n && path.size() >= n && SamePath(path.substr(0, n), folder) && (path.size() == n || slash(folder.back()) || slash(path[n]));
+}
+
 std::vector<std::wstring> WithoutNested(const std::vector<std::wstring>& paths) {
     PathSet all, taken;
     for (auto& p : paths) all.Add(p);

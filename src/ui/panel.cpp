@@ -138,6 +138,7 @@ void Panel::LoadSettings(const Settings& s, const std::string& p, const std::wst
     for (int i = 0; i < n; ++i) {
         std::string k = p + "tab" + std::to_string(i);
         tabs_[i].path = KnownPath(s.Get(k), L"C:\\");
+        tabs_[i].fav = s.Get(k + ".fav");
         tabs_[i].parked = IsRemote(tabs_[i].path);
         tabs_[i].sort.by = (SortBy)std::clamp(s.GetInt(k + ".sort", 0), 0, (int)SortBy::Attr);
         tabs_[i].sort.desc = s.GetInt(k + ".desc", 0) != 0;
@@ -163,6 +164,7 @@ void Panel::SaveSettings(Settings& s, const std::string& p) const {
     for (size_t i = 0; i < tabs_.size(); ++i) {
         std::string k = p + "tab" + std::to_string(i);
         s.Set(k, tabs_[i].path);
+        s.Set(k + ".fav", tabs_[i].fav);
         s.SetInt(k + ".sort", (int)tabs_[i].sort.by);
         s.SetInt(k + ".desc", tabs_[i].sort.desc);
         s.SetInt(k + ".thumb", tabs_[i].thumb);
@@ -498,6 +500,7 @@ void Panel::OpenItem(int i) {
     const Entry& e = list_.items()[i];
     if (e.isParent()) return GoUp();
     std::wstring full = JoinPath(path(), e.name);
+    if (path() == kFavorites) return GoFavourite(full);
     if (e.isDir()) return Go(full);
     if (inArchive()) { if (onArchiveFile) onArchiveFile(Inner(e.name)); return; }
     if (remote()) { if (onRemoteFile) onRemoteFile(full); return; }
@@ -535,11 +538,12 @@ void Panel::NewTab() {
 }
 
 // Beside the open tab, and sorted like it.
-void Panel::AddTab(const std::wstring& p, bool show) {
+void Panel::AddTab(const std::wstring& p, bool show, const std::wstring* fav) {
     if (tabs_.size() >= 50) return;
     Tab t = tab();
     if (!SamePath(p, t.path)) t.focus.clear();
     t.path = p;
+    if (fav) t.fav = *fav;
     t.parked = false;
     t.back.clear();
     t.fwd.clear();
@@ -552,7 +556,7 @@ void Panel::OpenInTab(int i, bool show) {
     if (i < 0 || i >= (int)list_.items().size()) return;
     const Entry& e = list_.items()[i];
     if (e.isParent()) AddTab(UpPath(path()), show);
-    else if (e.isDir() || (!inArchive() && !remote() && IsArchiveName(e.name))) AddTab(JoinPath(path(), e.name), show);
+    else if (e.isDir() || (!inArchive() && !remote() && IsArchiveName(e.name))) AddTab(JoinPath(path(), e.name), show, path() == kFavorites ? &e.name : nullptr);
 }
 
 void Panel::CloseOtherTabs(int i) {
@@ -966,6 +970,11 @@ static std::wstring ShortPath(const std::wstring& p) {
     return p.substr(0, 10) + L"…" + p.substr(cut == std::wstring::npos ? p.size() - 36 : cut);
 }
 
+void Panel::GoFavourite(const std::wstring& p) {
+    tab().fav = p;
+    Go(p);
+}
+
 void Panel::FavouritesMenu(const RECT* button) {
     HMENU m = CreatePopupMenu();
     for (size_t i = 0; i < g.favs.size(); ++i)
@@ -978,7 +987,7 @@ void Panel::FavouritesMenu(const RECT* button) {
     DestroyMenu(m);
     SetFocus(list_.hwnd());
     if (id == 1000) ToggleFavourite(path());
-    else if (id) Go(std::wstring(g.favs[id - 1].path));
+    else if (id) GoFavourite(std::wstring(g.favs[id - 1].path));
 }
 
 void Panel::RecentMenu(const RECT* button) {
@@ -1013,6 +1022,7 @@ void Panel::TreeMenu() {
     Node* n = NodeOf(h);
     if (!n || n->path.empty() || !(ht.flags & (TVHT_ONITEM | TVHT_ONITEMRIGHT))) return;
     std::wstring target = n->path;
+    const std::wstring fav = TreeView_GetParent(tree_, h) == TreeView_GetRoot(tree_) ? target : L"";
     int at = -1;
     if (TreeView_GetParent(tree_, h) == TreeView_GetRoot(tree_))
         for (size_t i = 0; i < g.favs.size(); ++i) if (SamePath(g.favs[i].path, target)) at = (int)i;
@@ -1033,8 +1043,8 @@ void Panel::TreeMenu() {
     int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
     switch (id) {
-        case OPEN: Go(target); break;
-        case TAB: AddTab(target, true); break;
+        case OPEN: tab().fav = fav; Go(target); break;
+        case TAB: AddTab(target, true, &fav); break;
         case ADD:
         case REMOVE: ToggleFavourite(target); break;
         case UP: std::swap(g.favs[at], g.favs[at - 1]); break;
@@ -1519,6 +1529,13 @@ void Panel::SyncTree() {
         TreeView_EnsureVisible(tree_, TreeView_GetSelection(tree_));
         return;
     }
+    if (!g.favTree && IsWithin(path(), tab().fav))  // as in the Explorer: the tree below stays as it is
+        for (HTREEITEM h = TreeView_GetChild(tree_, TreeView_GetRoot(tree_)); h; h = TreeView_GetNextSibling(tree_, h))
+            if (SamePath(NodeOf(h)->path, tab().fav)) {
+                TreeView_SelectItem(tree_, h);
+                TreeView_EnsureVisible(tree_, h);
+                return;
+            }
     HTREEITEM cur = path().rfind(kNetwork, 0) == 0 ? net : nullptr;
     for (HTREEITEM h = TreeView_GetChild(tree_, pc); h; h = TreeView_GetNextSibling(tree_, h))
         if (Node* n = NodeOf(h); n && SamePath(n->path.substr(0, 2), path().substr(0, 2))) cur = h;
@@ -1600,6 +1617,7 @@ LRESULT Panel::Notify(NMHDR* n) {
                 if (!(ht.flags & (TVHT_ONITEM | TVHT_ONITEMRIGHT))) return 0;
             }
             Node* d = NodeOf(h);
+            if (h) tab().fav = d && TreeView_GetParent(tree_, h) == TreeView_GetRoot(tree_) ? d->path : L"";
             if (d && !d->path.empty()) Go(d->path);
             else if (h && h == TreeView_GetRoot(tree_)) Go(kFavorites);
             else if (h && h == TreeView_GetNextSibling(tree_, TreeView_GetRoot(tree_))) Go(kThisPc);

@@ -358,6 +358,7 @@ const Translation kFrench[] = {
     {L"Thumbnails", L"Miniatures"},
     {L"Show hidden files", L"Afficher les fichiers cachés"},
     {L"Show the Git status", L"Afficher l'état Git"},
+    {L"Expand the folder tree for favorites", L"Développer l'arborescence pour les favoris"},
     {L"Row spacing", L"Espacement des lignes"},
     {L"Margins", L"Marges"},
     {L"Design", L"Apparence"},

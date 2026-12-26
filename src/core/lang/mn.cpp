@@ -358,6 +358,7 @@ const Translation kMongolian[] = {
     {L"Thumbnails", L"Бяцхан зураг"},
     {L"Show hidden files", L"Далд файлыг харуулах"},
     {L"Show the Git status", L"Git төлөвийг харуулах"},
+    {L"Expand the folder tree for favorites", L"Дуртай хавтсыг нээхэд хавтасны модыг дэлгэх"},
     {L"Row spacing", L"Мөрийн зай"},
     {L"Margins", L"Захын зай"},
     {L"Design", L"Загвар"},
