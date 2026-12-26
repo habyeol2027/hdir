@@ -20,7 +20,7 @@ using namespace core;
 namespace {
 
 constexpr UINT WM_COMPARED = WM_APP + 1, WM_CHECKED = WM_APP + 2;
-enum { M_LEFT = 100, M_RIGHT, M_PICK_L, M_PICK_R, M_SUB, M_CONTENT, M_SAME, M_COMPARE, M_COPY, M_DELETE };
+enum { M_LEFT = 100, M_RIGHT, M_PICK_L, M_PICK_R, M_UNFOLD, M_CONTENT, M_SAME, M_COMPARE, M_COPY, M_DELETE };
 constexpr int kAction = 3;  // the column between the two sides: where the newer file goes, if one is newer
 constexpr SyncMode kShown = SyncMode::Both;  // what that column shows
 
@@ -85,11 +85,11 @@ private:
             AttachPathList(e, false);
         }
         compareB_ = Button(M_COMPARE, Mark(L"Compare"), true);
-        sub_ = Tile(M_SUB, Mark(L"Subfolders"), L"subtree", true);
+        unfold_ = Tile(M_UNFOLD, Mark(L"Expand"), L"subtree", true);
         content_ = Tile(M_CONTENT, Mark(L"Content"), L"search", true);
         same_ = Tile(M_SAME, Mark(L"Equal files"), L"same", true);
-        for (HWND t : {sub_, content_, same_}) SetTileOn(t, true);
-        SetTip(sub_, Mark(L"Include subfolders"));  // the tiles are short
+        for (HWND t : {unfold_, content_, same_}) SetTileOn(t, true);
+        SetTip(unfold_, Mark(L"Expand or collapse all folders"));  // the tiles are short
         SetTip(content_, Mark(L"Compare the content"));
         SetTip(same_, Mark(L"Show equal files too"));
         copyB_ = Tile(M_COPY, Mark(L"Copy"), L"copy");
@@ -222,7 +222,7 @@ private:
         Place(compareB_, right - bw, y - 1, bw, S(28));
         y += S(36);
         int cx = x;
-        for (HWND t : {sub_, content_, same_}) {
+        for (HWND t : {unfold_, content_, same_}) {
             const int tw = TileWidth(t);
             Place(t, cx, y, tw, th);
             cx += tw + S(2);
@@ -239,7 +239,7 @@ private:
         switch (id) {
             case IDCANCEL: running_ ? (void)(live_->cancel = true) : (void)PostMessageW(hwnd_, WM_CLOSE, 0, 0); break;
             case M_COMPARE: running_ ? (void)(live_->cancel = true) : Compare(); break;
-            case M_SUB:
+            case M_UNFOLD: FoldAll(); break;
             case M_CONTENT: Compare(); break;
             case M_SAME: Show(true); break;
             case M_PICK_L: Pick(leftE_); break;
@@ -287,7 +287,7 @@ private:
             return Status(Tr(L"Choose the two folders, then press 'Compare'."));
         }
         std::wstring l = NormalizePath(TextOf(leftE_), left_), r = NormalizePath(TextOf(rightE_), right_);
-        if (!SamePath(l, left_) || !SamePath(r, right_)) { closed_.clear(); keep_ = false; }
+        if (!SamePath(l, left_) || !SamePath(r, right_)) { turned_.clear(); keep_ = false; }
         if (!keep_) {  // after deleting by hand, the list stays where it was until the new one is there
             rows_.clear();
             grid_.empty = {};
@@ -307,7 +307,7 @@ private:
         SetLabel(compareB_, Mark(L"Stop"));
         SetTimer(hwnd_, 1, 150, nullptr);
         live_ = std::make_shared<Live>();
-        CompareOptions o{TileOn(sub_), TileOn(content_)};
+        CompareOptions o{TileOn(content_)};
         std::thread([=, live = live_, run = gen_, h = hwnd_] {
             auto* d = new Done{run, CompareFolders(l, r, o, live->cancel, [&](const std::wstring& s) {
                                    std::lock_guard<std::mutex> g(live->m);
@@ -318,7 +318,7 @@ private:
     }
 
     void Show(bool keep) {
-        lines_ = CompareLines(rows_, TileOn(same_), closed_);
+        lines_ = CompareLines(rows_, TileOn(same_), turned_, TileOn(unfold_));
         marked_.assign(lines_.size(), 0);
         marks_ = 0;
         grid_.SetRows((int)lines_.size(), keep);
@@ -327,9 +327,18 @@ private:
 
     void Fold(int i, bool open) {
         if (!lines_[i].folder || lines_[i].open == open) return;
-        if (open) closed_.erase(lines_[i].rel);
-        else closed_.insert(lines_[i].rel);
+        if (open == TileOn(unfold_)) turned_.erase(lines_[i].rel);
+        else turned_.insert(lines_[i].rel);
         Show(true);
+    }
+    // As the switch says now. The cursor stays on its file, or goes to the folder that hides it.
+    void FoldAll() {
+        const int c = grid_.cursor();
+        std::wstring rel = c < 0 ? L"" : lines_[c].rel;
+        turned_.clear();
+        Show(true);
+        for (; !rel.empty(); rel.resize(rel.find(L'\\') == std::wstring::npos ? 0 : rel.rfind(L'\\')))
+            for (size_t i = 0; i < lines_.size(); ++i) if (lines_[i].rel == rel) return grid_.Select((int)i);
     }
 
     static bool Points(const CompareLine& l) {
@@ -500,12 +509,12 @@ private:
     std::function<void(const std::vector<SyncOp>&, std::function<void()>)> run_;
     bool overlap_ = false;  // the same folder, or one inside the other
     HWND leftE_, rightE_, pickL_, pickR_, arrow_, compareB_, copyB_, deleteB_;
-    HWND sub_, content_, same_;
+    HWND unfold_, content_, same_;
     bool running_ = false, busy_ = false;
     unsigned gen_ = 0;
     std::vector<CompareRow> rows_;
     std::vector<CompareLine> lines_;    // of the grid
-    std::set<std::wstring> closed_;     // folders
+    std::set<std::wstring> turned_;     // folders that are not open or closed as the switch says
     std::vector<std::wstring> waiting_; // lines whose arrow was clicked, to copy one after another
     std::vector<int> touched_;          // rows to look at again after that
     int clicked_ = -1;                  // the column

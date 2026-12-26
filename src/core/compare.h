@@ -24,7 +24,6 @@ struct CompareRow {
     bool isDir() const { return left.isDir() || right.isDir(); }
 };
 struct CompareOptions {
-    bool subfolders = true;
     bool content = false;  // read files of equal size instead of trusting their dates
 };
 struct CompareResult {
@@ -53,8 +52,8 @@ struct CompareLine {
     bool mixed = false, idle = false;        // their actions are not all the same; there is nothing to do for any of them
     SyncAction action = SyncAction::None;    // what all of them have, or that of the file
 };
-// closed: the rel of folders whose content is left out.
-std::vector<CompareLine> CompareLines(const std::vector<CompareRow>& rows, bool same, const std::set<std::wstring>& closed);
+// Whether folders are open, and in turned the rel of those that are the other way. The content of a closed one is left out.
+std::vector<CompareLine> CompareLines(const std::vector<CompareRow>& rows, bool same, const std::set<std::wstring>& turned, bool open = true);
 void MarkLines(const std::vector<CompareRow>& rows, std::vector<CompareLine>& lines);  // after actions have changed
 // What a click on the action of a line does. A folder decides for all that is in it. One that both sides have goes from
 // the actions of the mode to copying to the right, to the left, and to nothing; by that nothing is ever deleted.

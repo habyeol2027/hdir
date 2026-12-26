@@ -208,12 +208,10 @@ static void TestCompare() {
     o.content = true;
     auto c2 = CompareFolders(P(L"l"), P(L"g"), o, no);
     CHECK(Diffs(c2).find(L"sneaky=5 touched=0") != wstring::npos);
-    o = {false, false};
-    CHECK(Diffs(CompareFolders(P(L"l"), P(L"g"), o, no)).find(L"both") == wstring::npos);
     CHECK(CompareFolders(P(L"l"), P(L"missing"), {}, no).error != 0);
 
     // what is only online is not read
-    o = {true, true};
+    o.content = true;
     SetFileAttributesW(P(L"l\\sneaky").c_str(), FILE_ATTRIBUTE_OFFLINE);
     CHECK(Diffs(CompareFolders(P(L"l"), P(L"g"), o, no)).find(L"sneaky=6 ") != wstring::npos);
     SetFileAttributesW(P(L"l\\sneaky").c_str(), FILE_ATTRIBUTE_NORMAL);
@@ -289,7 +287,7 @@ static void TestPickRows() {
     Put(P(L"pl\\f"), "new"); Put(P(L"pg\\f"), "old!"); Put(P(L"pl\\lo"), "l"); Put(P(L"pg\\ro"), "r"); Put(P(L"pl\\only\\in"), "i");
     Touch(P(L"pl\\d\\y"), 50); Touch(P(L"pg\\d\\y"), 50);
     const wstring l = P(L"pl"), g = P(L"pg");
-    auto rows = CompareFolders(l, g, {true, true}, no).rows;
+    auto rows = CompareFolders(l, g, {true}, no).rows;
     auto lines = CompareLines(rows, true, {});
     auto line = [&](const wchar_t* rel) { for (auto& x : lines) if (x.rel == rel) return x; return CompareLine{}; };
     auto plan = [&](std::vector<CompareLine> sel, SyncAction a) {
@@ -321,7 +319,7 @@ static void TestCheckAgain() {
     Put(P(L"cl\\c"), "1"); Put(P(L"cg\\c"), "2");
     Touch(P(L"cl\\c"), 50); Touch(P(L"cg\\c"), 50);
     const wstring l = P(L"cl"), g = P(L"cg");
-    auto rows = CompareFolders(l, g, {true, true}, no).rows;
+    auto rows = CompareFolders(l, g, {true}, no).rows;
     for (auto& r : rows) r.action = DefaultAction(r.diff, SyncMode::Both);
     auto line = [&](const wchar_t* rel) { for (auto& x : CompareLines(rows, false, {})) if (x.rel == rel) return x; return CompareLine{}; };
     auto copy = [&](const wchar_t* rel) {
@@ -375,9 +373,9 @@ static void TestCompareLines() {
     add(L"empty", Diff::LeftOnly, true);
     add(L"new", Diff::LeftOnly, true); add(L"new\\n", Diff::LeftOnly); add(L"new\\sub", Diff::LeftOnly, true); add(L"new\\sub\\m", Diff::LeftOnly);
     add(L"odd", Diff::Blocked, true);
-    auto show = [&](bool same, const std::set<wstring>& closed) {
+    auto show = [&](bool same, const std::set<wstring>& turned, bool open = true) {
         wstring s;
-        for (auto& l : CompareLines(rows, same, closed))
+        for (auto& l : CompareLines(rows, same, turned, open))
             s += std::to_wstring(l.depth) + l.rel + (l.row < 0 ? L"*" : L"") + (l.folder ? (l.open ? L"-" : L"+") + std::to_wstring(l.inside) : L"") + L" ";
         return s;
     };
@@ -385,6 +383,9 @@ static void TestCompareLines() {
     CHECK(show(false, {}) == L"0a 0docs*-3 1docs\\1 1docs\\2 1docs\\deep*-1 2docs\\deep\\er*-1 3docs\\deep\\er\\x " + tail);
     CHECK(show(true, {}) == L"0a 0s 0docs*-4 1docs\\1 1docs\\2 1docs\\3 1docs\\deep*-1 2docs\\deep\\er*-1 3docs\\deep\\er\\x 0docs2*-1 1docs2\\y " + tail);
     CHECK(show(false, {L"docs", L"docs\\deep", L"new\\sub"}) == L"0a 0docs*+3 0empty 0new-3 1new\\n 1new\\sub+1 0odd ");
+    // All closed, and one of them opened.
+    CHECK(show(false, {}, false) == L"0a 0docs*+3 0empty 0new+3 0odd ");
+    CHECK(show(false, {L"docs"}, false) == L"0a 0docs*-3 1docs\\1 1docs\\2 1docs\\deep*+1 0empty 0new+3 0odd ");
     CHECK(CompareLines({}, true, {}).empty());
 
     auto line = [&](const wchar_t* rel) {

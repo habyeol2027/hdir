@@ -127,7 +127,6 @@ struct Walker {
                     r.rows.push_back(std::move(row));
                     continue;
                 }
-                if (!o.subfolders) continue;
                 std::wstring sub = row.rel;
                 bool l = p->l.exists(), rr = p->r.exists();
                 if (!both) {
@@ -190,7 +189,7 @@ static bool Within(const std::wstring& rel, const std::wstring& folder) {
 }
 static bool Settled(const CompareRow& r) { return r.diff == Diff::Same || r.diff == Diff::Blocked; }
 
-std::vector<CompareLine> CompareLines(const std::vector<CompareRow>& rows, bool same, const std::set<std::wstring>& closed) {
+std::vector<CompareLine> CompareLines(const std::vector<CompareRow>& rows, bool same, const std::set<std::wstring>& turned, bool unfolded) {
     std::vector<CompareLine> v;
     struct Level { std::wstring rel; int line; bool hides; };  // line: -1 when it is not shown itself
     std::vector<Level> levels;
@@ -200,7 +199,7 @@ std::vector<CompareLine> CompareLines(const std::vector<CompareRow>& rows, bool 
     };
     auto add = [&](const std::wstring& rel, int row, int from, bool isFolder) {
         int at = -1;
-        const bool open = !isFolder || !closed.count(rel), hidden = !levels.empty() && levels.back().hides;
+        const bool open = !isFolder || unfolded == !turned.count(rel), hidden = !levels.empty() && levels.back().hides;
         if (!hidden) {
             at = (int)v.size();
             CompareLine l;
