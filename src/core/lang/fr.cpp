@@ -220,6 +220,8 @@ const Translation kFrench[] = {
     {L"Date modified", L"Modifié le"},
     {L"No computers were found.\n\nWindows finds them only while network discovery is turned on. A computer that you know can be opened by its name in the path bar, for example \\\\name", L"Aucun ordinateur n'a été trouvé.\n\nWindows ne les trouve que si la découverte de réseau est activée. Un ordinateur que vous connaissez peut être ouvert par son nom dans la barre de chemin, par exemple \\\\nom"},
     {L"This is only a list of computers and shared folders. Open a shared folder first.", L"Ceci n'est qu'une liste d'ordinateurs et de dossiers partagés. Ouvrez d'abord un dossier partagé."},
+    {L"This is only a list of places. Open a folder first.", L"Ceci n'est qu'une liste d'emplacements. Ouvrez d'abord un dossier."},
+    {L"There are no favorites yet.\n\nThe star at the end of the path bar adds the open folder.", L"Il n'y a pas encore de favoris.\n\nL'étoile au bout de la barre de chemin ajoute le dossier ouvert."},
     {L"Reading…", L"Lecture…"},
     {L"Nothing matches the filter.", L"Aucun élément ne correspond au filtre."},
     {L"This folder is empty.", L"Ce dossier est vide."},

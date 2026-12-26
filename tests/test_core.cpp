@@ -7,6 +7,7 @@
 #include "core/network.h"
 #include "core/path_complete.h"
 #include "core/path_util.h"
+#include "core/places.h"
 #include "core/settings.h"
 #include "core/settle.h"
 
@@ -197,6 +198,24 @@ int wmain() {
     CHECK(c.size() == 4 && c[0].path == kNetwork && c[0].label == L"Network" && c[1].path == L"\\\\srv" && c[1].label == L"srv");
     CHECK(c.size() == 4 && c[2].path == L"\\\\srv\\share" && c[2].label == L"share" && c[3].label == L"a");
     CHECK(Breadcrumbs(kNetwork).size() == 1);
+    for (const std::wstring p : {kThisPc, kFavorites}) {  // the lists that HDir makes itself
+        CHECK(IsOwnPlace(p) && IsPlace(p) && !IsNetworkPlace(p) && !IsRemote(p) && IsRoot(p) && ParentPath(p) == p && UpPath(p).empty());
+        CHECK(KnownPath(p) == p && NormalizePath(p, L"C:\\x") == p && Breadcrumbs(p).size() == 1);
+        CHECK(JoinPath(p, L"D:\\") == L"D:\\" && JoinPath(p, L"ftp://h/a") == L"ftp://h/a" && NormalizePath(L"a", p) == L"C:\\a");
+    }
+    CHECK(LeafName(kThisPc) == L"This PC" && LeafName(kFavorites) == L"Favorites" && IsPlace(kNetwork) && !IsPlace(L"C:\\") && !IsOwnPlace(L""));
+    {
+        Labels labels;
+        auto r = ListPlaces({{L"b", L"C:\\z"}, {L"a", L"ftp://h/"}, {L"b", L"C:\\y"}}, labels);  // in the order given, not by name
+        SortEntries(r.entries, {});
+        CHECK(r.entries.size() == 3 && r.entries[0].name == L"C:\\z" && r.entries[1].name == L"ftp://h/" && r.entries[2].name == L"C:\\y");
+        CHECK(labels[L"C:\\y"] == L"b" && r.entries[0].isDir() && r.entries[0].place == Entry::Own && ListPlaces({}, labels).entries.empty());
+        wchar_t win[MAX_PATH] = L"";
+        GetWindowsDirectoryW(win, MAX_PATH);
+        bool found = false;
+        for (auto& d : Drives()) found |= d.path == std::wstring(win, 3) && d.label.rfind(std::wstring(win, 2) + L"  ", 0) == 0;
+        CHECK(found);
+    }
     {
         // This computer itself. Whether it shares anything, or lets us ask, depends on the machine.
         auto all = ListDirectory(L"\\\\127.0.0.1", {true, false}), seen = ListDirectory(L"\\\\127.0.0.1", {false, false});

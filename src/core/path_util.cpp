@@ -16,6 +16,8 @@ bool IsNetworkPlace(const std::wstring& p) {
     return p == kNetwork || (IsUnc(p) && p[2] != L'?' && p[2] != L'.' && p.find(L'\\', 2) == std::wstring::npos);
 }
 
+bool IsOwnPlace(const std::wstring& p) { return p == kThisPc || p == kFavorites; }
+
 static const struct { const wchar_t* scheme; const wchar_t* port; } kRemote[] = {{L"sftp://", L":22"}, {L"ftps://", L":21"}, {L"ftp://", L":21"}};
 
 static size_t SchemeLen(const std::wstring& p) {
@@ -60,6 +62,8 @@ std::wstring NormalizePath(std::wstring s, const std::wstring& base) {
     size_t b = s.find_first_not_of(L" \t\r\n"), e = s.find_last_not_of(L" \t\r\n");
     if (b == std::wstring::npos) return base;
     s = s.substr(b, e - b + 1);
+    if (IsOwnPlace(s)) return s;
+    if (IsOwnPlace(base)) return NormalizePath(s, L"C:\\");  // names there are whole paths
     if (IsRemote(s)) return NormalizeRemote(s);
     if (IsRemote(base) && !HasDrive(s) && !IsUnc(s) && s[0] != L'%') return NormalizeRemote(s[0] == L'/' ? RemoteBase(base) + s : JoinPath(base, s));
 
@@ -136,13 +140,15 @@ std::wstring UpPath(const std::wstring& p) {
 
 std::wstring LeafName(const std::wstring& p) {
     if (p == kNetwork) return Tr(L"Network");
+    if (p == kThisPc) return Tr(L"This PC");
+    if (p == kFavorites) return Tr(L"Favorites");
     if (IsRemote(p)) return IsRoot(p) ? RemoteBase(p).substr(SchemeLen(p)) : p.substr(p.rfind(L'/') + 1);
     if (IsRoot(p)) return HasDrive(p) ? p.substr(0, 2) : p;
     return p.substr(p.find_last_of(L'\\') + 1);
 }
 
 std::wstring JoinPath(const std::wstring& d, const std::wstring& n) {
-    if (d.empty()) return n;
+    if (d.empty() || IsOwnPlace(d)) return n;
     if (IsRemote(d)) return d.back() == L'/' ? d + n : d + L"/" + n;
     return d.back() == L'\\' ? d + n : d + L"\\" + n;
 }

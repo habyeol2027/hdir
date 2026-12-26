@@ -61,6 +61,12 @@ public:
     // Git marks by lower-case name, as in core::GitInfo. allNew marks every row as new.
     void SetMarks(std::unordered_map<std::wstring, wchar_t> m, bool allNew);
 
+    // What is shown in place of the name and its icon, by name: see core/places.h. Set before SetItems.
+    struct Look { std::wstring label; int icon; };
+    std::unordered_map<std::wstring, Look> looks;
+    const std::wstring& Label(const core::Entry& e) const;
+    int IconOf(const core::Entry& e) const;
+
     core::SortSpec sort;
     std::wstring folder;  // to read thumbnails from; "" inside an archive, which has only icons
     bool loading = false, blank = false;  // blank: say nothing about the missing rows yet

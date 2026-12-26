@@ -84,10 +84,21 @@ void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusNam
     Changed();
 }
 
+const std::wstring& FileList::Label(const core::Entry& e) const {
+    if (looks.empty()) return e.name;
+    auto l = looks.find(e.name);
+    return l == looks.end() ? e.name : l->second.label;
+}
+int FileList::IconOf(const core::Entry& e) const {
+    if (!looks.empty())
+        if (auto l = looks.find(e.name); l != looks.end()) return l->second.icon;
+    return IconFor(e);
+}
+
 void FileList::ApplyFilter() {
     if (filter_.empty()) return;
     core::NameFilter f(filter_);
-    auto mid = std::stable_partition(items_.begin(), items_.end(), [&](auto& e) { return !e.isParent() && f.Match(e.name); });
+    auto mid = std::stable_partition(items_.begin(), items_.end(), [&](auto& e) { return !e.isParent() && f.Match(Label(e)); });
     for (auto i = mid; i != items_.end(); ++i) i->marked = false;
     hidden_.assign(std::make_move_iterator(mid), std::make_move_iterator(items_.end()));
     items_.erase(mid, items_.end());
@@ -172,7 +183,7 @@ int FileList::HitRow(int x, int y) const {
 bool FileList::OnName(int i, POINT p) const {
     const auto& e = items_[i];
     HDC dc = GetDC(hwnd_);
-    int w = TextWidth(dc, e.name, e.marked ? g.bold : g.font);
+    int w = TextWidth(dc, Label(e), e.marked ? g.bold : g.font);
     ReleaseDC(hwnd_, dc);
     RECT c = CellRect(i);
     if (thumb_) {
@@ -346,7 +357,7 @@ void FileList::Find(wchar_t c) {
     int n = (int)items_.size(), start = cursor_ + (typed_.size() == 1);
     for (int k = 0; k < n; ++k) {
         int i = (start + k) % n;
-        const auto& s = items_[i].name;
+        const auto& s = Label(items_[i]);
         if (s.size() >= typed_.size() && core::SamePath(s.substr(0, typed_.size()), typed_)) {
             MoveCursor(i, false);
             return;
@@ -391,7 +402,7 @@ std::vector<std::wstring> FileList::Selected() const {
 int FileList::MarkMatching(const core::NamePattern& p, bool mark, bool folders) {
     int n = 0;
     for (auto& e : items_) {
-        if (e.isParent() || (e.isDir() && !folders) || e.marked == mark || !p.Match(e.name)) continue;
+        if (e.isParent() || (e.isDir() && !folders) || e.marked == mark || !p.Match(Label(e))) continue;
         e.marked = mark;
         ++n;
     }
@@ -413,6 +424,7 @@ void FileList::SetSizing(const std::wstring& folder, core::Entry::Sizing s, unsi
 
 void FileList::BeginRename() {
     if (edit_ || items_.empty() || items_[cursor_].isParent()) return;
+    if (items_[cursor_].place != core::Entry::Folder) return;  // a slow second click comes here without asking the window
     MoveCursor(cursor_, false);  // scroll it into view
     if (left_) ScrollSide(0);
     const auto& e = items_[cursor_];
@@ -506,7 +518,7 @@ int FileList::Wanted(int col) const {
     int most = 0;
     bool any = false;
     for (auto& e : items_) {
-        std::wstring s = col == W::Name ? e.name : CellText(e, col);
+        std::wstring s = col == W::Name ? Label(e) : CellText(e, col);
         if (s.empty()) continue;
         any = true;
         most = std::max(most, width(s));
@@ -646,7 +658,7 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
         } else if (big) {
             int w = 0, h = 0;
             big->GetIconSize(&w, &h);
-            ImageList_DrawEx((HIMAGELIST)big, IconFor(e), dc, mid - w / 2, y + (side - h) / 2, 0, 0, CLR_NONE, bg,
+            ImageList_DrawEx((HIMAGELIST)big, IconOf(e), dc, mid - w / 2, y + (side - h) / 2, 0, 0, CLR_NONE, bg,
                              ILD_TRANSPARENT | (e.isHidden() ? ILD_BLEND50 : 0));
         }
         COLORREF k;
@@ -658,7 +670,7 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
         RECT r{c.left + S(2), y + side + S(2), c.right - S(2), c.bottom};
         HGDIOBJ f = SelectObject(dc, g.font);
         SetTextColor(dc, white ? RGB(255, 255, 255) : e.isHidden() ? t.dim : t.text);
-        DrawTextW(dc, e.name.c_str(), (int)e.name.size(), &r, DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS | DT_NOPREFIX);
+        DrawTextW(dc, Label(e).c_str(), (int)Label(e).size(), &r, DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS | DT_NOPREFIX);
         SelectObject(dc, f);
     }
     DeleteDC(mem);
@@ -727,7 +739,7 @@ void FileList::Paint() {
         DrawHold(p.dc, i, row, bg);
         if (e.marked && i != drop_) SelBar(p.dc, row, active_);
 
-        int icon = IconFor(e);
+        int icon = IconOf(e);
         if (g.icons) {
             ImageList_GetIconSize(g.icons, &iw, &ih);
             ImageList_DrawEx(g.icons, icon, p.dc, x0, y + (rh - ih) / 2, 0, 0, CLR_NONE, bg,
@@ -735,14 +747,14 @@ void FileList::Paint() {
         }
         COLORREF c = white ? RGB(255, 255, 255) : e.isHidden() ? t.dim : t.text;
         const COLORREF dim = white ? RGB(255, 255, 255) : t.dim;
-        int nameEnd = xSize - S(6);
+        int nameEnd = e.place == core::Entry::Own ? std::max<int>(xSize, row.right) - S(6) : xSize - S(6);  // there the other columns are empty
         if ((allNew_ || !git_.empty()) && !e.isParent()) {
             nameEnd -= S(18);
             COLORREF k;
             if (wchar_t mark = GitMark(e, k))
                 Text(p.dc, std::wstring(1, mark), {nameEnd, y, nameEnd + S(16), y + rh}, k, mark == L'●' ? g.font : g.bold, DT_CENTER);
         }
-        Text(p.dc, e.name, {x0 + iw + S(8), y, nameEnd, y + rh}, c, g.font);  // the colours say enough
+        Text(p.dc, Label(e), {x0 + iw + S(8), y, nameEnd, y + rh}, c, g.font);  // the colours say enough
         if (e.isParent()) continue;
         for (int k = W::Name + 1; k < W::kCols; ++k) {
             if (!columns.Shows(k) || ed.right[k] <= 0 || ed.left[k] >= w) continue;  // out of view when scrolled

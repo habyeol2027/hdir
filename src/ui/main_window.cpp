@@ -976,7 +976,7 @@ void MainWindow::Command(int id) {
         case C_COPY_PATH: CopyNames(true); break;
         case C_COPY_NAME: CopyNames(false); break;
         case C_TERMINAL:
-            if (p.remote() || p.networkPlace()) { ShowStatus(Tr(L"A terminal can only be opened in a folder of this computer.")); break; }
+            if (p.remote() || p.place()) { ShowStatus(Tr(L"A terminal can only be opened in a folder of this computer.")); break; }
             if (!OpenTerminal(hwnd_, p.inArchive() ? ParentPath(p.archive()) : p.path())) ShowStatus(Tr(L"Could not open a terminal."));
             break;
         case C_NEWFILE: StartNewFile(); break;
@@ -1069,7 +1069,7 @@ bool MainWindow::IsOn(int id) {
 
 std::wstring MainWindow::WorkFolder() {
     Panel& p = cur();
-    if (!p.remote() && !p.networkPlace()) return p.inArchive() ? ParentPath(p.archive()) : p.path();
+    if (!p.remote() && !p.place()) return p.inArchive() ? ParentPath(p.archive()) : p.path();
     wchar_t home[MAX_PATH] = L"C:\\";  // a program knows nothing of the server, and cannot start in a list of computers
     GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH);
     return home;
@@ -1145,7 +1145,7 @@ void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp
         if (dirs.size() < 20 && !SamePath(dirs.back(), d)) dirs.push_back(d);
     }
     for (Panel* p : Shown()) {
-        if (p->networkPlace() || (p->remote() && RemoteBase(p->path()) != server)) continue;  // reading it again would take time for nothing
+        if (p->place() || (p->remote() && RemoteBase(p->path()) != server)) continue;  // reading it again would take time for nothing
         p->Refresh(p == fp ? focus : L"");
         p->RefreshTree(dirs);
     }
@@ -1164,7 +1164,7 @@ bool MainWindow::AskFolder(HWND owner, const std::wstring& verb, const std::wstr
     d.title = verb;
     d.text = question + Listing(names);
     d.hasInput = true;
-    d.input = to->inArchive() ? ParentPath(to->archive()) : to->path();
+    d.input = to->inArchive() ? ParentPath(to->archive()) : IsOwnPlace(to->path()) ? L"" : to->path();
     const std::wstring proposed = d.input;
     d.buttons = {{IDOK, verb}, {IDCANCEL, Tr(L"Cancel")}};
     d.validate = [](const std::wstring& s) {
@@ -1188,7 +1188,7 @@ static bool AskDelete(HWND owner, bool permanent, const std::vector<std::wstring
 void MainWindow::StartTransfer(bool move) {
     Panel *from = &cur(), *to = other();
     if (!to) return ShowStatus(Tr(L"There is no panel beside this one."));
-    if (from->networkPlace()) { ReadOnly(*from); return; }
+    if (from->place()) { ReadOnly(*from); return; }
     auto names = from->list().Selected();
     if (names.empty()) return ShowStatus(Tr(L"Nothing is selected."));
     bool unpack = from->inArchive();
@@ -1312,7 +1312,7 @@ std::vector<OwnItem> MainWindow::ListItems(bool background) {
     };
     if (!background) {
         std::vector<OwnItem> v{item(C_COPY_PATH), item(C_COPY_NAME)};
-        if (!cur().inArchive() && !cur().remote() && !cur().networkPlace()) v.push_back(item(C_HASH, L"…"));  // of files on a disk
+        if (!cur().inArchive() && !cur().remote() && !cur().place()) v.push_back(item(C_HASH, L"…"));  // of files on a disk
         return v;
     }
     OwnItem sort{0, Tr(L"Sort")}, select{0, Tr(L"Select"), false, {item(C_SELECT, L"…"), item(C_DESELECT, L"…"), item(C_INVERT)}};
@@ -1322,14 +1322,14 @@ std::vector<OwnItem> MainWindow::ListItems(bool background) {
         sort.sub.back().checked = cur().list().sort.by == s;
     }
     std::vector<OwnItem> v{sort, select};
-    if (!cur().remote() && !cur().networkPlace()) v.push_back(item(C_DIR_SIZES));  // a server does not tell them
+    if (!cur().remote() && !cur().place()) v.push_back(item(C_DIR_SIZES));  // a server does not tell them
     return v;
 }
 
 void MainWindow::ItemMenu(POINT pt, bool background) {
     Panel& p = cur();
     HWND h = p.list().hwnd();
-    if (p.remote() || p.networkPlace()) return RemoteMenu(pt, background);
+    if (p.remote() || p.place()) return RemoteMenu(pt, background);
     if (p.inArchive()) {
         HMENU m = CreatePopupMenu();
         if (!background) {
@@ -1518,8 +1518,8 @@ void MainWindow::CopyNames(bool paths) {
     Panel& p = cur();
     auto names = p.list().Selected();
     std::wstring s;
-    for (auto& n : names) s += (s.empty() ? L"" : L"\r\n") + (paths ? JoinPath(p.path(), n) : n);
-    if (names.empty()) s = paths ? p.path() : LeafName(p.path());
+    for (auto& n : names) s += (s.empty() ? L"" : L"\r\n") + (paths ? JoinPath(p.path(), n) : IsOwnPlace(p.path()) ? LeafName(n) : n);
+    if (names.empty()) s = paths && !IsOwnPlace(p.path()) ? p.path() : LeafName(p.path());
     if (!CopyText(hwnd_, s)) return ShowStatus(Tr(L"Could not copy to the clipboard."));
     if (names.size() > 1) ShowStatus(paths ? Tr(L"Copied {0} {0:path|paths}.", names.size()) : Tr(L"Copied {0} {0:name|names}.", names.size()));
     else ShowStatus(paths ? Tr(L"Copied the path: {0}", s) : Tr(L"Copied the name: {0}", s));
@@ -1564,13 +1564,17 @@ bool MainWindow::ReadOnly(const Panel& p, bool worksOnServer) {
         else if (!worksOnServer) ShowStatus(Tr(L"This is not possible on a server. Copy the files to this computer with F6 first."));
         return p.parked() || !worksOnServer;
     }
-    if (p.networkPlace()) return Fixed(p.path());
+    if (p.place()) return Fixed(p.path());
     if (p.inArchive()) ShowStatus(Tr(L"This is not possible inside an archive. Extract the files with F6 first."));
     return p.inArchive();
 }
 
 bool MainWindow::Fixed(const std::wstring& place) {
-    if (IsNetworkPlace(place)) {
+    if (IsOwnPlace(place)) {
+        ShowStatus(Tr(L"This is only a list of places. Open a folder first."));
+        return true;
+    }
+    if (IsPlace(place)) {
         ShowStatus(Tr(L"This is only a list of computers and shared folders. Open a shared folder first."));
         return true;
     }
@@ -1582,7 +1586,7 @@ bool MainWindow::Fixed(const std::wstring& place) {
 
 void MainWindow::Search(const std::wstring& name) {
     Panel& p = cur();
-    if (p.remote() || p.networkPlace()) return ShowStatus(Tr(L"Only folders of this computer can be searched. Ctrl+S filters the open folder."));
+    if (p.remote() || p.place()) return ShowStatus(Tr(L"Only folders of this computer can be searched. Ctrl+S filters the open folder."));
     OpenSearch(p.inArchive() ? ParentPath(p.archive()) : p.path(), FoundHost(), name);
 }
 
@@ -1634,7 +1638,7 @@ bool MainWindow::RunFound(HWND owner, FoundAction a, const std::vector<std::wstr
     std::vector<std::wstring> names;  // the same name can be there twice, so each with its folder
     for (auto& s : src) names.push_back(LeafName(s) + L"  (" + LeafName(ParentPath(s)) + L")");
     if (transfer ? !AskFolder(owner, verb, TransferQuestion(move, names.size()), names, dest) : !AskDelete(owner, a == FoundAction::Erase, names)) return false;
-    if (transfer && (IsRemote(dest) || IsNetworkPlace(dest))) {
+    if (transfer && (IsRemote(dest) || IsPlace(dest))) {
         Dialog d;
         d.title = verb;
         d.text = Tr(L"Choose a folder of this computer. Files are copied to a server with F6.");
@@ -1666,7 +1670,8 @@ bool MainWindow::RunFound(HWND owner, FoundAction a, const std::vector<std::wstr
 
 void MainWindow::Usage() {
     Panel& p = cur();
-    if (p.remote() || p.networkPlace()) return ShowStatus(Tr(L"The sizes of folders on a server cannot be calculated."));
+    if (IsOwnPlace(p.path())) { Fixed(p.path()); return; }
+    if (p.remote() || p.place()) return ShowStatus(Tr(L"The sizes of folders on a server cannot be calculated."));
     OpenUsage(p.inArchive() ? ParentPath(p.archive()) : p.path(), [this](const std::wstring& path) {
         SetForegroundWindow(hwnd_);
         if (IsRoot(path)) cur().Go(path);
@@ -1683,7 +1688,7 @@ void MainWindow::FindBox() {
     for (auto& e : cur().list().items()) {
         if (e.isParent()) continue;
         std::wstring name = e.name;
-        v.push_back({e.isDir() ? Tr(L"Folder") : Tr(L"File"), name, L"", [=, this] {
+        v.push_back({e.isDir() ? Tr(L"Folder") : Tr(L"File"), cur().list().Label(e), L"", [=, this] {
                          if (!SamePath(cur().path(), here)) return;
                          auto& now = cur().list().items();
                          for (size_t i = 0; i < now.size(); ++i)
@@ -1759,7 +1764,7 @@ void MainWindow::UpdatePreview(Preview& q, Panel& p) {
     else {
         const Entry& e = list.items()[list.cursor()];
         path = JoinPath(p.path(), e.name);
-        if (e.isDir()) note = Tr(L"This is a folder: {0}", e.name);
+        if (e.isDir()) note = Tr(L"This is a folder: {0}", list.Label(e));
         else if (p.remote()) note = Tr(L"Press F3 to view a file on a server.");
         else if (p.inArchive()) note = Tr(L"Press F3 to view a file inside an archive.");
         else if (e.attr & (FILE_ATTRIBUTE_OFFLINE | 0x00400000 /* RECALL_ON_DATA_ACCESS */)) note = Tr(L"This file is online-only. Opening it would download it, so there is no preview.");
@@ -1962,7 +1967,7 @@ void MainWindow::Unpack() {
     d.title = Tr(L"Extract archives");
     d.text = Tr(L"Extract to this folder:") + Listing(names);
     d.hasInput = true;
-    d.input = !o || o->inArchive() || o->remote() || o->networkPlace() ? here : o->path();
+    d.input = !o || o->inArchive() || o->remote() || o->place() ? here : o->path();
     const std::wstring proposed = d.input;
     d.check = Tr(L"Into a folder of its own for each archive");
     d.checked = true;
@@ -1981,7 +1986,7 @@ void MainWindow::Unpack() {
 
 void MainWindow::Extract(const std::wstring& zip, const std::vector<std::wstring>& items, const std::wstring& dest, Panel* from) {
     std::wstring base = from->path();
-    if (IsNetworkPlace(dest)) { Fixed(dest); return; }
+    if (IsPlace(dest)) { Fixed(dest); return; }
     if (IsRemote(dest)) return ShowStatus(Tr(L"Choose a folder of this computer. Files are copied to a server with F6."));
     Enqueue({Tr(L"Extract"), [=](Hooks& h, Progress& q) { return ExtractItems(zip, items, dest, h, q); },
              [=, this](const OpResult& r) {
@@ -2070,7 +2075,7 @@ void MainWindow::Disconnect() {
 
 void MainWindow::RemoteMenu(POINT pt, bool background) {
     Panel& p = cur();
-    const bool place = p.networkPlace();  // nothing can be changed there
+    const bool place = p.place();  // nothing can be changed there
     enum { OPEN = 1, OPEN_TAB };
     HMENU m = CreatePopupMenu();
     auto add = [&](int id, const std::wstring& s) { AppendMenuW(m, MF_STRING, (UINT_PTR)id, s.c_str()); };
@@ -2373,7 +2378,7 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
                 SetFocus(cur().list().hwnd());
                 // Back from another program, which may have changed the folders.
                 for (Panel* p : Shown())
-                    if (p->list().total() && !p->remote() && !p->networkPlace()) p->Refresh();  // looking for computers takes long
+                    if (p->list().total() && !p->remote() && !IsNetworkPlace(p->path())) p->Refresh();  // looking for computers takes long
             }
             return 0;
         case WM_APPCOMMAND: {  // mouse back/forward buttons

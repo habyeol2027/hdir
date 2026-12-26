@@ -220,6 +220,8 @@ const Translation kSpanish[] = {
     {L"Date modified", L"Fecha de modificación"},
     {L"No computers were found.\n\nWindows finds them only while network discovery is turned on. A computer that you know can be opened by its name in the path bar, for example \\\\name", L"No se encontraron equipos.\n\nWindows solo los encuentra cuando la detección de redes está activada. Un equipo que conozca se puede abrir escribiendo su nombre en la barra de ruta, por ejemplo \\\\nombre"},
     {L"This is only a list of computers and shared folders. Open a shared folder first.", L"Esto es solo una lista de equipos y carpetas compartidas. Abra primero una carpeta compartida."},
+    {L"This is only a list of places. Open a folder first.", L"Esto es solo una lista de lugares. Abra primero una carpeta."},
+    {L"There are no favorites yet.\n\nThe star at the end of the path bar adds the open folder.", L"Todavía no hay favoritos.\n\nLa estrella al final de la barra de ruta añade la carpeta abierta."},
     {L"Reading…", L"Leyendo…"},
     {L"Nothing matches the filter.", L"Nada coincide con el filtro."},
     {L"This folder is empty.", L"Esta carpeta está vacía."},

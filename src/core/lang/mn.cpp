@@ -220,6 +220,8 @@ const Translation kMongolian[] = {
     {L"Date modified", L"Өөрчилсөн огноо"},
     {L"No computers were found.\n\nWindows finds them only while network discovery is turned on. A computer that you know can be opened by its name in the path bar, for example \\\\name", L"Компьютер олдсонгүй.\n\nWindows-ийн сүлжээ илрүүлэх тохиргоо асаалттай үед л компьютерууд харагдана. Нэрийг нь мэддэг компьютерийг замын мөрөнд бичиж нээж болно, жишээ нь \\\\нэр"},
     {L"This is only a list of computers and shared folders. Open a shared folder first.", L"Энэ бол зөвхөн компьютер болон дундын хавтасны жагсаалт. Эхлээд дундын хавтас нээнэ үү."},
+    {L"This is only a list of places. Open a folder first.", L"Энэ бол зөвхөн байршлуудын жагсаалт. Эхлээд хавтас нээнэ үү."},
+    {L"There are no favorites yet.\n\nThe star at the end of the path bar adds the open folder.", L"Дуртай хавтас хараахан алга.\n\nЗамын мөрийн төгсгөл дэх од нээлттэй хавтсыг нэмнэ."},
     {L"Reading…", L"Уншиж байна…"},
     {L"Nothing matches the filter.", L"Шүүлтүүрт таарах зүйл алга."},
     {L"This folder is empty.", L"Энэ хавтас хоосон байна."},
