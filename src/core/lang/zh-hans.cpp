@@ -624,6 +624,7 @@ const Translation kChineseSimplified[] = {
     {L"saved", L"已保存"},
     // ui/shell.cpp
     {L"The command could not be run.", L"无法运行命令。"},
+    {L"The other program did not hand over the file.", L"另一个程序没有交出文件。"},
     {L"The menu cannot be opened.", L"无法打开菜单。"},
     // ui/toolbar.cpp
     {L"More tools", L"更多工具"},

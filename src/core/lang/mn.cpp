@@ -624,6 +624,7 @@ const Translation kMongolian[] = {
     {L"saved", L"хадгалсан"},
     // ui/shell.cpp
     {L"The command could not be run.", L"Тушаалыг гүйцэтгэж чадсангүй."},
+    {L"The other program did not hand over the file.", L"Нөгөө програм файлыг дамжуулсангүй."},
     {L"The menu cannot be opened.", L"Цэсийг нээх боломжгүй."},
     // ui/toolbar.cpp
     {L"More tools", L"Бусад хэрэгсэл"},

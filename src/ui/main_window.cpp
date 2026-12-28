@@ -319,7 +319,7 @@ void MainWindow::SetUp(Panel* p) {
         DragFiles(p->list().hwnd(), p->path(), p->list().Selected());
         dragging_ = false;
     };
-    p->onDrop = [this](const Names& f, const std::wstring& d, bool m) { Dropped(f, d, m); };
+    p->onDrop = [this](const Names& f, const std::wstring& d, bool m, std::shared_ptr<void> keep) { Dropped(f, d, m, keep); };
     p->onFavourites = [this] { for (Panel* q : Made()) q->FavouritesChanged(); };
     p->onChange = [this, p] {
         if (p == &cur()) UpdateButtons();
@@ -1082,7 +1082,7 @@ void MainWindow::InitToolbar() {
         return over;
     };
     toolDrop_.leave = [this] { toolbar_.DragLeave(); };
-    toolDrop_.drop = [this](const Names& f, const std::wstring&, bool) { toolbar_.Drop(f); };
+    toolDrop_.drop = [this](const Names& f, const std::wstring&, bool, std::shared_ptr<void>) { toolbar_.Drop(f); };
     toolDrop_.Register(hwnd_);
 }
 
@@ -1314,14 +1314,14 @@ void MainWindow::RunTransfer(const std::vector<std::wstring>& src, const std::ws
              }});
 }
 
-void MainWindow::Dropped(const Names& files, const std::wstring& dest, bool move) {
+void MainWindow::Dropped(const Names& files, const std::wstring& dest, bool move, std::shared_ptr<void> keep) {
     // Archivers and mail programs drag files from a temporary folder that they delete as soon
     // as the drop returns, so such a drop must not return before the copy is done.
     wchar_t tmp[MAX_PATH + 1] = L"";
     GetTempPathW(MAX_PATH, tmp);
     std::wstring t = NormalizePath(tmp);
-    bool wait = !dragging_ && files[0].size() > t.size() && SamePath(files[0].substr(0, t.size()), t);
-    auto finished = std::make_shared<bool>(false);
+    bool wait = !dragging_ && !keep && files[0].size() > t.size() && SamePath(files[0].substr(0, t.size()), t);
+    std::shared_ptr<bool> finished(new bool(false), [keep](bool* b) { delete b; });  // the job holds it until its end
     RunTransfer(files, dest, move, nullptr, finished);
     MSG m;
     while (wait && !*finished) {

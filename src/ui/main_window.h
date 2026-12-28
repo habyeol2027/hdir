@@ -61,7 +61,7 @@ private:
     void AddTo(const std::wstring& place, const Names& src, Panel* from);  // place: inside a ZIP file
     void RunTransfer(const std::vector<std::wstring>& src, const std::wstring& dest, bool move, Panel* from = nullptr,
                      std::shared_ptr<bool> finished = nullptr);
-    void Dropped(const Names& files, const std::wstring& dest, bool move);
+    void Dropped(const Names& files, const std::wstring& dest, bool move, std::shared_ptr<void> keep);
     void ItemMenu(POINT screen, bool background);
     std::vector<OwnItem> ListItems(bool background);
     void Paste();

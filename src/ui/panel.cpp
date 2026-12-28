@@ -97,7 +97,7 @@ void Panel::Create(HWND parent) {
         return list_.items()[i].isParent() ? UpPath(path()) : JoinPath(path(), list_.items()[i].name);
     };
     listDrop_.leave = [this] { list_.ShowDrop(FileList::DropNone); };
-    listDrop_.drop = [this](const Names& f, const std::wstring& d, bool m) { if (onDrop) onDrop(f, d, m); };
+    listDrop_.drop = [this](const Names& f, const std::wstring& d, bool m, std::shared_ptr<void> keep) { if (onDrop) onDrop(f, d, m, keep); };
     listDrop_.Register(list_.hwnd());
 }
 

@@ -33,7 +33,7 @@ public:
     std::function<void()> onServers, onDisconnect;  // chosen in the menu of the drives
     std::function<void()> onClose;  // of the panel itself
     std::function<void()> onFavourites;  // g.favs changed
-    std::function<void(const Names& files, const std::wstring& dest, bool move)> onDrop;
+    std::function<void(const Names& files, const std::wstring& dest, bool move, std::shared_ptr<void> keep)> onDrop;
 
     void Create(HWND parent);
     HWND hwnd() const { return hwnd_; }
