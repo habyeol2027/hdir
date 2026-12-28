@@ -37,12 +37,14 @@ void DrawScrollButton(HDC dc, const RECT& r, bool up, bool off, bool hot, bool p
 void DrawBand(HDC dc, const RECT& r);  // the see-through box a drag over empty space draws  // thick and smooth, in the middle of r
 // What is selected: in the classic design dark blue with white text where the focus is, and grey elsewhere.
 inline COLORREF SelBack(bool focused) {
-    return Classic() ? (focused ? g.th.accent : g.th.window) : focused ? g.th.accentBg : g.th.inactiveBg;
+    if (Classic()) return focused ? g.th.accent : g.th.window;
+    return focused ? g.th.accentBg : Mix(g.th.inactiveBg, g.th.dim, 12);  // clearly darker than CursorBack, without the blue to help
 }
 inline COLORREF SelInk(bool focused, COLORREF normal) { return Classic() && focused ? RGB(255, 255, 255) : normal; }
 // The row with the cursor: like a marked one, but fainter, as commands take the marked ones when there are any.
 inline COLORREF CursorBack(bool focused, bool hot) {
-    return Mix(g.th.surface, SelBack(focused), (Classic() && focused ? 15 : 55) + (hot ? 10 : 0));
+    const COLORREF full = focused || Classic() ? SelBack(focused) : g.th.inactiveBg;
+    return Mix(g.th.surface, full, (Classic() && focused ? 15 : 55) + (hot ? 10 : 0));
 }
 // The other designs mark a selected row with a bar at its left edge as well, in the accent where the focus is.
 inline void SelBar(HDC dc, const RECT& row, bool focused) {
