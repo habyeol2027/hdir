@@ -844,6 +844,7 @@ void MainWindow::MainMenu() {
 void MainWindow::About() {
     Dialog d;
     d.title = Tr(L"About HDir");
+    d.picture = 2;  // the logo of Habyeol
     d.text = L"HDir\n\n" + Tr(L"Version {0}", HDIR_VERSION) + L"\n" + Tr(L"Made by {0}", L"Habyeol");
     d.buttons = {{IDOK, Tr(L"OK")}};
     RunDialog(hwnd_, d);

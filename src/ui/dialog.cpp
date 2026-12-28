@@ -16,6 +16,8 @@ namespace {
 struct State {
     Dialog& d;
     HWND hwnd = nullptr, input = nullptr, check = nullptr, problem = nullptr;
+    HICON picture = nullptr;
+    RECT pictureAt{};
     int result = 0;
     bool done = false;
 };
@@ -50,6 +52,8 @@ static LRESULT CALLBACK DlgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             RECT r;
             GetClientRect(h, &r);
             Fill((HDC)w, r, t.window);
+            const RECT& p = s->pictureAt;
+            if (s->picture) DrawIconEx((HDC)w, p.left, p.top, s->picture, p.right - p.left, p.bottom - p.top, 0, nullptr, DI_NORMAL);
             return 1;
         }
         case WM_CTLCOLORSTATIC:
@@ -105,12 +109,22 @@ int RunDialog(HWND mainWindow, Dialog& d) {
     }
     W = std::max({W, 2 * pad + total - S(8), 2 * pad + S(24) + TextWidth(dc, d.check, g.font)});  // some languages are long
     int inner = W - 2 * pad;
+    int side = d.picture ? S(96) : 0, textX = pad;
+    if (side) s.picture = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(d.picture), IMAGE_ICON, side, side, LR_DEFAULTCOLOR);
+    if (s.picture) {
+        s.pictureAt = {pad, pad, pad + side, pad + side};
+        textX += side + S(20);
+    } else {
+        side = 0;
+    }
+    int textW = pad + inner - textX;
     HGDIOBJ old = SelectObject(dc, g.font);
-    RECT tr{0, 0, inner, 0};
+    RECT tr{0, 0, textW, 0};
     DrawTextW(dc, d.text.c_str(), -1, &tr, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL);
     SelectObject(dc, old);
     ReleaseDC(owner, dc);
-    int H = pad + tr.bottom + S(14) + (d.hasInput ? S(28) + S(26) : 0) + (d.check.empty() ? 0 : S(30)) + S(30) + pad;
+    int top = std::max((int)tr.bottom, side);  // the text is centred beside the picture
+    int H = pad + top + S(14) + (d.hasInput ? S(28) + S(26) : 0) + (d.check.empty() ? 0 : S(30)) + S(30) + pad;
 
     DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
     RECT wr{0, 0, W, H}, o;
@@ -119,7 +133,10 @@ int RunDialog(HWND mainWindow, Dialog& d) {
     int ww = wr.right - wr.left, wh = wr.bottom - wr.top;
     s.hwnd = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, MAKEINTATOM(cls), d.title.c_str(), style,
                              (o.left + o.right - ww) / 2, (o.top + o.bottom - wh) / 2, ww, wh, owner, nullptr, inst, &s);
-    if (!s.hwnd) return IDCANCEL;
+    if (!s.hwnd) {
+        if (s.picture) DestroyIcon(s.picture);
+        return IDCANCEL;
+    }
     ApplyTitleBar(s.hwnd);
 
     auto add = [&](const wchar_t* c, const std::wstring& text, DWORD st, int x, int y, int w, int h, int id, DWORD ex = 0) {
@@ -129,8 +146,8 @@ int RunDialog(HWND mainWindow, Dialog& d) {
         return k;
     };
     int y = pad;
-    add(L"STATIC", d.text, SS_NOPREFIX | SS_EDITCONTROL, pad, y, inner, tr.bottom, -1);
-    y += tr.bottom + S(14);
+    add(L"STATIC", d.text, SS_NOPREFIX | SS_EDITCONTROL, textX, y + (top - tr.bottom) / 2, textW, tr.bottom, -1);
+    y += top + S(14);
     if (d.hasInput) {
         s.input = add(L"EDIT", d.input, WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL | (d.secret ? ES_PASSWORD : 0), pad, y, inner, S(26), ID_INPUT);
         if (d.secret) SendMessageW(s.input, EM_SETPASSWORDCHAR, kDot, 0);
@@ -173,6 +190,7 @@ int RunDialog(HWND mainWindow, Dialog& d) {
     }
     EnableWindow(owner, TRUE);  // before the dialog goes, or another program gets the focus
     DestroyWindow(s.hwnd);
+    if (s.picture) DestroyIcon(s.picture);
     return s.result;
 }
 

@@ -2,6 +2,8 @@
 1 RT_MANIFEST "hdir.manifest"
 // The first icon is the one of hdir.exe; the windows load it by its number. Made by make_icon.py.
 1 ICON "hdir.ico"
+// The logo of the maker, for "About HDir" (habyeol.svg is its source).
+2 ICON "habyeol.ico"
 
 1 VERSIONINFO
 FILEVERSION 0,9,8,0
