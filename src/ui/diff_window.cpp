@@ -70,7 +70,7 @@ public:
     std::function<void(bool)> onStep;  // F3: the next difference; true: the one before
     std::wstring empty;
 
-    ~DiffView() { for (HFONT f : {mono_, wide_}) if (f) DeleteObject(f); }
+    ~DiffView() { for (HFONT f : {mono_, wide_, tiny_}) if (f) DeleteObject(f); }
 
     HWND Create(HWND parent) {
         static ATOM cls = [] {
@@ -107,7 +107,7 @@ public:
         Follow();
     }
     void Lock(bool on) { locked_ = on; }  // while other texts are on their way
-    void ShowBlanks(bool on) { blanks_ = on; Redraw(); }  // a dot for each space, an arrow for each tab
+    void ShowBlanks(bool on) { blanks_ = on; Bars(); Redraw(); PlaceCaret(); }  // a dot for each space, an arrow for each tab, and how each line ends
     // Without it, the text can be read, gone through with the caret, marked and copied, but not changed.
     void SetEdit(bool on) {
         edit_ = on;
@@ -220,7 +220,8 @@ private:
         if (dpi_ != g.dpi || size_ != g.diffText) {
             dpi_ = g.dpi;
             size_ = g.diffText;
-            for (HFONT f : {mono_, wide_}) if (f) DeleteObject(f);
+            for (HFONT f : {mono_, wide_, tiny_}) if (f) DeleteObject(f);
+            tiny_ = CreateFontW(-S(std::max(8, size_ * 3 / 4)), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, FIXED_PITCH, L"Consolas");
             mono_ = CreateFontW(-S(size_), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, FIXED_PITCH, L"Consolas");
             // Consolas has no Korean glyphs; what GDI would take instead is a tiny bitmap font.
             wide_ = CreateFontW(-S(size_), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Malgun Gothic");
@@ -249,7 +250,7 @@ private:
         top_ = std::clamp(top_, 0, std::max(0, (int)shown_.size() - Visible()));
         SCROLLINFO v{sizeof v, SIF_ALL | SIF_DISABLENOSCROLL, 0, std::max(0, (int)shown_.size() - 1), (UINT)Visible(), top_, 0};
         SetBar(hwnd_, SB_VERT, v);
-        int all = cells_ * (charW_ + 1);
+        int all = cells_ * (charW_ + 1) + (blanks_ ? 6 * charW_ : 0);  // with room for the sign of the line end
         left_ = std::clamp(left_, 0, std::max(0, all - TextW()));
         SCROLLINFO h{sizeof h, SIF_ALL | SIF_DISABLENOSCROLL, 0, std::max(0, all - 1), (UINT)TextW(), left_, 0};
         SetBar(hwnd_, SB_HORZ, h);
@@ -597,7 +598,16 @@ private:
         return w;
     }
 
-    void Line(HDC dc, const std::wstring& s, const std::vector<Span>* marks, COLORREF markBg, Span sel, RECT r) {
+    // The sign at the end of a line. A last line without a line end has none, and neither has a document.
+    static const wchar_t* EndSign(const TextSide& s, int n) {
+        if (n >= (int)s.source.size()) return nullptr;
+        LineEnd e = s.source[(size_t)n].end;
+        if (e == LineEnd::None && n + 1 < (int)s.lines.size()) e = s.eol;  // it was the last one, and is saved with this
+        return e == LineEnd::CrLf ? L"CRLF" : e == LineEnd::Lf ? L"LF" : e == LineEnd::Cr ? L"CR" : nullptr;
+    }
+
+    // end: the sign after the text, or null.
+    void Line(HDC dc, const std::wstring& s, const wchar_t* end, const std::vector<Span>* marks, COLORREF markBg, Span sel, RECT r) {
         int save = SaveDC(dc);
         IntersectClipRect(dc, r.left, r.top, r.right, r.bottom);
         SetBkMode(dc, TRANSPARENT);
@@ -646,6 +656,19 @@ private:
                 for (int k = 0; k < head; ++k) Fill(dc, {e - head + k, my - head + k, e - head + k + 1, my + head - k}, mark);
             }
         }
+        if (end && x < r.right) {  // small and in a frame, so that it is not taken for text
+            SelectObject(dc, tiny_);
+            SIZE z{};
+            GetTextExtentPoint32W(dc, end, (int)wcslen(end), &z);
+            const int l = x + S(3), h = std::min(rowH_ - 2, (int)z.cy), top = r.top + (rowH_ - h) / 2;
+            const RECT box{l, top, l + z.cx + S(6), top + h};
+            HGDIOBJ pen = SelectObject(dc, CreatePen(PS_SOLID, 1, Mix(g.th.surface, g.th.text, 25))), brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+            RoundRect(dc, box.left, box.top, box.right, box.bottom, S(4), S(4));
+            SelectObject(dc, brush);
+            DeleteObject(SelectObject(dc, pen));
+            SetTextColor(dc, Mix(g.th.surface, g.th.text, 55));
+            TextOutW(dc, l + S(3), r.top + (rowH_ - z.cy) / 2, end, (int)wcslen(end));
+        }
         RestoreDC(dc, save);
     }
 
@@ -686,7 +709,8 @@ private:
                 Text(p.dc, std::to_wstring(n + 1), {x, y, x + gutter_ - charW_, y + rowH_}, i == cursor_ ? t.accent : Mix(t.dim, bg, 40), mono_, DT_RIGHT);
                 const std::vector<Span>* marks = nullptr;
                 if (!d.same && both) marks = side ? &WordsOf(shown_[i]).second : &WordsOf(shown_[i]).first;
-                Line(p.dc, (side ? c_.right : c_.left).lines[n], marks, Mix(t.surface, blue, t.dark ? 55 : 35),
+                const TextSide& text = side ? c_.right : c_.left;
+                Line(p.dc, text.lines[n], blanks_ ? EndSign(text, n) : nullptr, marks, Mix(t.surface, blue, t.dark ? 55 : 35),
                      side == side_ && n >= from.line && n <= to.line ? Span{n == from.line ? from.col : 0, n == to.line ? to.col : INT_MAX} : Span{0, 0},
                      {x + gutter_, y, x + half - S(4), y + rowH_});
             }
@@ -892,7 +916,7 @@ private:
     int ArrowSide(int x) const { return x < Half() || x >= LeftOf(1) ? -1 : x >= Half() + MidW() / 2; }
 
     HWND hwnd_ = nullptr;
-    HFONT mono_ = nullptr, wide_ = nullptr;
+    HFONT mono_ = nullptr, wide_ = nullptr, tiny_ = nullptr;
     int size_ = 0, zoomWheel_ = 0;
     UINT dpi_ = 0;
     int rowH_ = 16, charW_ = 8, gutter_ = 40, cells_ = 0;
@@ -970,7 +994,7 @@ private:
         only_ = Tile(D_ONLY, Mark(L"Only differences"), L"onlydiff", true);
         space_ = Tile(D_SPACE, Mark(L"Ignore spaces"), L"space", true);
         case_ = Tile(D_CASE, Mark(L"Ignore case"), L"case", true);
-        blanks_ = Tile(D_BLANKS, Mark(L"Show spaces"), L"blanks", true);  // and tabs, as F1 says: short here
+        blanks_ = Tile(D_BLANKS, Mark(L"Show spaces"), L"blanks", true);  // tabs and line ends too, as F1 says: short here
         edit_ = Tile(D_EDIT, Mark(L"Edit"), L"edit", true);
         save_ = Tile(D_SAVE, Mark(L"Save"), L"save-left");
         EnableWindow(save_, FALSE);

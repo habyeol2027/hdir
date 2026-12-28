@@ -814,7 +814,7 @@ const Translation kMongolian[] = {
     {L"This file does not hold settings of HDir: {0}", L"Энэ файлд HDir-ийн тохиргоо байхгүй: {0}"},
     {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir хаагдаж, {0}-ийн тохиргоогоор дахин нээгдэнэ. Одоогийн тохиргоо солигдоно.\nТаны файлууд хэвээр үлдэнэ. Серверийн нууц үг файлд байхгүй тул шаардлагатай газар дахин оруулна уу."},
     // ui/diff_window.cpp
-    {L"Show spaces and tabs", L"Зай ба табыг харуулах"},
+    {L"Show spaces, tabs and line ends", L"Зай, таб, мөрийн төгсгөлийг харуулах"},
     {L"Text size (Ctrl+wheel)", L"Үсгийн хэмжээ (Ctrl+хүрд)"},
     {L"Show spaces", L"Зайг харуулах"},
 };
