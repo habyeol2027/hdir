@@ -188,7 +188,7 @@ void JobQueue::OnAsk(LPARAM l) {
             return L"\n" + (later ? Tr(L"{0}: {1}  (newer)", what, Describe(i)) : Tr(L"{0}: {1}", what, Describe(i)));
         };
         d.text = LeafName(c.dst) + L"\n" + ParentPath(c.dst) + L"\n" + line(Tr(L"New item"), c.from, newer > 0) + line(Tr(L"Existing item"), c.to, newer < 0);
-        if (c.canOverwrite && IsRemote(c.dst)) d.text += std::wstring(L"\n\n") + Tr(L"Overwriting a file on a server cannot be undone.");
+        if (c.canOverwrite) d.text += std::wstring(L"\n\n") + Tr(L"An overwritten file cannot be restored.");
         if (c.canOverwrite) d.buttons.push_back({B_OVERWRITE, Tr(L"Overwrite")});
         d.buttons.push_back({B_KEEP, Tr(L"Keep both")});
         d.buttons.push_back({B_SKIP, Tr(L"Skip")});

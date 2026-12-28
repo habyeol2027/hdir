@@ -253,7 +253,7 @@ const Translation kChineseTraditional[] = {
     {L"If you continue, HDir asks again at the first file that does not fit.", L"如果繼續，HDir 會在遇到第一個放不下的檔案時再次詢問。"},
     {L"Check again", L"重新檢查"},
     {L"Continue anyway", L"仍要繼續"},
-    {L"Overwriting a file on a server cannot be undone.", L"覆寫伺服器上的檔案無法復原。"},
+    {L"An overwritten file cannot be restored.", L"被覆寫的檔案無法復原。"},
     // ui/main_window.cpp
     {L"Search for files", L"搜尋檔案"},
     {L"Rename multiple files", L"批次重新命名檔案"},

@@ -22,6 +22,7 @@ public:
     std::function<void(core::SortBy)> onSort;
     core::ColumnWidths columns;  // each list has widths of its own
     std::function<void(const std::wstring& from, const std::wstring& to)> onRename;
+    std::function<std::wstring(const std::wstring& from, const std::wstring& to)> renameProblem;  // why not, or ""
     std::function<void(POINT screen, bool background)> onMenu;
     std::function<void()> onDrag, onEscape;
     std::function<void(int step)> onZoom;  // Ctrl+wheel on thumbnails
@@ -77,6 +78,9 @@ private:
     LRESULT Handle(UINT, WPARAM, LPARAM);
     static LRESULT CALLBACK EditProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
     void EndRename(bool commit);
+    void TryRename(bool leaving);
+    void ShowProblem(const std::wstring& why);
+    void HideProblem();
     void Paint();
     void PaintThumbs(HDC dc, const RECT& rc);
     void UpdateScroll();
@@ -120,6 +124,7 @@ private:
     void HeadMenu(POINT screen);
 
     HWND hwnd_ = nullptr, edit_ = nullptr;
+    HWND problem_ = nullptr;  // at the box for the new name: why that name cannot be had
     std::wstring editing_;
     std::vector<core::Entry> items_, hidden_;
     std::wstring filter_;

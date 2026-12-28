@@ -119,6 +119,8 @@ OpResult Undo(const UndoRecord& r, Hooks& h, Progress& p);
 
 // Empty when the name is valid, otherwise the reason, for the user.
 std::wstring CheckName(const std::wstring& name);
+// The same for giving the item at path that name: whether another one has it already as well.
+std::wstring CheckRename(const std::wstring& path, const std::wstring& name);
 std::wstring UniquePath(const std::wstring& path);  // "a.txt" -> "a (2).txt"
 
 // recycle.cpp

@@ -505,14 +505,19 @@ OpResult DeleteItems(const std::vector<std::wstring>& src, bool permanent, Hooks
     return r;
 }
 
+std::wstring CheckRename(const std::wstring& path, const std::wstring& name) {
+    if (std::wstring why = CheckName(name); !why.empty()) return why;
+    const std::wstring dst = JoinPath(ParentPath(path), name);
+    return !SamePath(path, dst) && Stat(dst).exists() ? Tr(L"This name already exists: {0}", name) : L"";
+}
+
 OpResult RenameItem(const std::wstring& path, const std::wstring& name, Hooks& h) {
     Progress p;
     Runner x(h, p);
     x.r.undo.title = Tr(L"Rename: {0}", LeafName(path));
     std::wstring dst = JoinPath(ParentPath(path), name);
     if (dst == path) return x.Finish();
-    x.r.note = CheckName(name);
-    if (x.r.note.empty() && Stat(dst).exists() && !SamePath(path, dst)) x.r.note = Tr(L"This name already exists: {0}", name);
+    x.r.note = CheckRename(path, name);
     if (!x.r.note.empty()) { x.r.skipped = 1; return x.Finish(); }
     while (!MoveFileExW(ToApiPath(path).c_str(), ToApiPath(dst).c_str(), 0))
         if (!x.Retry(path, GetLastError())) return x.Finish();

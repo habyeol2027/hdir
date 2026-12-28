@@ -253,7 +253,7 @@ const Translation kChineseSimplified[] = {
     {L"If you continue, HDir asks again at the first file that does not fit.", L"如果继续，HDir 会在遇到第一个放不下的文件时再次询问。"},
     {L"Check again", L"重新检查"},
     {L"Continue anyway", L"仍然继续"},
-    {L"Overwriting a file on a server cannot be undone.", L"覆盖服务器上的文件无法撤销。"},
+    {L"An overwritten file cannot be restored.", L"被覆盖的文件无法恢复。"},
     // ui/main_window.cpp
     {L"Search for files", L"搜索文件"},
     {L"Rename multiple files", L"批量重命名文件"},

@@ -126,10 +126,37 @@ private:
 
     int MaxTop() const { return std::max(0, (int)rows_.size() - kRows); }
     int BarW() const { return MaxTop() ? S(14) : 0; }  // what the mouse can take hold of; drawn narrower
+    // The buttons at both ends of the scroll bar, which go up or down by a row, again and again while they are held.
+    int ButtonAt(POINT p) const {  // -1: the upper one, 1: the lower one
+        return !MaxTop() ? 0 : p.y < EditH() + S(3) + BarW() ? -1 : p.y >= EditH() + S(3) + kRows * RowH() - BarW() ? 1 : 0;
+    }
+    RECT ButtonRect(int way) const {
+        RECT c;
+        GetClientRect(hwnd_, &c);
+        const int y = way < 0 ? EditH() + S(3) : EditH() + S(3) + kRows * RowH() - BarW();
+        return {c.right - BarW() - 1, y, c.right - 1, y + BarW()};
+    }
+    void PressButton(int way) {
+        button_ = way;
+        SetCapture(hwnd_);
+        ScrollTo(top_ + way);
+        SetTimer(hwnd_, kRepeat, 350, nullptr);
+    }
+    void Repeat() {
+        POINT p;
+        GetCursorPos(&p);
+        ScreenToClient(hwnd_, &p);
+        const RECT r = ButtonRect(button_);
+        if (button_ && PtInRect(&r, p)) ScrollTo(top_ + button_);
+        SetTimer(hwnd_, kRepeat, 50, nullptr);
+    }
+    void PaintButtons(HDC dc) const {
+        for (int way : {-1, 1}) DrawScrollButton(dc, ButtonRect(way), way < 0, way < 0 ? !top_ : top_ >= MaxTop(), !button_ && over_ == way, button_ == way);
+    }
     void Thumb(int& y, int& h) const {
-        int all = kRows * RowH();
+        int all = kRows * RowH() - 2 * BarW();
         h = std::max(S(28), MulDiv(all, kRows, (int)rows_.size()));
-        y = EditH() + S(3) + MulDiv(all - h, top_, std::max(1, MaxTop()));
+        y = EditH() + S(3) + BarW() + MulDiv(all - h, top_, std::max(1, MaxTop()));
     }
     bool OnBar(POINT p) const {
         RECT r;
@@ -147,8 +174,8 @@ private:
     void DragTo(int mouseY) {
         int y, h;
         Thumb(y, h);
-        int room = std::max(1, kRows * RowH() - h);
-        ScrollTo(MulDiv(mouseY - grab_ - EditH() - S(3), MaxTop(), room));
+        int room = std::max(1, kRows * RowH() - 2 * BarW() - h);
+        ScrollTo(MulDiv(mouseY - grab_ - EditH() - S(3) - BarW(), MaxTop(), room));
     }
 
     void Run(int i) {
@@ -184,6 +211,7 @@ private:
             if (dw) Text(p.dc, x.detail, {right - dw, r.top, right, r.bottom}, dim, g.font, DT_RIGHT);
         }
         if (MaxTop()) {
+            PaintButtons(p.dc);
             int y, h;
             Thumb(y, h);
             bool held = grab_ >= 0;
@@ -207,10 +235,12 @@ private:
                 if (int n = wheel_ / WHEEL_DELTA) { wheel_ -= n * WHEEL_DELTA; ScrollTo(top_ - n); }
                 return 0;
             case WM_LBUTTONUP: if (GetCapture() == hwnd_) ReleaseCapture(); return 0;
-            case WM_CAPTURECHANGED: grab_ = -1; InvalidateRect(hwnd_, nullptr, FALSE); return 0;
-            case WM_MOUSELEAVE: overBar_ = false; InvalidateRect(hwnd_, nullptr, FALSE); return 0;
+            case WM_TIMER: if (w == kRepeat) Repeat(); return 0;
+            case WM_CAPTURECHANGED: grab_ = -1; button_ = 0; KillTimer(hwnd_, kRepeat); InvalidateRect(hwnd_, nullptr, FALSE); return 0;
+            case WM_MOUSELEAVE: overBar_ = false; over_ = 0; InvalidateRect(hwnd_, nullptr, FALSE); return 0;
             case WM_LBUTTONDOWN: {
                 if (POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)}; OnBar(pt)) {
+                    if (int way = ButtonAt(pt)) return PressButton(way), 0;
                     int ty, h;
                     Thumb(ty, h);
                     bool on = pt.y >= ty && pt.y < ty + h;
@@ -228,9 +258,12 @@ private:
                 POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
                 bool moved = last_.x != -1 && (pt.x != last_.x || pt.y != last_.y);  // not just because the list appeared below it
                 last_ = pt;
+                if (button_) return 0;
                 if (grab_ >= 0) { DragTo(pt.y); return 0; }
-                if (bool over = OnBar(pt); over != overBar_) {
+                const int way = OnBar(pt) ? ButtonAt(pt) : 0;
+                if (bool over = OnBar(pt); over != overBar_ || way != over_) {
                     overBar_ = over;
+                    over_ = way;
                     InvalidateRect(hwnd_, nullptr, FALSE);
                     TRACKMOUSEEVENT tm{sizeof tm, TME_LEAVE, hwnd_, 0};
                     TrackMouseEvent(&tm);
@@ -259,6 +292,8 @@ private:
     int cursor_ = 0, top_ = 0, wheel_ = 0;  // cursor_, top_: rows
     int grab_ = -1;  // while the scroll bar is held: how far down on it
     bool overBar_ = false;
+    int button_ = 0, over_ = 0;  // the button of the bar that is held, and the one under the mouse: see ButtonAt
+    static constexpr UINT_PTR kRepeat = 1;
     POINT last_{-1, -1};
     bool closing_ = false;
 };

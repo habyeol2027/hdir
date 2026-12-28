@@ -253,7 +253,7 @@ const Translation kSpanish[] = {
     {L"If you continue, HDir asks again at the first file that does not fit.", L"Si continúa, HDir volverá a preguntar en el primer archivo que no quepa."},
     {L"Check again", L"Comprobar de nuevo"},
     {L"Continue anyway", L"Continuar de todos modos"},
-    {L"Overwriting a file on a server cannot be undone.", L"Sobrescribir un archivo en un servidor no se puede deshacer."},
+    {L"An overwritten file cannot be restored.", L"Un archivo sobrescrito no se puede recuperar."},
     // ui/main_window.cpp
     {L"Search for files", L"Buscar archivos"},
     {L"Rename multiple files", L"Cambiar el nombre de varios archivos"},
