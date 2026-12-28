@@ -261,6 +261,8 @@ const Translation kChineseSimplified[] = {
     {L"Compare the text of two files", L"比较两个文件的文本"},
     {L"Compare the two selected files", L"比较所选的两个文件"},
     {L"Compare the two selected folders", L"比较所选的两个文件夹"},
+    {L"Compare two", L"比较两项"},
+    {L"Compare the two selected files or folders", L"比较所选的两个文件或文件夹"},
     {L"A file and a folder cannot be compared.", L"无法比较文件和文件夹。"},
     {L"Disk usage", L"磁盘使用情况"},
     {L"Compress to ZIP", L"压缩为 ZIP"},

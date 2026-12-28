@@ -22,7 +22,7 @@ using namespace core;
 namespace {
 
 constexpr UINT WM_COMPARED = WM_APP + 1, WM_CHECKED = WM_APP + 2;
-enum { M_LEFT = 100, M_RIGHT, M_PICK_L, M_PICK_R, M_UNFOLD, M_CONTENT, M_SAME, M_COMPARE, M_COPY, M_DELETE };
+enum { M_LEFT = 100, M_RIGHT, M_PICK_L, M_PICK_R, M_UNFOLD, M_CONTENT, M_SAME, M_COMPARE, M_COPY, M_DELETE, M_PAIR };
 constexpr int kAction = 3;  // the column between the two sides: where the newer file goes, if one is newer
 constexpr SyncMode kShown = SyncMode::Both;  // what that column shows
 
@@ -94,6 +94,9 @@ private:
         SetTip(unfold_, Mark(L"Expand or collapse all folders"));  // the tiles are short
         SetTip(content_, Mark(L"Compare the content"));
         SetTip(same_, Mark(L"Show equal files too"));
+        pairB_ = Tile(M_PAIR, Mark(L"Compare two"), L"difftext");
+        SetTip(pairB_, Mark(L"Compare the two selected files or folders"));
+        EnableWindow(pairB_, FALSE);
         copyB_ = Tile(M_COPY, Mark(L"Copy"), L"copy");
         deleteB_ = Tile(M_DELETE, Mark(L"Delete"), L"delete");
         Side(0);
@@ -174,7 +177,7 @@ private:
             if (i >= 0) Side(to);
             return from != to || !had || marks_[1 - to] > 0;
         };
-        grid_.onMarks = [this] { grid_.Redraw(); };
+        grid_.onMarks = [this] { PairButton(); grid_.Redraw(); };
         grid_.drag = true;
         grid_.onBlank = [this](int c) { if (c != kAction) Side(c > kAction); };  // a drag from there selects on that side
         grid_.lead = [this](int i, int c) {
@@ -245,7 +248,7 @@ private:
     void Layout(int w, int h) override {
         int x = Margin(), y = S(12), right = w - Margin();
         int bw = ButtonWidth(compareB_, 90, {Mark(L"Compare"), Mark(L"Stop")}), each = (right - x - bw - S(40)) / 2, e = S(26), dots = S(30);
-        const int cw = TileWidth(copyB_), dw = TileWidth(deleteB_), th = TileHeight();
+        const int cw = TileWidth(copyB_), dw = TileWidth(deleteB_), pw = TileWidth(pairB_), th = TileHeight();
         Place(leftE_, x, y, each - dots - S(4), e);
         Place(pickL_, x + each - dots, y, dots, e);
         Place(arrow_, x + each + S(8), y, S(16), e);
@@ -260,6 +263,7 @@ private:
             cx += tw + S(2);
         }
         Place(copyB_, right - dw - S(2) - cw, y, cw, th);  // the tiles for what is selected
+        Place(pairB_, right - dw - cw - pw - S(4), y, pw, th);
         Place(deleteB_, right - dw, y, dw, th);
         y += th + S(8);
         for (int c : {2, kAction + 3}) grid_.columns[c].off = w < S(790);  // in a narrow window, the names matter more than the dates
@@ -276,6 +280,7 @@ private:
             case M_SAME: Show(true, true); break;
             case M_PICK_L: Pick(leftE_); break;
             case M_PICK_R: Pick(rightE_); break;
+            case M_PAIR: if (Pair p; PickedPair(p)) ComparePair(p); break;
             case M_COPY: Manual(side_ ? SyncAction::ToLeft : SyncAction::ToRight); break;
             case M_DELETE: Manual(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft); break;
         }
@@ -364,6 +369,7 @@ private:
             for (size_t i = 0; i < lines_.size() && !were[s].empty(); ++i) if (were[s].count(lines_[i].rel)) SetMark(s, (int)i, true);
         }
         if (!keep) picked_ = false;
+        PairButton();
         grid_.SetRows((int)lines_.size(), keep);
         for (size_t i = 0; i < lines_.size() && !rel.empty(); ++i)  // the cursor stays on its file, wherever that is now
             if (lines_[i].rel == rel) { if ((int)i != grid_.cursor()) grid_.Select((int)i); break; }
@@ -435,7 +441,15 @@ private:
     void ClearMarks(int side) {
         std::fill(marked_[side].begin(), marked_[side].end(), 0);
         marks_[side] = 0;
+        PairButton();
         grid_.Redraw();
+    }
+    // On while two files or two folders are picked; its picture shows which.
+    void PairButton() {
+        Pair p;
+        const bool can = PickedPair(p) && p.dirs != 1;
+        if (can && pairDirs_ != (p.dirs == 2)) SetTileArt(pairB_, (pairDirs_ = p.dirs == 2) ? L"compare" : L"difftext");
+        if (can != (bool)IsWindowEnabled(pairB_)) EnableWindow(pairB_, can);
     }
     bool AnyMarks() const { return marks_[0] || marks_[1]; }
     const FileInfo* InfoOf(int side, int i) const {  // null: a folder that both sides have
@@ -660,7 +674,8 @@ private:
     std::wstring left_, right_;
     std::function<void(const std::vector<SyncOp>&, std::function<void()>)> run_;
     bool overlap_ = false;  // the same folder, or one inside the other
-    HWND leftE_, rightE_, pickL_, pickR_, arrow_, compareB_, copyB_, deleteB_;
+    HWND leftE_, rightE_, pickL_, pickR_, arrow_, compareB_, copyB_, deleteB_, pairB_;
+    bool pairDirs_ = false;  // the picture of that button is the one for folders
     HWND unfold_, content_, same_;
     bool running_ = false, busy_ = false;
     unsigned gen_ = 0;

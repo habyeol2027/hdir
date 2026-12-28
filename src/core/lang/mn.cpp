@@ -261,6 +261,8 @@ const Translation kMongolian[] = {
     {L"Compare the text of two files", L"Хоёр файлын текстийг харьцуулах"},
     {L"Compare the two selected files", L"Сонгосон хоёр файлыг харьцуулах"},
     {L"Compare the two selected folders", L"Сонгосон хоёр хавтсыг харьцуулах"},
+    {L"Compare two", L"2-ыг харьцуулах"},
+    {L"Compare the two selected files or folders", L"Сонгосон хоёр файл эсвэл хавтсыг харьцуулах"},
     {L"A file and a folder cannot be compared.", L"Файл, хавтас хоёрыг харьцуулах боломжгүй."},
     {L"Disk usage", L"Дискний ашиглалт"},
     {L"Compress to ZIP", L"ZIP болгон шахах"},

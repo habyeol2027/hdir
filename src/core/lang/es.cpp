@@ -261,6 +261,8 @@ const Translation kSpanish[] = {
     {L"Compare the text of two files", L"Comparar el texto de dos archivos"},
     {L"Compare the two selected files", L"Comparar los dos archivos seleccionados"},
     {L"Compare the two selected folders", L"Comparar las dos carpetas seleccionadas"},
+    {L"Compare two", L"Comparar 2"},
+    {L"Compare the two selected files or folders", L"Comparar los dos archivos o carpetas seleccionados"},
     {L"A file and a folder cannot be compared.", L"No se puede comparar un archivo con una carpeta."},
     {L"Disk usage", L"Uso del disco"},
     {L"Compress to ZIP", L"Comprimir en ZIP"},

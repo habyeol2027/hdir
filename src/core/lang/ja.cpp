@@ -261,6 +261,8 @@ const Translation kJapanese[] = {
     {L"Compare the text of two files", L"2 つのファイルのテキストを比較"},
     {L"Compare the two selected files", L"選択した 2 つのファイルを比較"},
     {L"Compare the two selected folders", L"選択した 2 つのフォルダーを比較"},
+    {L"Compare two", L"2 つを比較"},
+    {L"Compare the two selected files or folders", L"選択した 2 つのファイルまたはフォルダーを比較"},
     {L"A file and a folder cannot be compared.", L"ファイルとフォルダーは比較できません。"},
     {L"Disk usage", L"ディスク使用量"},
     {L"Compress to ZIP", L"ZIP に圧縮"},

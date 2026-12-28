@@ -261,6 +261,8 @@ const Translation kRussian[] = {
     {L"Compare the text of two files", L"Сравнить текст двух файлов"},
     {L"Compare the two selected files", L"Сравнить два выделенных файла"},
     {L"Compare the two selected folders", L"Сравнить две выделенные папки"},
+    {L"Compare two", L"Сравнить 2"},
+    {L"Compare the two selected files or folders", L"Сравнить два выделенных файла или две папки"},
     {L"A file and a folder cannot be compared.", L"Файл и папку нельзя сравнить."},
     {L"Disk usage", L"Использование диска"},
     {L"Compress to ZIP", L"Сжать в ZIP"},
