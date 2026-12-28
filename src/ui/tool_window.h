@@ -25,6 +25,9 @@ public:
     std::function<void(int row)> onOpen;
     std::function<void(int row, int col)> onClick;
     std::function<void(int row, int col)> onRelease;  // with drag: a plain click let go where it began, so not a drag
+    // With mark, before a click marks anything; row -1: below the rows. keys: MK_CONTROL, MK_SHIFT. true: the row at the
+    // cursor is not to be marked along with the one that is clicked.
+    std::function<bool(int row, int col, WPARAM keys, bool right)> onPress;
     std::function<void(int row, int col)> onRight;    // a right click
     std::function<void(int col)> onHead;
     std::function<bool(int row, WPARAM key)> onKey;   // true: handled

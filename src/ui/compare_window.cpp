@@ -115,10 +115,7 @@ private:
             sort_ = {by, right, sort_.by == by && sort_.right == right ? !sort_.desc : by != LineSort::Name};
             grid_.sorted = c;
             grid_.sortedDown = sort_.desc;
-            std::set<std::wstring> marked;
-            for (size_t i = 0; i < lines_.size(); ++i) if (marked_[i]) marked.insert(lines_[i].rel);
-            Show(true);
-            for (size_t i = 0; i < lines_.size(); ++i) if (marked.count(lines_[i].rel)) grid_.mark((int)i, true);
+            Show(true, true);
             grid_.SetAnchor(grid_.cursor());
             grid_.Redraw();
         };
@@ -158,14 +155,24 @@ private:
         // What is selected shows on its side only: the copy and delete buttons work on that side.
         grid_.back = [this, plain = grid_.back](int i, int c) {
             const COLORREF b = plain(i, c);
-            const bool mine = side_ ? c > kAction : c < kAction;
-            return mine && (marks_ ? marked_[i] : i == grid_.cursor()) ? Mix(b, g.th.accent, Classic() ? 40 : 30) : b;
+            const int s = c > kAction;
+            return c != kAction && (AnyMarks() ? marked_[s][i] : s == side_ && i == grid_.cursor()) ? Mix(b, g.th.accent, Classic() ? 40 : 30) : b;
         };
-        grid_.marked = [this](int i) { return i < (int)marked_.size() && marked_[i]; };
+        grid_.marked = [this](int i) { return i < (int)marked_[side_].size() && marked_[side_][i]; };
         grid_.mark = [this](int i, bool on) {
-            if (i >= (int)marked_.size() || (bool)marked_[i] == on) return;
-            marked_[i] = on;
-            marks_ += on ? 1 : -1;
+            SetMark(side_, i, on);
+        };
+        // Each side has marks of its own. A click on the other side lets go what is selected on this one; with Ctrl, it
+        // stays, so that a file here and another one there can be picked.
+        grid_.onPress = [this](int i, int c, WPARAM keys, bool right) {
+            const int from = side_, to = c == kAction ? side_ : c > kAction;
+            const bool had = picked_, ctrl = (keys & MK_CONTROL) && !(keys & MK_SHIFT) && i >= 0;
+            picked_ = true;
+            if (right && i >= 0 && marked_[to][i]) ;  // the menu for all that is marked
+            else if (!ctrl) ClearMarks(1 - from), ClearMarks(from == to ? 1 - from : from);
+            else if (from != to && had && !AnyMarks() && Has(from, grid_.cursor())) SetMark(from, grid_.cursor(), true);
+            if (i >= 0) Side(to);
+            return from != to || !had || marks_[1 - to] > 0;
         };
         grid_.onMarks = [this] { grid_.Redraw(); };
         grid_.drag = true;
@@ -185,10 +192,8 @@ private:
         // A folder opens or closes by a click on its arrow, or by a double click elsewhere; a click on the name only selects it.
         grid_.onClick = [this](int i, int c) {
             clicked_ = c;
-            ToSide(c);
             if (c != kAction && grid_.onFold()) Fold(i, !lines_[i].open);  // each click on the arrow, a quick second one too
         };
-        grid_.onRight = [this](int, int c) { ToSide(c); };
         grid_.onMenu = [this](POINT p) { Menu(p); };
         grid_.onRelease = [this](int i, int c) { if (c == kAction) Arrow(i); };
         grid_.onOpen = [this](int i) {
@@ -202,8 +207,10 @@ private:
         };
         grid_.onKey = [this](int i, WPARAM k) {
             clicked_ = -1;
+            if (k != VK_CONTROL && k != VK_SHIFT) picked_ = true;
             const CompareLine l = lines_[i];
-            if (k == VK_DELETE) Manual(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft);
+            if (Pair p; k == VK_RETURN && PickedPair(p)) ComparePair(p);
+            else if (k == VK_DELETE) Manual(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft);
             else if (k == VK_RIGHT) { if (l.folder) Fold(i, true); }
             else if (k == VK_LEFT) {  // closes it, or goes to the folder it is in
                 if (l.folder && l.open) Fold(i, false);
@@ -266,7 +273,7 @@ private:
             case M_COMPARE: running_ ? (void)(live_->cancel = true) : Compare(); break;
             case M_UNFOLD: FoldAll(); break;
             case M_CONTENT: Compare(); break;
-            case M_SAME: Show(true); break;
+            case M_SAME: Show(true, true); break;
             case M_PICK_L: Pick(leftE_); break;
             case M_PICK_R: Pick(rightE_); break;
             case M_COPY: Manual(side_ ? SyncAction::ToLeft : SyncAction::ToRight); break;
@@ -342,13 +349,21 @@ private:
         }).detach();
     }
 
-    void Show(bool keep) {
+    // marks: what is marked stays so, as far as it is still in sight.
+    void Show(bool keep, bool marks = false) {
+        std::set<std::wstring> were[2];
+        for (int s = 0; s < 2 && marks; ++s)
+            for (size_t i = 0; i < lines_.size(); ++i) if (marked_[s][i]) were[s].insert(lines_[i].rel);
         const int at = grid_.cursor();
         const std::wstring rel = keep && at >= 0 && at < (int)lines_.size() ? lines_[at].rel : L"";
         lines_ = CompareLines(rows_, TileOn(same_), turned_, TileOn(unfold_));
         SortLines(rows_, lines_, sort_);
-        marked_.assign(lines_.size(), 0);
-        marks_ = 0;
+        for (int s = 0; s < 2; ++s) {
+            marked_[s].assign(lines_.size(), 0);
+            marks_[s] = 0;
+            for (size_t i = 0; i < lines_.size() && !were[s].empty(); ++i) if (were[s].count(lines_[i].rel)) SetMark(s, (int)i, true);
+        }
+        if (!keep) picked_ = false;
         grid_.SetRows((int)lines_.size(), keep);
         for (size_t i = 0; i < lines_.size() && !rel.empty(); ++i)  // the cursor stays on its file, wherever that is now
             if (lines_[i].rel == rel) { if ((int)i != grid_.cursor()) grid_.Select((int)i); break; }
@@ -359,14 +374,14 @@ private:
         if (!lines_[i].folder || lines_[i].open == open) return;
         if (open == TileOn(unfold_)) turned_.erase(lines_[i].rel);
         else turned_.insert(lines_[i].rel);
-        Show(true);
+        Show(true, true);
     }
     // As the switch says now. The cursor stays on its file, or goes to the folder that hides it.
     void FoldAll() {
         const int c = grid_.cursor();
         std::wstring rel = c < 0 ? L"" : lines_[c].rel;
         turned_.clear();
-        Show(true);
+        Show(true, true);
         for (; !rel.empty(); rel.resize(rel.find(L'\\') == std::wstring::npos ? 0 : rel.rfind(L'\\')))
             for (size_t i = 0; i < lines_.size(); ++i) if (lines_[i].rel == rel) return grid_.Select((int)i);
     }
@@ -412,10 +427,53 @@ private:
         SetTileArt(copyB_, s ? L"copy-left" : L"copy");
         grid_.Redraw();
     }
-    void ToSide(int column) {
-        if (column == kAction || (column > kAction) == (side_ == 1)) return;
-        grid_.MarkRange(0, -1);  // the other side: what was selected on this one is let go
-        Side(column > kAction);
+    void SetMark(int side, int i, bool on) {
+        if (i < 0 || i >= (int)marked_[side].size() || (bool)marked_[side][i] == on) return;
+        marked_[side][i] = on;
+        marks_[side] += on ? 1 : -1;
+    }
+    void ClearMarks(int side) {
+        std::fill(marked_[side].begin(), marked_[side].end(), 0);
+        marks_[side] = 0;
+        grid_.Redraw();
+    }
+    bool AnyMarks() const { return marks_[0] || marks_[1]; }
+    const FileInfo* InfoOf(int side, int i) const {  // null: a folder that both sides have
+        return lines_[i].row < 0 ? nullptr : side ? &rows_[lines_[i].row].right : &rows_[lines_[i].row].left;
+    }
+    bool Has(int side, int i) const {
+        if (i < 0 || i >= (int)lines_.size()) return false;
+        const FileInfo* f = InfoOf(side, i);
+        return !f || f->exists();
+    }
+    // What a copy or a delete is for: with something marked on both sides, that of the side it works on.
+    std::vector<CompareLine> Chosen(SyncAction a) const {
+        const int from = a == SyncAction::ToLeft || a == SyncAction::DeleteRight;
+        const bool del = a == SyncAction::DeleteLeft || a == SyncAction::DeleteRight;
+        std::vector<CompareLine> v;
+        if (!AnyMarks()) { if (const int c = grid_.cursor(); c >= 0) v.push_back(lines_[c]); }
+        else for (size_t i = 0; i < lines_.size(); ++i) if (marked_[del || marks_[from] ? from : 1 - from][i]) v.push_back(lines_[i]);
+        return v;
+    }
+    // Two files or two folders, picked on either side: the one of the left side first, or else the upper one.
+    struct Pair { std::wstring left, right; int dirs = 0; };  // dirs: how many of them are folders
+    bool PickedPair(Pair& p) const {
+        if (marks_[0] + marks_[1] < 2) return false;
+        int n = 0;
+        for (int s = 0; s < 2; ++s)
+            for (int i = 0; i < (int)lines_.size(); ++i) {
+                if (!marked_[s][i] || !Has(s, i)) continue;
+                if (++n > 2) return false;
+                const FileInfo* f = InfoOf(s, i);
+                p.dirs += !f || f->isDir();
+                (n == 1 ? p.left : p.right) = JoinPath(s ? right_ : left_, lines_[i].rel);
+            }
+        return n == 2;
+    }
+    void ComparePair(const Pair& p) {
+        if (p.dirs == 2) OpenCompare(p.left, p.right, run_);
+        else if (!p.dirs) OpenTextCompare(p.left, p.right);
+        else Status(Tr(L"A file and a folder cannot be compared."), true);
     }
     // For what is selected, on the side it is selected on.
     void Menu(POINT p) {
@@ -426,23 +484,29 @@ private:
         const bool here = !r || (side_ ? r->right : r->left).exists(), file = !l.folder && r && !r->isDir();
         const std::wstring path = JoinPath(side_ ? right_ : left_, l.rel);
         const bool ready = !busy_ && !running_ && !overlap_;
-        std::vector<CompareLine> sel;
-        if (ready) for (int i : grid_.Selected()) sel.push_back(lines_[i]);
-        auto can = [&](SyncAction a) { return ready && !PlanSync(PickRows(rows_, sel, a, left_, right_), left_, right_).empty(); };
+        auto can = [&](SyncAction a) { return ready && !PlanSync(PickRows(rows_, Chosen(a), a, left_, right_), left_, right_).empty(); };
+        Pair pair;
+        const bool two = PickedPair(pair);
+        const bool dirs = !file && Has(0, at) && Has(1, at) && (!r || (r->left.isDir() && r->right.isDir()));
         auto newer = [&](bool toRight) { return ready && !PlanSync(Newer(toRight), left_, right_).empty(); };
-        enum { TEXT = 1, FOLD, VIEW, RIGHT, LEFT, REMOVE, ALL_RIGHT, ALL_LEFT, PATH };
+        enum { TEXT = 1, PAIR, DIRS, FOLD, VIEW, RIGHT, LEFT, REMOVE, ALL_RIGHT, ALL_LEFT, PATH };
         HMENU m = CreatePopupMenu();
         auto add = [&](int id, const std::wstring& text, const wchar_t* keys, bool on) {
             AppendMenuW(m, MF_STRING | (on ? 0 : MF_GRAYED), (UINT_PTR)id, keys ? Keyed(text, keys).c_str() : text.c_str());
         };
         auto line = [&] { AppendMenuW(m, MF_SEPARATOR, 0, nullptr); };
         const std::wstring asks = L"…";
+        if (two) {
+            if (pair.dirs == 1) add(PAIR, Tr(L"A file and a folder cannot be compared."), nullptr, false);
+            else add(PAIR, pair.dirs ? Tr(L"Compare the two selected folders") : Tr(L"Compare the two selected files"), L"Enter", true);
+            line();
+        } else if (dirs) add(DIRS, Tr(L"Compare folders"), nullptr, true);
         if (l.folder) add(FOLD, l.open ? Tr(L"Close the folder") : Tr(L"Open the folder"), l.open ? L"←" : L"→", true);
         if (file) {
-            add(TEXT, Tr(L"Compare the text of two files"), L"Enter", r->left.exists() && r->right.exists());
+            if (!two) add(TEXT, Tr(L"Compare the text of two files"), L"Enter", r->left.exists() && r->right.exists());
             add(VIEW, Tr(L"View"), nullptr, here);
         }
-        if (l.folder || file) line();
+        if (l.folder || file || (dirs && !two)) line();
         add(RIGHT, Tr(L"Copy to the right") + asks, L"Ctrl+R", can(SyncAction::ToRight));
         add(LEFT, Tr(L"Copy to the left") + asks, L"Ctrl+L", can(SyncAction::ToLeft));
         add(REMOVE, Tr(L"Delete") + asks, L"Del", can(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft));
@@ -455,6 +519,8 @@ private:
         DestroyMenu(m);
         switch (id) {  // the list may be another one by now
             case TEXT: OpenTextCompare(JoinPath(left_, l.rel), JoinPath(right_, l.rel)); break;
+            case PAIR: ComparePair(pair); break;
+            case DIRS: OpenCompare(JoinPath(left_, l.rel), JoinPath(right_, l.rel), run_); break;
             case FOLD: if (at < (int)lines_.size() && lines_[at].rel == l.rel) Fold(at, !l.open); break;
             case VIEW: OpenViewer({path}, 0); break;
             case RIGHT: Manual(SyncAction::ToRight); break;
@@ -474,8 +540,7 @@ private:
     void Manual(SyncAction a) {
         if (busy_ || running_ || lines_.empty()) return;
         const bool del = a == SyncAction::DeleteLeft || a == SyncAction::DeleteRight;
-        std::vector<CompareLine> sel;
-        for (int i : grid_.Selected()) sel.push_back(lines_[i]);
+        const std::vector<CompareLine> sel = Chosen(a);
         auto rows = PickRows(rows_, sel, a, left_, right_);
         if (PlanSync(rows, left_, right_).empty()) return Status(del ? Tr(L"There is nothing selected on this side to delete.") : Tr(L"There is nothing selected on this side to copy."));
         if (del) keep_ = true;  // compared again as a whole: a folder of both sides may be gone on one
@@ -607,8 +672,9 @@ private:
     std::vector<int> touched_;          // rows to look at again after that
     int clicked_ = -1;                  // the column
     int side_ = 0, shownSide_ = -1;     // of the selection: 0 left, 1 right
-    std::vector<char> marked_;          // of the lines
-    int marks_ = 0;                     // how many are marked
+    std::vector<char> marked_[2];       // of the lines, on the left and on the right
+    int marks_[2] = {0, 0};             // how many are marked there
+    bool picked_ = false;               // the user has put the cursor where it is
     bool keep_ = false;                 // the next comparison keeps the place in the list
     std::shared_ptr<Live> live_;
 };

@@ -452,6 +452,7 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             if (y < HeadH()) { if (onHead && m != WM_RBUTTONDOWN) onHead(col); return 0; }
             int r = top_ + (y - HeadH()) / RowH();
             if (r >= rows_) {
+                if (onPress) onPress(-1, col, w, m == WM_RBUTTONDOWN);
                 if (mark && AnyMarked()) {
                     MarkRange(0, -1);
                     if (onMarks) onMarks();
@@ -465,12 +466,26 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
                 }
                 return 0;
             }
+            bool fold = false;
+            if (Lead a = lead ? lead(r, col) : Lead{}; a.fold && a.icon >= 0) {  // where Paint draws the arrow
+                int left = x.l[col] + S(8), iw = 16, ih = 16;
+                if (!col && icon && g.icons) { ImageList_GetIconSize(g.icons, &iw, &ih); left += iw + S(6); }
+                left += a.depth * S(16);
+                fold = px >= left - S(6) && px < left + S(14);
+            }
+            if (fold && onPress && AnyMarked() && m != WM_RBUTTONDOWN) {  // what is marked stays so
+                onFold_ = true;
+                if (onClick) onClick(r, col);
+                return 0;
+            }
+            const bool alone = mark && onPress && onPress(r, col, w, m == WM_RBUTTONDOWN);
             if (mark) {
+                if (alone && (w & MK_SHIFT)) anchor_ = r;
                 if (w & MK_SHIFT) MarkRange(std::min(anchor_, r), std::max(anchor_, r));
                 else if (w & MK_CONTROL) {
                     // Click, then Ctrl+click: both end up marked, as in the file list.
-                    if (cursor_ != r && !AnyMarked()) mark(cursor_, true);
-                    mark(r, !marked(r));
+                    if (cursor_ != r && !alone && !AnyMarked()) mark(cursor_, true);
+                    if (m != WM_RBUTTONDOWN || !marked(r)) mark(r, !marked(r));  // Ctrl may still be down for the menu
                     anchor_ = r;
                     if (onMarks) onMarks();
                 } else {
@@ -484,13 +499,7 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
                 return 0;
             }
             twice_ = m == WM_LBUTTONDBLCLK;
-            onFold_ = false;
-            if (Lead a = lead ? lead(r, col) : Lead{}; a.fold && a.icon >= 0) {  // where Paint draws the arrow
-                int left = x.l[col] + S(8), iw = 16, ih = 16;
-                if (!col && icon && g.icons) { ImageList_GetIconSize(g.icons, &iw, &ih); left += iw + S(6); }
-                left += a.depth * S(16);
-                onFold_ = px >= left - S(6) && px < left + S(14);
-            }
+            onFold_ = fold;
             if (onClick) onClick(r, col);
             if (m == WM_LBUTTONDBLCLK && onOpen) onOpen(r);
             if (drag && mark && m == WM_LBUTTONDOWN && !(w & (MK_SHIFT | MK_CONTROL)) && !onFold_) {
