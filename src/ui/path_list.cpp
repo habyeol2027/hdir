@@ -287,9 +287,9 @@ private:
     }
     static LRESULT CALLBACK OwnerProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR d) {
         auto* self = (PathList*)d;
-        // Moved or sized; the order of the windows alone changes when the list appears.
+        // Moved or sized, or WM_MOVE from the window it is a tab of; the order of the windows alone changes when the list appears.
         const bool moved = m == WM_WINDOWPOSCHANGED && (((WINDOWPOS*)l)->flags & (SWP_NOMOVE | SWP_NOSIZE)) != (SWP_NOMOVE | SWP_NOSIZE);
-        if (self->Open() && (moved || m == WM_NCLBUTTONDOWN || (m == WM_COMMAND && HIWORD(w) == BN_CLICKED))) self->Hide();
+        if (self->Open() && (moved || m == WM_MOVE || m == WM_NCLBUTTONDOWN || (m == WM_COMMAND && HIWORD(w) == BN_CLICKED))) self->Hide();
         if (m == WM_NCDESTROY) RemoveWindowSubclass(h, OwnerProc, id);
         return DefSubclassProc(h, m, w, l);
     }

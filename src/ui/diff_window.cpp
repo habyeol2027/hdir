@@ -1055,6 +1055,8 @@ private:
     std::wstring Title() const override {
         return (dirty_ ? L"* " : L"") + (shownL_.empty() && !running_ ? std::wstring(Tr(L"Compare text")) : LeafName(left_) + (right_.empty() ? L"" : L" ↔ " + LeafName(right_)));
     }
+    const wchar_t* TabArt() const override { return L"difftext"; }
+    std::wstring TabTip() const override { return left_.empty() ? Title() : right_.empty() ? left_ : left_ + L"\n" + right_; }
     void Relabel() override {
         if (running_) return;
         if (shownL_.empty()) return Status(Tr(L"Choose the two files, then press 'Compare'."));
@@ -1189,7 +1191,7 @@ private:
         std::wstring file(32768, L'\0'), dir = ParentPath(left_.empty() ? right_ : left_);
         OPENFILENAMEW o{};
         o.lStructSize = sizeof o;
-        o.hwndOwner = hwnd_;
+        o.hwndOwner = GetAncestor(hwnd_, GA_ROOT);
         std::wstring types = FileTypes({{Tr(L"All files"), L"*.*"}});
         o.lpstrFilter = types.c_str();
         o.lpstrFile = file.data();
@@ -1249,7 +1251,7 @@ private:
         if (again_) view_.Place(cursor, top);
         else view_.First();
         Summary();
-        SetFocus(view_.hwnd());
+        Focus(view_.hwnd());
     }
 
     // One file alone has nothing to fold, change or copy over.

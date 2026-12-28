@@ -82,6 +82,9 @@ private:
     static void CALLBACK Watch(HWND, UINT, UINT_PTR, DWORD);
 };
 
+// One of HDir's own icons, see core/icon_art.h, px large. on: false, faint as on a button that is off.
+void DrawArt(HDC dc, const std::wstring& art, int x, int y, int px, bool on = true);
+
 // A picture of g.icons for a menu item, to be deleted after the menu. Null: there is none.
 HBITMAP MenuPicture(int icon);
 HBITMAP MenuPicture(const std::wstring& art);  // one of HDir's own icons, see core/icon_art.h, in the same size

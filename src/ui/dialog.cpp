@@ -94,6 +94,7 @@ int RunDialog(HWND mainWindow, Dialog& d) {
         return RegisterClassW(&wc);
     }();
     if (d.secret) d.check = Tr(L"Show the password");
+    mainWindow = GetAncestor(mainWindow, GA_ROOT);  // of a tab, the window it is in
     HWND owner = GetLastActivePopup(mainWindow);  // a question can arrive while another one is open
     HINSTANCE inst = GetModuleHandleW(nullptr);
     State s{d};

@@ -111,6 +111,7 @@ private:
 
 // Base of the search, rename and comparison windows. Deletes itself when it is closed.
 class ToolWindow {
+    friend class ToolTabs;
 public:
     virtual ~ToolWindow();
     HWND hwnd() const { return hwnd_; }
@@ -127,6 +128,11 @@ protected:
     void Raise();                            // to the front, out of the taskbar too
     virtual std::wstring Title() const = 0;  // without the name of the program
     void UpdateTitle();
+    // An icon of core/icon_art.h: it is not a window of its own, but a tab of the one in tool_tabs.h.
+    virtual const wchar_t* TabArt() const { return nullptr; }
+    virtual std::wstring TabText() const { return Title(); }
+    virtual std::wstring TabTip() const { return Title(); }
+    void Focus(HWND h);                      // the keyboard; for a tab that is not open, once it is
     virtual void Build() = 0;
     virtual void Relabel() {}                // after the language changed: what SetLabel does not know of
     virtual HWND Body() const { return grid_.hwnd(); }  // the framed part, which gets the keyboard at first
@@ -181,6 +187,8 @@ protected:
 private:
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);
     LRESULT Handle(UINT, WPARAM, LPARAM);
+    void KeepFocus();                        // remembers what has the keyboard
+    void TakeFocus();                        // and gives it back
     HWND Add(const wchar_t* cls, const std::wstring& text, DWORD style, int id);
 
     struct Wording { HWND h; core::Msg text; const wchar_t* after; bool cue; };
@@ -194,7 +202,7 @@ private:
     std::vector<Icon> icons_;
     void PutIcon(Icon& i);
     std::wstring status_;
-    bool problem_ = false, built_ = false;
+    bool problem_ = false, built_ = false, tab_ = false;
     int defId_ = IDOK;
     HWND focus_ = nullptr;
 };
