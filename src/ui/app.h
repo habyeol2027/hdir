@@ -43,6 +43,7 @@ struct App {
     int viewText = kViewText;         // the same of the viewer and the previews
     bool pcCreated = false;    // the date created is shown there
     std::vector<int> pcWidths;  // of the columns there, as in Grid::widths
+    std::vector<int> compareWidths;  // the same of the comparison of folders
     bool rightSelects = true;  // a right click marks a file, as in Total Commander; held for a second, it opens the menu
     int density = 0;  // of the rows in all lists: 0 normal, 1 dense, 2 very dense
     int margins = 0;  // around the bars: the toolbar, the tabs, the paths, the column heads and the status line. 0 normal, 1 narrow, 2 very narrow

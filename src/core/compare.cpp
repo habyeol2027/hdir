@@ -227,6 +227,38 @@ std::vector<CompareLine> CompareLines(const std::vector<CompareRow>& rows, bool 
     return v;
 }
 
+void SortLines(const std::vector<CompareRow>& rows, std::vector<CompareLine>& lines, const LineSort& s) {
+    if (s.by == LineSort::Name && !s.desc) return;  // as they are
+    auto folder = [&](int i) { return lines[i].row < 0 || rows[lines[i].row].isDir(); };
+    auto before = [&](int a, int b) {
+        if (folder(a) != folder(b)) return folder(a);
+        if (s.by == LineSort::Name) return a > b;
+        if (folder(a)) return a < b;
+        const FileInfo &x = s.right ? rows[lines[a].row].right : rows[lines[a].row].left, &y = s.right ? rows[lines[b].row].right : rows[lines[b].row].left;
+        if (x.exists() != y.exists()) return x.exists();
+        const int c = !x.exists() ? 0 : s.by == LineSort::Date ? (int)CompareFileTime(&x.mtime, &y.mtime) : x.size < y.size ? -1 : x.size > y.size;
+        return c ? s.desc ? c > 0 : c < 0 : a < b;
+    };
+    std::vector<std::vector<int>> in(lines.size() + 1);  // what is right in each line; the last one: at the top
+    std::vector<int> path;
+    for (int i = 0; i < (int)lines.size(); ++i) {
+        path.resize(lines[i].depth);
+        in[path.empty() ? lines.size() : path.back()].push_back(i);
+        path.push_back(i);
+    }
+    std::vector<CompareLine> v;
+    v.reserve(lines.size());
+    std::function<void(size_t)> put = [&](size_t at) {
+        std::sort(in[at].begin(), in[at].end(), before);
+        for (int i : in[at]) {
+            v.push_back(lines[i]);
+            put(i);
+        }
+    };
+    put(lines.size());
+    lines = std::move(v);
+}
+
 void MarkLines(const std::vector<CompareRow>& rows, std::vector<CompareLine>& lines) {
     for (auto& l : lines) {
         l.mixed = false;

@@ -388,6 +388,32 @@ static void TestCompareLines() {
     CHECK(show(false, {L"docs"}, false) == L"0a 0docs*-3 1docs\\1 1docs\\2 1docs\\deep*+1 0empty 0new+3 0odd ");
     CHECK(CompareLines({}, true, {}).empty());
 
+    {  // sorted: only within each folder, folders first
+        std::vector<CompareRow> r;
+        auto file = [&](const wchar_t* rel, int l, int g) {  // sizes, and dates the other way round; 0: not there
+            CompareRow x;
+            x.rel = rel;
+            for (auto [f, n] : {std::pair{&x.left, l}, {&x.right, g}}) if (n) { f->attr = FILE_ATTRIBUTE_NORMAL; f->size = n; f->mtime.dwLowDateTime = 100 - n; }
+            r.push_back(x);
+        };
+        file(L"d\\1", 5, 1); file(L"d\\2", 9, 2); file(L"e\\3", 1, 1); file(L"a", 3, 7); file(L"b", 0, 4); file(L"c", 8, 5);
+        auto order = [&](LineSort s, const std::set<wstring>& closed = {}) {
+            auto v = CompareLines(r, true, closed);
+            SortLines(r, v, s);
+            wstring t;
+            for (auto& l : v) t += l.rel + L" ";
+            return t;
+        };
+        using S = LineSort;
+        CHECK(order({}) == L"d d\\1 d\\2 e e\\3 a b c ");
+        CHECK(order({S::Name, false, true}) == L"e e\\3 d d\\2 d\\1 c b a ");
+        CHECK(order({S::Size, false, false}) == L"d d\\1 d\\2 e e\\3 a c b ");
+        CHECK(order({S::Size, false, true}) == L"d d\\2 d\\1 e e\\3 c a b ");
+        CHECK(order({S::Size, true, false}) == L"d d\\1 d\\2 e e\\3 b c a ");
+        CHECK(order({S::Date, false, true}) == L"d d\\1 d\\2 e e\\3 a c b ");
+        CHECK(order({S::Date, true, true}, {L"d"}) == L"d e e\\3 b c a ");
+    }
+
     auto line = [&](const wchar_t* rel) {
         for (auto& l : CompareLines(rows, true, {})) if (l.rel == rel) return l;
         return CompareLine{};

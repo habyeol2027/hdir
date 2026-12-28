@@ -41,6 +41,11 @@ public:
     bool sizable = false;
     std::vector<int> widths;                          // set by that, in 96-DPI pixels; 0 or missing: the usual one
     std::function<void()> onWidths;                   // after a change, also of which columns are shown
+    // With sizable, for a list of two equal halves: how many columns further the other half begins. A line then changes the
+    // column after it, in both halves alike, and the names take what is left: the halves stay equal and fill the window.
+    int halves = 0;
+    int sorted = -1;                                  // the column whose title has the arrow; -1: no arrows here
+    bool sortedDown = false;
     core::Msg empty;                                  // shown when there are no rows
     std::wstring problem;                             // shown instead, when there is one
 
@@ -70,6 +75,8 @@ private:
     void DragTo(POINT p);  // in the client area, or out of it
     std::vector<int> Edges(int width) const;
     int HeadLine(int x, int y) const;  // the column whose end is there, or -1
+    bool HasLine(int col) const;       // at its end, by which a width is changed
+    std::wstring HeadText(int col) const;
     static int HeadGap() { return S(3); }  // the line is that far before the end of the column
     void SetWidth(int col, int width);
     void Fit(int col);

@@ -186,6 +186,8 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     g.viewText = std::clamp(set_.GetInt("viewTextSize", kViewText), kDiffTextMin, kDiffTextMax);
     g.pcWidths.clear();
     for (int i = 0; i < 5; ++i) g.pcWidths.push_back(std::clamp(set_.GetInt("pcSearchWidth" + std::to_string(i), 0), 0, core::ColumnWidths::kMaxWidth));
+    g.compareWidths.clear();
+    for (int i = 0; i < 7; ++i) g.compareWidths.push_back(std::clamp(set_.GetInt("compareWidth" + std::to_string(i), 0), 0, core::ColumnWidths::kMaxWidth));
     g.density = std::clamp(set_.GetInt("compact", 0), 0, 2);
     g.rightSelects = set_.GetInt("rightClick", 0) == 0;
     g.margins = std::clamp(set_.GetInt("narrowMargins", 0), 0, 2);
@@ -399,6 +401,7 @@ void MainWindow::Save() {
     s.SetInt("compareTextSize", g.diffText);
     s.SetInt("viewTextSize", g.viewText);
     for (size_t i = 0; i < g.pcWidths.size(); ++i) s.SetInt("pcSearchWidth" + std::to_string(i), g.pcWidths[i]);
+    for (size_t i = 0; i < g.compareWidths.size(); ++i) s.SetInt("compareWidth" + std::to_string(i), g.compareWidths[i]);
     s.SetInt("compact", g.density);
     s.SetInt("rightClick", g.rightSelects ? 0 : 1);
     s.SetInt("narrowMargins", g.margins);

@@ -65,20 +65,38 @@ void Grid::ScrollSide(int left) {
     Redraw();
 }
 
+bool Grid::HasLine(int c) const {
+    if (!sizable || columns[c].off) return false;
+    return !halves || (c + 1 < (int)columns.size() && columns[c + 1].width && !columns[c + 1].rule && !columns[c + 1].off);
+}
+
+std::wstring Grid::HeadText(int c) const {
+    return Tr(columns[c].title) + std::wstring(c != sorted ? L"" : sortedDown ? L" \u2193" : L" \u2191");
+}
+
 int Grid::HeadLine(int px, int y) const {
     if (!sizable || y < 0 || y >= HeadH()) return -1;
     RECT r;
     GetClientRect(hwnd_, &r);
     auto x = Edges(r.right);
     for (int c = (int)columns.size() - 1; c >= 0; --c)  // the last first: a column made very narrow leaves its end reachable
-        if (!columns[c].off && std::abs(px - (x[c + 1] - HeadGap())) <= S(4)) return c;
+        if (HasLine(c) && std::abs(px - (x[c + 1] - HeadGap())) <= S(4)) return c;
     return -1;
 }
 
 void Grid::SetWidth(int col, int width) {
     using W = core::ColumnWidths;
     widths.resize(columns.size());
-    widths[col] = width ? std::clamp(width, col ? W::kMin : W::kMinName, W::kMaxWidth) : 0;
+    int most = W::kMaxWidth;
+    if (halves && width) {  // no more than the names can spare
+        RECT r;
+        GetClientRect(hwnd_, &r);
+        const auto x = Edges(r.right);
+        const int names = std::min(x[1] - x[0], x[halves + 1] - x[halves]);
+        most = std::clamp(MulDiv(x[col + 1] - x[col] + std::max(0, names - S(120)), 96, (int)g.dpi), W::kMin, W::kMaxWidth);
+    }
+    widths[col] = width ? std::clamp(width, col ? W::kMin : W::kMinName, most) : 0;
+    if (halves) widths[col < halves ? col + halves : col - halves] = widths[col];
     ScrollTo(top_);
 }
 
@@ -92,8 +110,11 @@ void Grid::Fit(int col) {
         return (int)z.cx;
     };
     int most = 0;
-    for (int r = top_; r < std::min(rows_, top_ + Visible() + 1); ++r) most = std::max(most, width(text(r, col)));
-    const int title = width(Tr(columns[col].title));
+    for (int r = top_; r < std::min(rows_, top_ + Visible() + 1); ++r) {
+        most = std::max(most, width(text(r, col)));
+        if (halves) most = std::max(most, width(text(r, col < halves ? col + halves : col - halves)));
+    }
+    const int title = width(Tr(columns[col].title) + std::wstring(sorted < 0 ? L"" : L" \u2191"));
     SelectObject(dc, old);
     ReleaseDC(hwnd_, dc);
     int iw = 0, ih = 0;
@@ -174,7 +195,7 @@ std::vector<int> Grid::Edges(int width) const {
     for (auto& c : columns) {
         const size_t i = own.size();
         const int set = i < widths.size() ? S(widths[i]) : 0;
-        own.push_back(c.off ? 0 : set ? set : c.width ? std::max(S(c.width), TextWidth(dc, Tr(c.title), g.font) + S(18)) : 0);
+        own.push_back(c.off ? 0 : set ? set : c.width ? std::max(S(c.width), TextWidth(dc, Tr(c.title) + std::wstring(sorted < 0 || c.title.empty() ? L"" : L" \u2191"), g.font) + S(18)) : 0);
         fixed += own.back();
         flex += !own.back() && !c.off;
     }
@@ -192,10 +213,10 @@ void Grid::Paint() {
     auto cell = [&](int c, int y, int h) {
         return RECT{x[c] + S(8), y, x[c + 1] - S(6), y + h};
     };
-    for (size_t c = 0; c < columns.size(); ++c) if (!columns[c].off) Text(p.dc, Tr(columns[c].title), cell((int)c, 0, HeadH()), t.dim, g.font, columns[c].align);
+    for (size_t c = 0; c < columns.size(); ++c) if (!columns[c].off) Text(p.dc, HeadText((int)c), cell((int)c, 0, HeadH()), (int)c == sorted ? t.text : t.dim, g.font, columns[c].align);
     Fill(p.dc, {0, HeadH() - 1, p.rc.right, HeadH()}, t.border);
     for (size_t c = 0; c < columns.size() && sizable; ++c)
-        if (const int at = x[c + 1] - HeadGap(); !columns[c].off) Fill(p.dc, {at, S(5), at + std::max(1, S(1)), HeadH() - S(5)}, t.border);
+        if (const int at = x[c + 1] - HeadGap(); HasLine((int)c)) Fill(p.dc, {at, S(5), at + std::max(1, S(1)), HeadH() - S(5)}, t.border);
     if (!rows_) Text(p.dc, problem.empty() ? Tr(empty) : problem, {0, HeadH() + S(30), p.rc.right, HeadH() + S(60)}, t.dim, g.font, DT_CENTER);
     bool focused = GetFocus() == hwnd_;
     int y = HeadH();
@@ -297,6 +318,7 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
             int px = GET_X_LPARAM(l), y = GET_Y_LPARAM(l), col = (int)(std::upper_bound(x.begin(), x.end(), px) - x.begin()) - 1;
             col = std::clamp(col, 0, (int)columns.size() - 1);
             if (int line = HeadLine(px, y); line >= 0 && m != WM_RBUTTONDOWN) {
+                if (halves) ++line;  // the column after it
                 if (m == WM_LBUTTONDBLCLK) {
                     Fit(line);
                     if (onWidths) onWidths();
@@ -306,7 +328,7 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
                 sizeX_ = px;
                 sized_ = false;
                 sizedFrom_.clear();
-                for (size_t c = 0; c < columns.size(); ++c) sizedFrom_.push_back(columns[c].off ? (c < widths.size() ? widths[c] : 0) : MulDiv(x[c + 1] - x[c], 96, (int)g.dpi));
+                for (size_t c = 0; c < columns.size(); ++c) sizedFrom_.push_back(halves && (!columns[c].width || columns[c].rule) ? 0 : columns[c].off ? (c < widths.size() ? widths[c] : 0) : MulDiv(x[c + 1] - x[c], 96, (int)g.dpi));
                 SetCapture(hwnd_);
                 return 0;
             }
@@ -377,7 +399,7 @@ LRESULT Grid::Handle(UINT m, WPARAM w, LPARAM l) {
                 if (int dx = MulDiv(GET_X_LPARAM(l) - sizeX_, 96, (int)g.dpi); dx || sized_) {
                     sized_ = true;
                     widths = sizedFrom_;
-                    SetWidth(sizing_, std::max(1, sizedFrom_[sizing_] + dx));
+                    SetWidth(sizing_, std::max(1, sizedFrom_[sizing_] + (halves ? -dx : dx)));
                 }
                 return 0;
             }

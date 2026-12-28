@@ -54,6 +54,10 @@ struct CompareLine {
 };
 // Whether folders are open, and in turned the rel of those that are the other way. The content of a closed one is left out.
 std::vector<CompareLine> CompareLines(const std::vector<CompareRow>& rows, bool same, const std::set<std::wstring>& turned, bool open = true);
+// Another order within each folder: folders first as ever, and what is in one stays below it. By size and by date, of the
+// left or the right side, folders keep their order, and files that the side does not have come last. Lines as from CompareLines.
+struct LineSort { enum By { Name, Size, Date } by = Name; bool right = false, desc = false; };
+void SortLines(const std::vector<CompareRow>& rows, std::vector<CompareLine>& lines, const LineSort& s);
 void MarkLines(const std::vector<CompareRow>& rows, std::vector<CompareLine>& lines);  // after actions have changed
 // What a click on the action of a line does. A folder decides for all that is in it. One that both sides have goes from
 // the actions of the mode to copying to the right, to the left, and to nothing; by that nothing is ever deleted.

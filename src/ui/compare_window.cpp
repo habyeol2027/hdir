@@ -99,6 +99,29 @@ private:
         Side(0);
         grid_.columns = {{Mark(L"Name"), 0, DT_LEFT}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}, {core::Msg{}, 34, DT_CENTER, true},  // where the newer file goes; a click there copies it
                          {Mark(L"Name"), 0, DT_LEFT, true}, {Mark(L"Size"), 76, DT_RIGHT}, {Mark(L"Date modified"), 122, DT_LEFT}};
+        grid_.sizable = true;
+        grid_.halves = kAction + 1;
+        grid_.widths = g.compareWidths;
+        grid_.onWidths = [this] {
+            g.compareWidths = grid_.widths;
+            g.compareWidths.resize(grid_.columns.size());
+        };
+        grid_.sorted = 0;
+        grid_.onHead = [this](int c) {
+            if (c == kAction) return;
+            const auto by = (LineSort::By)(c % (kAction + 1));
+            const bool right = c > kAction;
+            // Largest and newest first, as in the panels.
+            sort_ = {by, right, sort_.by == by && sort_.right == right ? !sort_.desc : by != LineSort::Name};
+            grid_.sorted = c;
+            grid_.sortedDown = sort_.desc;
+            std::set<std::wstring> marked;
+            for (size_t i = 0; i < lines_.size(); ++i) if (marked_[i]) marked.insert(lines_[i].rel);
+            Show(true);
+            for (size_t i = 0; i < lines_.size(); ++i) if (marked.count(lines_[i].rel)) grid_.mark((int)i, true);
+            grid_.SetAnchor(grid_.cursor());
+            grid_.Redraw();
+        };
         grid_.sign = [this](int i, int c) {  // drawn thick, to tell them apart at a glance
             const CompareLine& l = lines_[i];
             if (c != kAction || l.idle || l.mixed || (l.row >= 0 && rows_[l.row].diff == Diff::Blocked)) return 0;
@@ -320,10 +343,15 @@ private:
     }
 
     void Show(bool keep) {
+        const int at = grid_.cursor();
+        const std::wstring rel = keep && at >= 0 && at < (int)lines_.size() ? lines_[at].rel : L"";
         lines_ = CompareLines(rows_, TileOn(same_), turned_, TileOn(unfold_));
+        SortLines(rows_, lines_, sort_);
         marked_.assign(lines_.size(), 0);
         marks_ = 0;
         grid_.SetRows((int)lines_.size(), keep);
+        for (size_t i = 0; i < lines_.size() && !rel.empty(); ++i)  // the cursor stays on its file, wherever that is now
+            if (lines_[i].rel == rel) { if ((int)i != grid_.cursor()) grid_.Select((int)i); break; }
         Summary();
     }
 
@@ -573,6 +601,7 @@ private:
     unsigned gen_ = 0;
     std::vector<CompareRow> rows_;
     std::vector<CompareLine> lines_;    // of the grid
+    LineSort sort_;
     std::set<std::wstring> turned_;     // folders that are not open or closed as the switch says
     std::vector<std::wstring> waiting_; // lines whose arrow was clicked, to copy one after another
     std::vector<int> touched_;          // rows to look at again after that
