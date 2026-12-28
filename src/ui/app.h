@@ -84,6 +84,10 @@ std::wstring FileTypes(std::initializer_list<std::pair<std::wstring, const wchar
 
 // Posted to the main window; LPARAM is a new std::wstring.
 constexpr UINT WM_APP_MESSAGE = WM_APP + 1;
-void ShowStatus(const std::wstring& text);
+// Said at the bottom of the main window for a while. Error: in red, and for longer. Passing: what goes on at the moment;
+// it does not take the place of an error, nor does "", which ends it.
+enum class Say { Info, Error, Passing };
+void ShowStatus(const std::wstring& text, Say how = Say::Info);
+inline void ShowError(const std::wstring& text) { ShowStatus(text, Say::Error); }
 
 }  // namespace ui

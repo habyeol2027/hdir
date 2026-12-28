@@ -453,7 +453,7 @@ void MainWindow::ResetSettings() {
     if (RunDialog(hwnd_, d) != IDOK) return;
     Settings s;
     if (!d.checked) SaveLists(s);
-    if (!s.Save(opt_.config)) return ShowStatus(Tr(L"Could not save the settings."));
+    if (!s.Save(opt_.config)) return ShowError(Tr(L"Could not save the settings."));
     if (!Restart()) return;
     if (d.checked) {
         for (auto& v : g.servers) DeleteSavedPassword(RemoteBase(v.url));
@@ -475,7 +475,7 @@ bool MainWindow::Restart() {
     x.nShow = SW_SHOWNORMAL;
     if (!ShellExecuteExW(&x)) {
         Save();  // all as before
-        ShowStatus(Tr(L"Could not run: {0}", exe));
+        ShowError(Tr(L"Could not run: {0}", exe));
         return false;
     }
     reset_ = true;
@@ -487,7 +487,7 @@ bool MainWindow::Restart() {
 void MainWindow::ExportSettings() {
     Save();
     Settings s;
-    if (!s.Load(opt_.config)) return ShowStatus(Tr(L"Could not save the settings."));
+    if (!s.Load(opt_.config)) return ShowError(Tr(L"Could not save the settings."));
     wchar_t docs[MAX_PATH] = L"";
     SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs);
     std::wstring file(32768, L'\0');
@@ -506,7 +506,7 @@ void MainWindow::ExportSettings() {
     if (!GetSaveFileNameW(&o)) return;
     std::wstring to = file.c_str();
     if (SamePath(to, opt_.config)) return ShowStatus(Tr(L"This is the settings file in use. Choose another place."));
-    if (!s.Save(to)) return ShowStatus(Tr(L"Could not save: {0}", to));
+    if (!s.Save(to)) return ShowError(Tr(L"Could not save: {0}", to));
     ShowStatus(Tr(L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", to));
 }
 
@@ -529,14 +529,14 @@ void MainWindow::ImportSettings() {
     if (!GetOpenFileNameW(&o)) return;
     std::wstring from = file.c_str();
     Settings s;
-    if (!s.Load(from) || !s.IsHDir()) return ShowStatus(Tr(L"This file does not hold settings of HDir: {0}", LeafName(from)));
+    if (!s.Load(from) || !s.IsHDir()) return ShowError(Tr(L"This file does not hold settings of HDir: {0}", LeafName(from)));
     Dialog d;
     d.title = Tr(L"Import the settings");
     d.text = Tr(L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", LeafName(from));
     d.buttons = {{IDOK, Tr(L"Import")}, {IDCANCEL, Tr(L"Cancel")}};
     d.defaultId = IDCANCEL;
     if (RunDialog(hwnd_, d) != IDOK) return;
-    if (!s.Save(opt_.config)) return ShowStatus(Tr(L"Could not save the settings."));
+    if (!s.Save(opt_.config)) return ShowError(Tr(L"Could not save the settings."));
     Restart();  // if HDir cannot start again, this one saves what it has over the file
 }
 
@@ -773,7 +773,20 @@ void MainWindow::Paint() {
         Fill(p.dc, bar, t.accent);
     }
     if (Classic()) Bevel(p.dc, {status_.left - S(6), status_.top, status_.right, status_.bottom}, false, true);  // a sunken field
-    Text(p.dc, StatusText(), status_, message_.empty() ? t.dim : t.text, g.font);
+    const std::wstring text = StatusText();
+    if (message_.empty() || !messageBad_) return Text(p.dc, text, status_, message_.empty() ? t.dim : t.text, g.font);
+    const COLORREF red = t.dark ? RGB(255, 153, 164) : RGB(196, 43, 28);
+    RECT r = status_;
+    if (!Classic()) {  // which has a field of its own
+        r.left -= S(6);
+        r.right = std::min((int)status_.right, (int)status_.left + S(24) + TextWidth(p.dc, text, g.bold) + S(10));
+        Round(p.dc, r, Mix(t.window, red, 14), Mix(t.window, red, 45));
+        r.left += S(6);
+    }
+    Text(p.dc, L"\xE7BA", {r.left, r.top, r.left + S(20), r.bottom}, red, g.smallGlyph);
+    r.left += S(24);
+    r.right -= S(4);
+    Text(p.dc, text, r, red, g.bold);
 }
 
 void MainWindow::Restyle(UINT oldDpi) {
@@ -1001,7 +1014,7 @@ void MainWindow::Command(int id) {
         case C_COPY_NAME: CopyNames(false); break;
         case C_TERMINAL:
             if (p.remote() || p.place()) { ShowStatus(Tr(L"A terminal can only be opened in a folder of this computer.")); break; }
-            if (!OpenTerminal(hwnd_, p.inArchive() ? ParentPath(p.archive()) : p.path())) ShowStatus(Tr(L"Could not open a terminal."));
+            if (!OpenTerminal(hwnd_, p.inArchive() ? ParentPath(p.archive()) : p.path())) ShowError(Tr(L"Could not open a terminal."));
             break;
         case C_NEWFILE: StartNewFile(); break;
         case C_CLIP_COPY:
@@ -1013,12 +1026,12 @@ void MainWindow::Command(int id) {
             if (CopyToClipboard(hwnd_, p.path(), names, cut))
                 ShowStatus(cut ? Tr(L"{0} {0:item|items} cut. Pasting moves {0:it|them}.", names.size())
                                : Tr(L"{0} {0:item|items} copied to the clipboard.", names.size()));
-            else ShowStatus(Tr(L"Could not copy to the clipboard."));
+            else ShowError(Tr(L"Could not copy to the clipboard."));
             break;
         }
         case C_PROPERTIES:
             if (ReadOnly(p)) break;
-            if (!ShowProperties(hwnd_, p.path(), p.list().Selected())) ShowStatus(Tr(L"The command could not be run."));
+            if (!ShowProperties(hwnd_, p.path(), p.list().Selected())) ShowError(Tr(L"The command could not be run."));
             break;
         case C_PASTE: Paste(); break;
         case C_COPY: StartTransfer(false); break;
@@ -1112,7 +1125,7 @@ void MainWindow::Run(const CommandLine& c) {
     x.lpParameters = args.c_str();
     x.lpDirectory = dir.c_str();
     x.nShow = SW_SHOWNORMAL;
-    if (!ShellExecuteExW(&x) && GetLastError() != ERROR_CANCELLED) ShowStatus(Tr(L"Could not run: {0}", c.program));
+    if (!ShellExecuteExW(&x) && GetLastError() != ERROR_CANCELLED) ShowError(Tr(L"Could not run: {0}", c.program));
 }
 
 void MainWindow::OpenTool(const ToolItem& t) {
@@ -1127,9 +1140,9 @@ void MainWindow::OpenTool(const ToolItem& t) {
         if (marked || (!v.empty() && !v[p.list().cursor()].isDir())) files = FullPaths(dir, p.list().Selected());
     }
     std::wstring args = ToolArguments(t, dir, files);
-    if (args.size() > 30000) return ShowStatus(Tr(L"Too many files are selected to pass them to the program."));
+    if (args.size() > 30000) return ShowError(Tr(L"Too many files are selected to pass them to the program."));
     if ((INT_PTR)ShellExecuteW(hwnd_, nullptr, t.target.c_str(), args.c_str(), dir.c_str(), SW_SHOWNORMAL) <= 32)
-        ShowStatus(Tr(L"Could not run: {0}", t.target));
+        ShowError(Tr(L"Could not run: {0}", t.target));
     else if (t.pass && p.remote()) ShowStatus(Tr(L"Started without the selected files, because they are on a server."));
     else if (t.pass && p.inArchive()) ShowStatus(Tr(L"Started without the selected files, because they are inside an archive."));
 }
@@ -1157,12 +1170,18 @@ static std::wstring Outcome(const std::wstring& verb, const OpResult& r) {
     return s;
 }
 
+// A note tells of something that did not work, unless the user has stopped it all.
+static Say How(const OpResult& r) { return r.note.empty() || r.cancelled ? Say::Info : Say::Error; }
+
 void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp, const std::wstring& focus, const std::wstring& server) {
     if (!r.undo.steps.empty()) {
         undo_.push_back(r.undo);
         if (undo_.size() > 50) undo_.erase(undo_.begin());
     }
-    ShowStatus(Outcome(verb, r));
+    // What has left its place can come back. Copies stay out of this, as nothing is missed then.
+    const bool back = !r.overwritten && std::any_of(r.undo.steps.begin(), r.undo.steps.end(),
+                                                    [](auto& s) { return s.kind == UndoStep::Moved || s.kind == UndoStep::Recycled; });
+    ShowStatus(Outcome(verb, r) + (back && r.note.empty() ? std::wstring(L"   ·   ") + Tr(L"Ctrl+Z undoes it") : L""), How(r));
     std::vector<std::wstring> dirs;
     for (Panel* p : Shown()) dirs.push_back(p->path());
     for (auto& s2 : r.undo.steps) {  // places outside the panels, such as a typed destination
@@ -1239,7 +1258,7 @@ void MainWindow::StartTransfer(bool move) {
 
 void MainWindow::AddTo(const std::wstring& place, const Names& src, Panel* from) {
     std::wstring zip, inner;
-    if (!SplitArchive(place, zip, inner)) return ShowStatus(Tr(L"The ZIP file was not found."));
+    if (!SplitArchive(place, zip, inner)) return ShowError(Tr(L"The ZIP file was not found."));
     Names names;
     for (auto& s : src) names.push_back(LeafName(s));
     Dialog d;
@@ -1422,7 +1441,7 @@ void MainWindow::RunEditor(const std::wstring& path) {
     std::wstring file = L"\"" + path + L"\"";
     std::wstring editor = editor_.empty() ? L"notepad.exe" : editor_, dir = ParentPath(path);
     if ((INT_PTR)ShellExecuteW(hwnd_, nullptr, editor.c_str(), file.c_str(), dir.c_str(), SW_SHOWNORMAL) <= 32)
-        ShowStatus(Tr(L"Could not start the editor: {0}", editor));
+        ShowError(Tr(L"Could not start the editor: {0}", editor));
 }
 
 void MainWindow::ChooseEditor() {
@@ -1545,7 +1564,7 @@ void MainWindow::CopyNames(bool paths) {
     std::wstring s;
     for (auto& n : names) s += (s.empty() ? L"" : L"\r\n") + (paths ? JoinPath(p.path(), n) : IsOwnPlace(p.path()) ? LeafName(n) : n);
     if (names.empty()) s = paths && !IsOwnPlace(p.path()) ? p.path() : LeafName(p.path());
-    if (!CopyText(hwnd_, s)) return ShowStatus(Tr(L"Could not copy to the clipboard."));
+    if (!CopyText(hwnd_, s)) return ShowError(Tr(L"Could not copy to the clipboard."));
     if (names.size() > 1) ShowStatus(paths ? Tr(L"Copied {0} {0:path|paths}.", names.size()) : Tr(L"Copied {0} {0:name|names}.", names.size()));
     else ShowStatus(paths ? Tr(L"Copied the path: {0}", s) : Tr(L"Copied the name: {0}", s));
 }
@@ -1554,7 +1573,7 @@ void MainWindow::StartRename(Panel& panel, const std::wstring& from, const std::
     Panel* p = &panel;
     std::wstring dir = p->path(), path = JoinPath(dir, from);
     if (IsRemote(dir)) {
-        if (std::wstring why = CheckRemoteName(to); !why.empty()) return ShowStatus(why);
+        if (std::wstring why = CheckRemoteName(to); !why.empty()) return ShowError(why);
         return Enqueue({Tr(L"Rename"), [=](Hooks& h, Progress& q) { return RemoteRename(path, to, h, q); },
                         [=, this](const OpResult& r) { Finished(Tr(L"Rename"), r, SamePath(p->path(), dir) ? p : nullptr, r.done ? to : from, RemoteBase(dir)); }});
     }
@@ -1652,7 +1671,8 @@ void MainWindow::ClearIndex() {
     HCURSOR before = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
     bool ok = ClearPcSearch(folder);
     SetCursor(before);
-    ShowStatus(ok ? Tr(L"The file list was deleted.") : Tr(L"The file list could not be deleted."));
+    if (ok) ShowStatus(Tr(L"The file list was deleted."));
+    else ShowError(Tr(L"The file list could not be deleted."));
 }
 
 bool MainWindow::RunFound(HWND owner, FoundAction a, const std::vector<std::wstring>& found, SearchHost::Done done) {
@@ -2053,11 +2073,12 @@ std::wstring MainWindow::NewTemp() {
 
 void MainWindow::WithTempCopy(const std::wstring& inner, std::function<void(const std::wstring&)> use) {
     std::wstring zip = cur().archive(), dir = NewTemp();
-    ShowStatus(Tr(L"Extracting…"));
+    ShowStatus(Tr(L"Extracting…"), Say::Passing);
     jobs_.Quick({L"", [=](Hooks& h, Progress& q) { return ExtractItems(zip, {inner}, dir, h, q); },
                  [=](const OpResult& r) {
                      if (r.done) { ShowStatus(L""); use(JoinPath(dir, LeafName(inner))); }
-                     else ShowStatus(r.cancelled ? L"" : r.note.empty() ? Tr(L"Could not extract the file.") : r.note);
+                     else if (r.cancelled) ShowStatus(L"");
+                     else ShowError(r.note.empty() ? Tr(L"Could not extract the file.") : r.note);
                  }});
 }
 
@@ -2142,7 +2163,7 @@ void MainWindow::OpenRemote(const std::wstring& path, bool view) {
              [=, this](const OpResult& r) {
                  Layout();
                  if (closing_ && !jobs_.busy()) PostMessageW(hwnd_, WM_CLOSE, 0, 0);
-                 else if (file->empty()) ShowStatus(Outcome(Tr(L"Download"), r));
+                 else if (file->empty()) ShowStatus(Outcome(Tr(L"Download"), r), How(r));
                  else if (view) OpenViewer({*file}, 0);
                  else {
                      OpenWithShell(*file);
@@ -2420,8 +2441,10 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         }
         case WM_APP_MESSAGE: {
             std::unique_ptr<std::wstring> s((std::wstring*)l);
+            if (messageBad_ && !message_.empty() && (w == (WPARAM)Say::Passing || s->empty())) return 0;
             message_ = *s;
-            SetTimer(hwnd_, TIMER_MESSAGE, 4000, nullptr);
+            messageBad_ = w == (WPARAM)Say::Error;
+            SetTimer(hwnd_, TIMER_MESSAGE, messageBad_ ? 10000 : 4000, nullptr);
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
         }

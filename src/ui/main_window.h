@@ -145,6 +145,7 @@ private:
     int captionHot_ = 0, captionDown_ = 0;  // the one of the caption buttons under the mouse, and the one pressed
     bool lit_ = true;                       // the window is the active one
     std::wstring message_, pattern_ = L"*.*";
+    bool messageBad_ = false;  // message_ tells of an error
     bool patternDirs_ = false;
     StartOptions opt_;
     core::Settings set_;

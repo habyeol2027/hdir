@@ -398,6 +398,7 @@ const Translation kKorean[] = {
     {L"{0}: finished", L"{0} 완료"},
     {L"{0} skipped", L"건너뜀 {0}개"},
     {L"{0} overwritten (cannot be undone)", L"덮어씀 {0}개 (되돌릴 수 없음)"},
+    {L"Ctrl+Z undoes it", L"Ctrl+Z로 되돌리기"},
     {L"Move {0} {0:item|items} to this folder:", L"{0}개 항목을 다음 폴더로 이동합니다."},
     {L"Copy {0} {0:item|items} to this folder:", L"{0}개 항목을 다음 폴더로 복사합니다."},
     {L"Enter the path of a folder.", L"폴더 경로를 입력하세요."},

@@ -398,6 +398,7 @@ const Translation kChineseSimplified[] = {
     {L"{0}: finished", L"{0}：已完成"},
     {L"{0} skipped", L"已跳过 {0} 个"},
     {L"{0} overwritten (cannot be undone)", L"已覆盖 {0} 个（无法撤销）"},
+    {L"Ctrl+Z undoes it", L"按 Ctrl+Z 撤销"},
     {L"Move {0} {0:item|items} to this folder:", L"将 {0} 个项目移动到此文件夹："},
     {L"Copy {0} {0:item|items} to this folder:", L"将 {0} 个项目复制到此文件夹："},
     {L"Enter the path of a folder.", L"请输入文件夹的路径。"},

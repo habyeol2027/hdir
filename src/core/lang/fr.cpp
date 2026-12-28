@@ -398,6 +398,7 @@ const Translation kFrench[] = {
     {L"{0}: finished", L"{0} : terminé"},
     {L"{0} skipped", L"{0} {0:ignoré|ignorés}"},
     {L"{0} overwritten (cannot be undone)", L"{0} {0:remplacé|remplacés} (annulation impossible)"},
+    {L"Ctrl+Z undoes it", L"Ctrl+Z pour annuler"},
     {L"Move {0} {0:item|items} to this folder:", L"Déplacer {0} {0:élément|éléments} vers ce dossier :"},
     {L"Copy {0} {0:item|items} to this folder:", L"Copier {0} {0:élément|éléments} vers ce dossier :"},
     {L"Enter the path of a folder.", L"Saisissez le chemin d'un dossier."},

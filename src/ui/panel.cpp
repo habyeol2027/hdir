@@ -252,8 +252,8 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     }
     if (r->r.error) {
         InvalidateRect(list_.hwnd(), nullptr, FALSE);
-        if (std::wstring why = r->zip.empty() ? L"" : ArchiveProblem(r->r.error); !why.empty()) ShowStatus(LeafName(r->zip) + L" — " + why);
-        else ShowStatus(r->path + L" — " + r->Why());
+        if (std::wstring why = r->zip.empty() ? L"" : ArchiveProblem(r->r.error); !why.empty()) ShowError(LeafName(r->zip) + L" — " + why);
+        else ShowStatus(r->path + L" — " + r->Why(), r->r.error == ERROR_CANCELLED ? Say::Info : Say::Error);
         if (IsRemote(r->path)) {  // the reason stays on the screen: a server has many of them
             bool same = SamePath(r->path, t.path);
             if (!list_.total()) Restore(same && r->r.error != ERROR_CANCELLED ? r->Why() : L"");
@@ -319,7 +319,7 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     if (!r->refresh) SyncTree();
     if (!same) { git_ = {}; list_.SetMarks({}, false); }
     StartGit();
-    if (!r->refresh && inArchive() && !r->r.note.empty()) ShowStatus(LeafName(archive_) + L" — " + r->r.note);
+    if (!r->refresh && inArchive() && !r->r.note.empty()) ShowError(LeafName(archive_) + L" — " + r->r.note);
 }
 
 void Panel::NoComputers() {
@@ -492,7 +492,7 @@ void OpenWithShell(const std::wstring& full) {
         OPENASINFO oi{full.c_str(), nullptr, (OPEN_AS_INFO_FLAGS)(OAIF_EXEC | OAIF_ALLOW_REGISTRATION)};
         SHOpenWithDialog(g.main, &oi);
     } else if (err != ERROR_CANCELLED) {
-        ShowStatus(LeafName(full) + L" — " + ErrorText(err));
+        ShowError(LeafName(full) + L" — " + ErrorText(err));
     }
 }
 
@@ -1440,7 +1440,7 @@ void Panel::OnTreeLoaded(std::unique_ptr<TreeLoaded> r) {
         TreeView_SelectItem(tree_, h);
         return;
     }
-    if (r->r.error) ShowStatus(n->path + L" — " + ErrorText(r->r.error));
+    if (r->r.error) ShowError(n->path + L" — " + ErrorText(r->r.error));
     SendMessageW(tree_, WM_SETREDRAW, FALSE, 0);
     for (auto& e : r->r.entries) AddNode(h, e.name, JoinPath(n->path, e.name), IconFor(e), true);
     if (r->r.entries.empty()) {
@@ -1735,7 +1735,7 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             std::wstring name = toMeasure_[0];
             toMeasure_.erase(toMeasure_.begin());
             list_.SetSizing(name, d->t.error ? Entry::Unknown : Entry::Known, d->t.size);
-            if (d->t.error) ShowStatus(name + L" — " + Tr(L"The size of the folder could not be calculated."));
+            if (d->t.error) ShowError(name + L" — " + Tr(L"The size of the folder could not be calculated."));
             else if (d->t.unreadable) ShowStatus(name + L" — " + Tr(L"The size is without {0} {0:folder|folders} that could not be read.", d->t.unreadable));
             MeasureNext();
             return 0;
@@ -1753,7 +1753,7 @@ LRESULT Panel::Handle(UINT m, WPARAM w, LPARAM l) {
             if (remoteLoad_) SetTimer(hwnd_, w, 3000, nullptr);  // said again for as long as it takes
             else KillTimer(hwnd_, w);
             list_.loading = true;
-            ShowStatus(remoteLoad_ ? Tr(L"Waiting for the server… Esc cancels.") : Tr(L"Reading…"));
+            ShowStatus(remoteLoad_ ? Tr(L"Waiting for the server… Esc cancels.") : Tr(L"Reading…"), Say::Passing);
             InvalidateRect(list_.hwnd(), nullptr, FALSE);
             return 0;
         case WM_CTLCOLOREDIT:

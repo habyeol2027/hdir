@@ -398,6 +398,7 @@ const Translation kChineseTraditional[] = {
     {L"{0}: finished", L"{0}：已完成"},
     {L"{0} skipped", L"已略過 {0} 個"},
     {L"{0} overwritten (cannot be undone)", L"已覆寫 {0} 個（無法復原）"},
+    {L"Ctrl+Z undoes it", L"按 Ctrl+Z 復原"},
     {L"Move {0} {0:item|items} to this folder:", L"將 {0} 個項目移動到此資料夾："},
     {L"Copy {0} {0:item|items} to this folder:", L"將 {0} 個項目複製到此資料夾："},
     {L"Enter the path of a folder.", L"請輸入資料夾的路徑。"},

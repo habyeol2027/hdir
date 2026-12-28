@@ -398,6 +398,7 @@ const Translation kRussian[] = {
     {L"{0}: finished", L"{0}: завершено"},
     {L"{0} skipped", L"пропущено: {0}"},
     {L"{0} overwritten (cannot be undone)", L"заменено: {0} (отменить нельзя)"},
+    {L"Ctrl+Z undoes it", L"Ctrl+Z — отменить"},
     {L"Move {0} {0:item|items} to this folder:", L"Переместить {0} {0:элемент|элемента|элементов} в эту папку:"},
     {L"Copy {0} {0:item|items} to this folder:", L"Копировать {0} {0:элемент|элемента|элементов} в эту папку:"},
     {L"Enter the path of a folder.", L"Введите путь к папке."},

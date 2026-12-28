@@ -398,6 +398,7 @@ const Translation kSpanish[] = {
     {L"{0}: finished", L"{0}: terminado"},
     {L"{0} skipped", L"{0} {0:omitido|omitidos}"},
     {L"{0} overwritten (cannot be undone)", L"{0} {0:sobrescrito|sobrescritos} (no se puede deshacer)"},
+    {L"Ctrl+Z undoes it", L"Ctrl+Z lo deshace"},
     {L"Move {0} {0:item|items} to this folder:", L"Mover {0} {0:elemento|elementos} a esta carpeta:"},
     {L"Copy {0} {0:item|items} to this folder:", L"Copiar {0} {0:elemento|elementos} a esta carpeta:"},
     {L"Enter the path of a folder.", L"Escriba la ruta de una carpeta."},

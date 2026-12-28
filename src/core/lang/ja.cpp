@@ -398,6 +398,7 @@ const Translation kJapanese[] = {
     {L"{0}: finished", L"{0}: 完了しました"},
     {L"{0} skipped", L"スキップ {0} 個"},
     {L"{0} overwritten (cannot be undone)", L"上書き {0} 個 (元に戻せません)"},
+    {L"Ctrl+Z undoes it", L"Ctrl+Z で元に戻す"},
     {L"Move {0} {0:item|items} to this folder:", L"{0} 個の項目を次のフォルダーへ移動します:"},
     {L"Copy {0} {0:item|items} to this folder:", L"{0} 個の項目を次のフォルダーへコピーします:"},
     {L"Enter the path of a folder.", L"フォルダーのパスを入力してください。"},

@@ -398,6 +398,7 @@ const Translation kGerman[] = {
     {L"{0}: finished", L"{0}: abgeschlossen"},
     {L"{0} skipped", L"{0} übersprungen"},
     {L"{0} overwritten (cannot be undone)", L"{0} überschrieben (kann nicht rückgängig gemacht werden)"},
+    {L"Ctrl+Z undoes it", L"Strg+Z macht es rückgängig"},
     {L"Move {0} {0:item|items} to this folder:", L"{0} {0:Element|Elemente} in diesen Ordner verschieben:"},
     {L"Copy {0} {0:item|items} to this folder:", L"{0} {0:Element|Elemente} in diesen Ordner kopieren:"},
     {L"Enter the path of a folder.", L"Geben Sie den Pfad eines Ordners ein."},

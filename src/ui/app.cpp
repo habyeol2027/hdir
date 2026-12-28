@@ -234,9 +234,9 @@ bool CloseMenuFirst(HWND h) {
     return true;
 }
 
-void ShowStatus(const std::wstring& t) {
+void ShowStatus(const std::wstring& t, Say how) {
     auto* p = new std::wstring(t);
-    if (!PostMessageW(g.main, WM_APP_MESSAGE, 0, (LPARAM)p)) delete p;
+    if (!PostMessageW(g.main, WM_APP_MESSAGE, (WPARAM)how, (LPARAM)p)) delete p;
 }
 
 }  // namespace ui

@@ -398,6 +398,7 @@ const Translation kMongolian[] = {
     {L"{0}: finished", L"{0}: дууссан"},
     {L"{0} skipped", L"{0} алгассан"},
     {L"{0} overwritten (cannot be undone)", L"{0} дарж бичсэн (буцаах боломжгүй)"},
+    {L"Ctrl+Z undoes it", L"Ctrl+Z дарж буцаана"},
     {L"Move {0} {0:item|items} to this folder:", L"{0} зүйлийг энэ хавтас руу зөөх:"},
     {L"Copy {0} {0:item|items} to this folder:", L"{0} зүйлийг энэ хавтас руу хуулах:"},
     {L"Enter the path of a folder.", L"Хавтасны замыг оруулна уу."},

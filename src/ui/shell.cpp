@@ -100,7 +100,7 @@ void Invoke(HWND hwnd, IContextMenu* cm, UINT id, const std::wstring& dir, POINT
     c.nShow = SW_SHOWNORMAL;
     c.ptInvoke = p;
     HRESULT hr = cm->InvokeCommand((CMINVOKECOMMANDINFO*)&c);
-    if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_CANCELLED)) ShowStatus(Tr(L"The command could not be run."));
+    if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_CANCELLED)) ShowError(Tr(L"The command could not be run."));
 }
 
 CLIPFORMAT PreferredEffect() {
@@ -148,7 +148,7 @@ void AddItems(HMENU menu, int at, const std::vector<OwnItem>& items, int firstId
 MenuResult ShowItemMenu(HWND hwnd, const std::wstring& dir, const Names& names, POINT p, const std::vector<OwnItem>& own, int& chosen) {
     Com<IContextMenu> cm;
     if (FAILED(GetItems(hwnd, dir, names, IID_IContextMenu, cm.out()))) {
-        ShowStatus(Tr(L"The menu cannot be opened."));
+        ShowError(Tr(L"The menu cannot be opened."));
         return MenuResult::None;
     }
     HMENU menu = CreatePopupMenu();
