@@ -980,8 +980,9 @@ private:
         view_.Create(hwnd_);
     }
 
+    int Margin() const override { return S(8); }  // of the buttons and the text below; the list goes from edge to edge
     void Layout(int w, int h) override {
-        int x = S(14), y = S(12), right = w - S(14), bw = ButtonWidth(go_, 90, {Mark(L"Compare"), Mark(L"Stop")}), each = (right - x - bw - S(24)) / 2, e = S(26), dots = S(30);
+        int x = Margin(), y = S(12), right = w - Margin(), bw = ButtonWidth(go_, 90, {Mark(L"Compare"), Mark(L"Stop")}), each = (right - x - bw - S(24)) / 2, e = S(26), dots = S(30);
         Place(leftE_, x, y, each - dots - S(4), e);
         Place(pickL_, x + each - dots, y, dots, e);
         Place(rightE_, x + each + S(12), y, each - dots - S(4), e);
@@ -998,7 +999,7 @@ private:
         }
         Place(save_, right - vw, y, vw, th);
         y += th + S(8);
-        Place(view_.hwnd(), x, y, right - x, h - y - S(40));
+        Place(view_.hwnd(), 0, y, w, h - y - S(40));
         view_.Restyle();
     }
 
