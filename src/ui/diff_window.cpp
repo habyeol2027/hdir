@@ -1152,8 +1152,9 @@ private:
         };
         auto line = [&] { AppendMenuW(m, MF_SEPARATOR, 0, nullptr); };
         const bool some = view_.differences() > 0;
-        if (view_.CanType()) add('X', Tr(L"Cut"), L"Ctrl+X", view_.HasSelection());
-        add('C', Tr(L"Copy"), L"Ctrl+C", view_.HasText());
+        const bool marked = view_.HasSelection();  // without it, there is nothing to cut or copy
+        if (marked && view_.CanType()) add('X', Tr(L"Cut"), L"Ctrl+X", true);
+        if (marked) add('C', Tr(L"Copy"), L"Ctrl+C", true);
         if (view_.CanType()) add('V', Tr(L"Paste"), L"Ctrl+V", IsClipboardFormatAvailable(CF_UNICODETEXT));
         add('A', Tr(L"Select all"), L"Ctrl+A", view_.HasText());
         line();
