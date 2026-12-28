@@ -23,6 +23,7 @@ enum class ThemeMode { System, Light, Dark, DeepBlue, Nord, Forest, Purple, Sepi
 constexpr int kThemes = 9;
 
 constexpr int kDiffText = 12, kDiffTextMin = 8, kDiffTextMax = 40;  // as large as the rest of the program, unless changed
+constexpr int kViewText = 14;  // of the viewer, with the same limits
 
 struct Favourite { std::wstring label, path; };
 
@@ -39,6 +40,7 @@ struct App {
     bool favTree = false;  // opening a favorite also opens the folders above it under This PC
     bool pcNetwork = false;  // "Find on this PC" looks on the network drives too
     int diffText = kDiffText;         // the text of the text comparison, in 96-DPI pixels
+    int viewText = kViewText;         // the same of the viewer and the previews
     bool pcCreated = false;    // the date created is shown there
     std::vector<int> pcWidths;  // of the columns there, as in Grid::widths
     bool rightSelects = true;  // a right click marks a file, as in Total Commander; held for a second, it opens the menu

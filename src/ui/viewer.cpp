@@ -142,6 +142,7 @@ struct Row {
 
 class Viewer;
 std::vector<Viewer*> open;  // those with a window of their own
+std::vector<Viewer*> all;   // the previews too
 
 class Viewer {
 public:
@@ -156,6 +157,9 @@ private:
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);
     LRESULT Handle(UINT, WPARAM, LPARAM);
     void MakeFonts();
+    static void ResizeText(int size);
+    void TextResized();
+    int HexDigits() const { return file_.size() > 0xFFFFFFFFull ? 12 : 8; }  // of the positions at the left
     void SetButtons();
     void Load();
     void StartImage();
@@ -204,7 +208,8 @@ private:
     int mode_ = V_TEXT;
     bool wrap_ = true, actual_ = false, selecting_ = false, searching_ = false;
     ull top_ = 0;
-    int left_ = 0, wheel_ = 0;
+    int left_ = 0, wheel_ = 0, zoomWheel_ = 0;
+    ull anchor_ = 0, anchored_ = TextFile::npos;  // see TextResized
     POINT pan_{}, panFrom_{};
     ull selA_ = 0, selB_ = 0;  // bytes; a search result is simply selected
     std::wstring query_, error_, note_;
@@ -234,8 +239,8 @@ private:
 void Viewer::MakeFonts() {
     for (HFONT f : {mono_, wide_})
         if (f) DeleteObject(f);
-    mono_ = CreateFontW(-S(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, FIXED_PITCH, L"Consolas");
-    wide_ = CreateFontW(-S(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Malgun Gothic");
+    mono_ = CreateFontW(-S(g.viewText), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, FIXED_PITCH, L"Consolas");
+    wide_ = CreateFontW(-S(g.viewText), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Malgun Gothic");
     HDC dc = GetDC(hwnd_);
     HGDIOBJ o = SelectObject(dc, mono_);
     TEXTMETRICW tm;
@@ -244,6 +249,31 @@ void Viewer::MakeFonts() {
     ReleaseDC(hwnd_, dc);
     rowH_ = tm.tmHeight + S(3);
     charW_ = tm.tmAveCharWidth;
+}
+
+// In every viewer and preview that is open.
+void Viewer::ResizeText(int size) {
+    size = std::clamp(size, kDiffTextMin, kDiffTextMax);
+    if (size == g.viewText) return;
+    g.viewText = size;
+    for (Viewer* v : all) v->TextResized();
+}
+
+// What is at the top stays there. Lines wrap elsewhere now, so the row at the top may start a little before it; the
+// place itself is kept until the text is scrolled, or it would move up with every step.
+void Viewer::TextResized() {
+    const int was = charW_;
+    MakeFonts();
+    left_ = MulDiv(left_, charW_, std::max(1, was));
+    width_ = 0;
+    if ((IsText() || mode_ == V_HEX) && file_.size()) {
+        if (top_ != anchored_) anchor_ = top_;
+        GoEnd();  // no further than this, or smaller text would leave the bottom empty
+        if (top_ > anchor_) GoTo(anchor_);
+        anchored_ = top_;
+    }
+    UpdateScroll();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Viewer::Restyle(UINT oldDpi) {
@@ -295,6 +325,7 @@ void Viewer::Create(HWND parent, std::function<void()> leave) {
     AttachBarsInside(hwnd_, kHeadH, kStatusH);
     ApplyThemeTo(hwnd_);
     if (!embedded_) { ApplyTitleBar(hwnd_); open.push_back(this); }
+    all.push_back(this);
     MakeFonts();
     btns_.Attach(hwnd_);
     SetButtons();
@@ -509,6 +540,7 @@ void Viewer::SetMode(int m) {
     }
     mode_ = m;
     left_ = width_ = 0;
+    anchored_ = TextFile::npos;
     if (m == V_HEX) top_ -= top_ % 16;
     if (IsText()) top_ = file_.LineStart(top_);
     if (m == V_PAGES && !wish_) StartPdf();
@@ -719,6 +751,11 @@ void Viewer::UpdateScroll() {
             h.nPage = b.right;
             h.nPos = left_;
         }
+    } else if (mode_ == V_HEX) {
+        RECT b = Body();
+        const int all = (HexDigits() + 68) * charW_ + S(20);  // as PaintHex
+        left_ = std::clamp(left_, 0, std::max(0, all - (int)b.right));
+        if (all > b.right) { h.nMax = all; h.nPage = b.right; h.nPos = left_; }
     }
     SetBar(hwnd_, SB_VERT, v);
     SetBar(hwnd_, SB_HORZ, h);
@@ -813,7 +850,7 @@ void Viewer::PaintText(HDC dc, const RECT& b) {
 void Viewer::PaintHex(HDC dc, const RECT& b) {
     HGDIOBJ o = SelectObject(dc, mono_);
     ull a = std::min(selA_, selB_), z = std::max(selA_, selB_);
-    int digits = file_.size() > 0xFFFFFFFFull ? 12 : 8, x0 = b.left + S(10);
+    int digits = HexDigits(), x0 = b.left + S(10) - left_;
     int xh = x0 + (digits + 2) * charW_, xa = xh + 50 * charW_, y = b.top + S(4);
     for (ull p = top_; p < file_.size() && y < b.bottom; p += 16, y += rowH_) {
         unsigned char d[16];
@@ -892,8 +929,7 @@ ull Viewer::HitByte(POINT pt) {
     RECT b = Body();
     int row = std::max(0, (int)(pt.y - b.top - S(4)) / rowH_);
     if (mode_ == V_HEX) {
-        int digits = file_.size() > 0xFFFFFFFFull ? 12 : 8;
-        int xh = b.left + S(10) + (digits + 2) * charW_, xa = xh + 50 * charW_;
+        int xh = b.left + S(10) - left_ + (HexDigits() + 2) * charW_, xa = xh + 50 * charW_;
         int col = pt.x >= xa ? (pt.x - xa) / charW_ : (pt.x - xh + charW_) / (3 * charW_);
         return std::min(file_.size(), top_ + (ull)row * 16 + std::clamp(col, 0, 16));
     }
@@ -1016,6 +1052,9 @@ void Viewer::Key(WPARAM vk) {
         if (vk == 'F') Find(true);
         else if (vk == 'C') Copy();
         else if (vk == 'A' && mode_ != V_IMAGE) { selA_ = file_.begin(); selB_ = file_.size(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        else if (mode_ != V_IMAGE && (vk == VK_OEM_PLUS || vk == VK_ADD)) ResizeText(g.viewText + 1);
+        else if (mode_ != V_IMAGE && (vk == VK_OEM_MINUS || vk == VK_SUBTRACT)) ResizeText(g.viewText - 1);
+        else if (mode_ != V_IMAGE && (vk == '0' || vk == VK_NUMPAD0)) ResizeText(kViewText);
         else if (vk == VK_HOME) GoTo(mode_ == V_HEX ? 0 : file_.begin());
         else if (vk == VK_END) GoEnd();
         return;
@@ -1060,6 +1099,7 @@ LRESULT CALLBACK Viewer::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         *self->stop_ = true;
         self->StopPdf();
         std::erase(open, self);
+        std::erase(all, self);
         if (self->mono_) DeleteObject(self->mono_);
         if (self->wide_) DeleteObject(self->wide_);
         delete self;
@@ -1129,6 +1169,14 @@ LRESULT Viewer::Handle(UINT m, WPARAM w, LPARAM l) {
                 Zoom(GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1.15 : 1 / 1.15, q.y - Body().top);
                 return 0;
             }
+            if (mode_ != V_IMAGE && (LOWORD(w) & MK_CONTROL)) {
+                if (!message_.empty()) return 0;
+                zoomWheel_ += GET_WHEEL_DELTA_WPARAM(w);  // touchpads send small steps
+                const int n = zoomWheel_ / WHEEL_DELTA;
+                zoomWheel_ -= n * WHEEL_DELTA;
+                if (n) ResizeText(g.viewText + n);
+                return 0;
+            }
             if (mode_ == V_IMAGE && embedded_) return 0;
             if (mode_ == V_IMAGE) { Command(GET_WHEEL_DELTA_WPARAM(w) > 0 ? V_PREV : V_NEXT); return 0; }
             wheel_ += GET_WHEEL_DELTA_WPARAM(w) * 3;
@@ -1154,7 +1202,7 @@ LRESULT Viewer::Handle(UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case WM_HSCROLL: {
-            if (mode_ != V_PAGES && (!IsText() || wrap_)) return 0;
+            if (mode_ != V_PAGES && mode_ != V_HEX && (!IsText() || wrap_)) return 0;
             SCROLLINFO s{sizeof s, SIF_ALL, 0, 0, 0, 0, 0};
             GetBar(hwnd_, SB_HORZ, s);
             int x = left_;
