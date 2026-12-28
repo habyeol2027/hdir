@@ -68,6 +68,7 @@ public:
     std::function<void()> onEdit;    // the text has changed
     std::function<void()> onMove;    // the cursor is at another place
     std::function<void(bool)> onStep;  // F3: the next difference; true: the one before
+    std::function<void(POINT screen)> onMenu;
     std::wstring empty;
 
     ~DiffView() { for (HFONT f : {mono_, wide_, tiny_}) if (f) DeleteObject(f); }
@@ -81,9 +82,20 @@ public:
             wc.lpszClassName = L"HDirDiff";
             return RegisterClassW(&wc);
         }();
-        CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 0, 0, parent,
+        CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPCHILDREN, 0, 0, 0, 0, parent,
                         nullptr, GetModuleHandleW(nullptr), this);
         AttachBars(hwnd_);
+        // The scroll bar of the left side: a window that is nothing but its bar. The two always stand at the same place.
+        static ATOM strip = [] {
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = BarProc;
+            wc.hInstance = GetModuleHandleW(nullptr);
+            wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+            wc.lpszClassName = L"HDirDiffBar";
+            return RegisterClassW(&wc);
+        }();
+        bar_ = CreateWindowExW(0, MAKEINTATOM(strip), L"", WS_CHILD, 0, 0, 0, 0, hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
+        AttachBars(bar_);
         ApplyThemeTo(hwnd_);
         Fonts();
         return hwnd_;
@@ -216,6 +228,15 @@ private:
         return self ? self->Handle(m, w, l) : DefWindowProcW(h, m, w, l);
     }
 
+    static LRESULT CALLBACK BarProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+        if (m != WM_VSCROLL) return DefWindowProcW(h, m, w, l);  // the wheel goes on to the text from there
+        if (LOWORD(w) != SB_THUMBTRACK) return SendMessageW(GetParent(h), m, w, l);
+        SCROLLINFO s{sizeof s, SIF_ALL, 0, 0, 0, 0, 0};
+        GetBar(h, SB_VERT, s);
+        if (auto* self = (DiffView*)GetWindowLongPtrW(GetParent(h), GWLP_USERDATA)) self->ScrollTo(s.nTrackPos);
+        return 0;
+    }
+
     void Fonts() {
         if (dpi_ != g.dpi || size_ != g.diffText) {
             dpi_ = g.dpi;
@@ -241,15 +262,28 @@ private:
     RECT Client() const { RECT r; GetClientRect(hwnd_, &r); return r; }
     int MapW() const { return S(12); }
     int MidW() const { return S(46); }  // for the arrows
-    int Half() const { return std::max(1, (int)(Client().right - MapW() - MidW()) / 2); }
-    int LeftOf(int side) const { return side ? Half() + MidW() : 0; }
+    // Each side has its text, the map of the differences and a scroll bar; that of the right side is beside the client area.
+    int BarW() const { RECT r; GetWindowRect(hwnd_, &r); return (int)(r.right - r.left - Client().right); }
+    int Half() const { return std::max(1, (int)(Client().right - MapW() * 2 - BarW() - MidW()) / 2); }  // the text
+    int MidX() const { return Half() + MapW() + BarW(); }
+    int LeftOf(int side) const { return side ? MidX() + MidW() : 0; }
+    bool OnMap(int x) const { return (x >= Half() && x < MidX()) || x >= LeftOf(1) + Half(); }
     int Visible() const { return std::max(1, (int)Client().bottom / rowH_); }
     int TextW() const { return std::max(1, Half() - gutter_ - S(6)); }
 
     void Bars() {
         top_ = std::clamp(top_, 0, std::max(0, (int)shown_.size() - Visible()));
-        SCROLLINFO v{sizeof v, SIF_ALL | SIF_DISABLENOSCROLL, 0, std::max(0, (int)shown_.size() - 1), (UINT)Visible(), top_, 0};
+        SCROLLINFO v{sizeof v, SIF_ALL, 0, std::max(0, (int)shown_.size() - 1), (UINT)Visible(), top_, 0};
         SetBar(hwnd_, SB_VERT, v);
+        if (bar_) {
+            SetBar(bar_, SB_VERT, v);
+            const RECT to{Half() + MapW(), 0, MidX(), Client().bottom};
+            RECT now;
+            GetWindowRect(bar_, &now);
+            MapWindowPoints(nullptr, hwnd_, (POINT*)&now, 2);
+            if (!EqualRect(&now, &to)) MoveWindow(bar_, to.left, to.top, to.right - to.left, to.bottom, TRUE);
+            ShowWindow(bar_, BarW() ? SW_SHOWNA : SW_HIDE);
+        }
         int all = cells_ * (charW_ + 1) + (blanks_ ? 6 * charW_ : 0);  // with room for the sign of the line end
         left_ = std::clamp(left_, 0, std::max(0, all - TextW()));
         SCROLLINFO h{sizeof h, SIF_ALL | SIF_DISABLENOSCROLL, 0, std::max(0, all - 1), (UINT)TextW(), left_, 0};
@@ -335,13 +369,24 @@ public:
     // Ctrl+L and Ctrl+R: the lines marked, or else the difference at the cursor, copied to that side.
     void CopyKey(int to) {
         int a, b;
-        if (!Marked(a, b)) {
-            const int here = current();
-            if (here < 0) return;
-            a = blocks_[here].from;
-            b = blocks_[here].to - 1;
-        }
-        if (Differ(a, b)) CopyShown(a, b, to);
+        if (ToCopy(a, b)) CopyShown(a, b, to);
+    }
+    // For the menu: whether the keys above and below would do something.
+    bool CanCopyTo(int to) const { int a, b; return CanEdit(to) && ToCopy(a, b); }
+    bool CanRemove() const {
+        int a, b;
+        if (!Marked(a, b)) a = b = cursor_;
+        if (!CanEdit(side_)) return false;
+        for (int i = a; i <= b && i < (int)shown_.size(); ++i) if (shown_[i] >= 0 && LineAt(shown_[i]) >= 0) return true;
+        return false;
+    }
+    bool HasText() const { return !LinesOf(side_).empty(); }
+    bool HasSelection() const { return !(caret_ == mark_); }
+    bool CanType() const { return edit_ && CanEdit(side_); }
+    bool Locked() const { return locked_; }
+    void WithCtrl(WPARAM key) {  // X, C, V, A, Z and Y, chosen in the menu
+        if (key == 'Z' || key == 'Y') Back(key == 'Z');
+        else EditKey(key, true, false);
     }
     // Ctrl+D: the lines marked, or else the line at the cursor, taken away from the side of the cursor.
     void RemoveKey() {
@@ -354,6 +399,15 @@ public:
     }
 
 private:
+    bool ToCopy(int& a, int& b) const {
+        if (!Marked(a, b)) {
+            const int here = current();
+            if (here < 0) return false;
+            a = blocks_[here].from;
+            b = blocks_[here].to - 1;
+        }
+        return Differ(a, b);
+    }
     bool Differ(int a, int b) const {
         for (int i = a; i <= b && i < (int)shown_.size(); ++i) if (shown_[i] >= 0 && !c_.rows[shown_[i]].same) return true;
         return false;
@@ -525,6 +579,14 @@ private:
         const int row = shown_[std::clamp(top_ + (y < 0 ? -1 : y / rowH_), 0, (int)shown_.size() - 1)], line = Near(row);
         return {line, LineAt(row) < 0 ? (int)LinesOf(side_)[line].size() : ColAt(line, x - LeftOf(side_) - gutter_ + left_)};
     }
+    // In a gap of this side: the caret waits there, at its start, for a new line.
+    void ToGap(int y) {
+        const int i = top_ + y / rowH_;
+        if (!edit_ || i >= (int)shown_.size() || shown_[i] < 0 || LineAt(shown_[i]) >= 0 || !CanEdit(side_)) return;
+        gap_ = cursor_ = anchor_ = i;
+        PlaceCaret();
+        Redraw();
+    }
     Pos Beside(Pos p, int step, bool word) const {
         const auto& v = LinesOf(side_);
         if (v.empty()) return {};
@@ -676,7 +738,7 @@ private:
         Painter p(hwnd_);
         const Theme& t = g.th;
         Fill(p.dc, p.rc, t.surface);
-        const int half = Half(), mid = MidW(), wide = half * 2 + mid;
+        const int half = Half(), mid = MidW(), midX = MidX(), wide = LeftOf(1) + half;
         const Pos from = std::min(caret_, mark_), to = std::max(caret_, mark_);
         if (shown_.empty()) {
             Text(p.dc, empty, {S(20), S(30), p.rc.right - S(20), S(60)}, t.dim, g.font, DT_CENTER);
@@ -691,7 +753,8 @@ private:
             if (shown_[i] < 0) {
                 RECT r{0, y, wide, y + rowH_};
                 Fill(p.dc, r, t.window);
-                Text(p.dc, L"⋯  " + Tr(L"{0} equal {0:line|lines}", -shown_[i]) + L"  ⋯", r, i >= a && i <= b ? t.accent : t.dim, g.font, DT_CENTER);
+                for (int side = 0; side < 2; ++side)
+                    Text(p.dc, L"⋯  " + Tr(L"{0} equal {0:line|lines}", -shown_[i]) + L"  ⋯", {LeftOf(side), y, LeftOf(side) + half, y + rowH_}, i >= a && i <= b ? t.accent : t.dim, g.font, DT_CENTER);
                 continue;
             }
             const DiffRow& d = c_.rows[shown_[i]];
@@ -718,12 +781,12 @@ private:
             for (int k = 0; k < 2 && (!d.same || hot_ == i) && !(together && i >= ma && i <= mb); ++k) {
                 if (!CanEdit(k)) continue;
                 if (d.same) {  // an equal line goes from one side only, with the cross under the mouse
-                    RECT r{half + k * (mid / 2), y, k ? half + mid : half + mid / 2, y + rowH_};
+                    RECT r{midX + k * (mid / 2), y, k ? midX + mid : midX + mid / 2, y + rowH_};
                     if (hotTo_ == k) Fill(p.dc, r, t.inactiveBg);
                     DrawSign(p.dc, r, Sign::Cross, red);
                     continue;
                 }
-                RECT r{half + k * (mid / 2), y, k ? half + mid : half + mid / 2, y + rowH_};
+                RECT r{midX + k * (mid / 2), y, k ? midX + mid : midX + mid / 2, y + rowH_};
                 const bool gone = (k ? d.left : d.right) < 0;
                 if (hot_ == i && hotTo_ == k) Fill(p.dc, r, t.inactiveBg);
                 DrawSign(p.dc, r, gone ? Sign::Cross : k ? Sign::Right : Sign::Left, gone ? red : t.accent);
@@ -741,29 +804,31 @@ private:
                 bool gone = true;  // equal lines, or only lines of the side that changes: they go
                 for (int i = ma; i <= mb; ++i)
                     if (shown_[i] >= 0 && !c_.rows[shown_[i]].same && (k ? c_.rows[shown_[i]].left : c_.rows[shown_[i]].right) >= 0) gone = false;
-                RECT r{half + k * (mid / 2) + S(2), y0 + S(2), (k ? half + mid : half + mid / 2) - S(2), y1 - S(2)};
+                RECT r{midX + k * (mid / 2) + S(2), y0 + S(2), (k ? midX + mid : midX + mid / 2) - S(2), y1 - S(2)};
                 Round(p.dc, r, hot_ >= ma && hot_ <= mb && hotTo_ == k ? t.inactiveBg : t.surface, gone ? red : t.accent, 3);
                 DrawSign(p.dc, r, gone ? Sign::Cross : k ? Sign::Right : Sign::Left, gone ? red : t.accent);
             }
         }
-        for (int x : {half, half + mid - 1}) Fill(p.dc, {x, 0, x + 1, p.rc.bottom}, t.border);
+        for (int x : {midX, midX + mid - 1}) Fill(p.dc, {x, 0, x + 1, p.rc.bottom}, t.border);
         // The side of the caret, framed as the panel in use is in the main window.
         const int fx = LeftOf(side_), fw = std::max(1, S(2));
         for (RECT f : {RECT{fx, 0, fx + half, fw}, RECT{fx, p.rc.bottom - fw, fx + half, p.rc.bottom}, RECT{fx, 0, fx + fw, p.rc.bottom}, RECT{fx + half - fw, 0, fx + half, p.rc.bottom}})
             Fill(p.dc, f, t.accent);
-        // Where in the file the differences are
-        RECT m{p.rc.right - MapW(), 0, p.rc.right, p.rc.bottom};
-        Fill(p.dc, m, t.window);
-        const double k = (double)m.bottom / (double)std::max<size_t>(shown_.size(), Visible());
-        for (int last = -1; auto& q : blocks_) {
-            int y0 = (int)(q.from * k), y1 = std::max(y0 + S(2), (int)(q.to * k));
-            if (y1 <= last) continue;
-            const DiffRow& d = c_.rows[shown_[q.from]];
-            Fill(p.dc, {m.left + S(3), std::max(y0, last), m.right - S(2), y1}, d.left < 0 ? green : d.right < 0 ? red : blue);
-            last = y1;
+        // Where in the file the differences are, the same on both sides
+        for (int left : {half, wide}) {
+            const RECT m{left, 0, left + MapW(), p.rc.bottom};
+            Fill(p.dc, m, t.window);
+            const double k = (double)m.bottom / (double)std::max<size_t>(shown_.size(), Visible());
+            for (int last = -1; auto& q : blocks_) {
+                int y0 = (int)(q.from * k), y1 = std::max(y0 + S(2), (int)(q.to * k));
+                if (y1 <= last) continue;
+                const DiffRow& d = c_.rows[shown_[q.from]];
+                Fill(p.dc, {m.left + S(3), std::max(y0, last), m.right - S(2), y1}, d.left < 0 ? green : d.right < 0 ? red : blue);
+                last = y1;
+            }
+            RECT v{m.left, (int)(top_ * k), m.right, std::min((int)m.bottom, (int)((top_ + Visible()) * k))};
+            FrameRect(p.dc, &v, (SetDCBrushColor(p.dc, t.dim), (HBRUSH)GetStockObject(DC_BRUSH)));
         }
-        RECT v{m.left, (int)(top_ * k), m.right, std::min((int)m.bottom, (int)((top_ + Visible()) * k))};
-        FrameRect(p.dc, &v, (SetDCBrushColor(p.dc, t.dim), (HBRUSH)GetStockObject(DC_BRUSH)));
     }
 
     void Copy() {
@@ -827,28 +892,48 @@ private:
                     if (!twice) Arrow(top_ + y / rowH_, to);
                     return 0;
                 }
-                if (!shown_.empty() && x < Client().right - MapW()) {
+                if (!shown_.empty() && !OnMap(x)) {
                     side_ = x >= LeftOf(1);
                     onMap_ = false;
                     SetCapture(hwnd_);
                     Go(PosAt(x, y), (w & MK_SHIFT) != 0);
-                    // In a gap of this side: the caret waits there, at its start, for a new line.
-                    if (const int i = top_ + y / rowH_; edit_ && !(w & MK_SHIFT) && i < (int)shown_.size() && shown_[i] >= 0 && LineAt(shown_[i]) < 0 && CanEdit(side_)) {
-                        gap_ = cursor_ = anchor_ = i;
-                        PlaceCaret();
-                        Redraw();
-                    }
+                    if (!(w & MK_SHIFT)) ToGap(y);
                     return 0;
                 }
                 if (shown_.empty()) return 0;
                 SetCapture(hwnd_);
-                onMap_ = x >= Client().right - MapW();
-                if (!onMap_) {
-                    side_ = x >= LeftOf(1);
-                    MoveTo(top_ + y / rowH_);
-                    return 0;
-                }
+                onMap_ = true;
                 [[fallthrough]];
+            }
+            case WM_RBUTTONDOWN: {  // the menu, which comes when it is let go, is for the place under the mouse
+                if (GetCapture() == hwnd_) return 0;
+                SetFocus(hwnd_);
+                const int x = GET_X_LPARAM(l), y = GET_Y_LPARAM(l), i = top_ + y / rowH_;
+                if (i >= (int)shown_.size() || shown_[i] < 0 || OnMap(x)) return 0;
+                const bool middle = x >= MidX() && x < LeftOf(1);  // the arrows: that row, on the side of the caret
+                const int side = middle ? side_ : x >= LeftOf(1), n = side ? c_.rows[shown_[i]].right : c_.rows[shown_[i]].left;
+                if (side == side_ && !(caret_ == mark_)) {  // what is marked stays so when the mouse is on it
+                    const Pos from = std::min(caret_, mark_), to = std::max(caret_, mark_), at = PosAt(x, y);
+                    if (n >= 0 && (middle ? n >= from.line && n <= to.line : !(at < from) && !(to < at))) return 0;
+                }
+                side_ = side;
+                Go(PosAt(middle ? LeftOf(side) + gutter_ : x, y), false);
+                ToGap(y);
+                return 0;
+            }
+            case WM_CONTEXTMENU: {
+                if (!onMenu || shown_.empty() || GetCapture() == hwnd_) return 0;
+                POINT at{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+                if (l == -1) {  // from the keyboard: below the caret
+                    at = {LeftOf(side_) + gutter_ + std::clamp(CaretX() - left_, 0, TextW()), std::clamp(((gap_ >= 0 ? gap_ : cursor_) - top_ + 1) * rowH_, 0, (int)Client().bottom)};
+                    ClientToScreen(hwnd_, &at);
+                } else {
+                    POINT c = at;
+                    ScreenToClient(hwnd_, &c);
+                    if (const RECT r = Client(); !PtInRect(&r, c)) return 0;  // the scroll bars
+                }
+                onMenu(at);
+                return 0;
             }
             case WM_MOUSEMOVE: {
                 int y = GET_Y_LPARAM(l);
@@ -913,9 +998,9 @@ private:
         return DefWindowProcW(hwnd_, m, w, l);
     }
 
-    int ArrowSide(int x) const { return x < Half() || x >= LeftOf(1) ? -1 : x >= Half() + MidW() / 2; }
+    int ArrowSide(int x) const { return x < MidX() || x >= LeftOf(1) ? -1 : x >= MidX() + MidW() / 2; }
 
-    HWND hwnd_ = nullptr;
+    HWND hwnd_ = nullptr, bar_ = nullptr;
     HFONT mono_ = nullptr, wide_ = nullptr, tiny_ = nullptr;
     int size_ = 0, zoomWheel_ = 0;
     UINT dpi_ = 0;
@@ -1001,6 +1086,7 @@ private:
         view_.onMove = [this] { SaveButton(); Summary(); };
         view_.onEdit = [this] { Count(); Dirty(); Summary(); };
         view_.onStep = [this](bool back) { Step(back); };
+        view_.onMenu = [this](POINT p) { Menu(p); };
         view_.Create(hwnd_);
     }
 
@@ -1055,6 +1141,44 @@ private:
             case D_NEXT: Step(false); break;
             case D_PICK_L: Pick(leftE_); break;
             case D_PICK_R: Pick(rightE_); break;
+        }
+    }
+
+    void Menu(POINT p) {
+        const std::wstring path = view_.caretSide() ? shownR_ : shownL_;
+        HMENU m = CreatePopupMenu();
+        auto add = [&](int id, const wchar_t* text, const wchar_t* keys, bool on, bool checked = false) {
+            AppendMenuW(m, MF_STRING | (on ? 0 : MF_GRAYED) | (checked ? MF_CHECKED : 0), (UINT_PTR)id, keys ? Keyed(text, keys).c_str() : text);
+        };
+        auto line = [&] { AppendMenuW(m, MF_SEPARATOR, 0, nullptr); };
+        const bool some = view_.differences() > 0;
+        if (view_.CanType()) add('X', Tr(L"Cut"), L"Ctrl+X", view_.HasSelection());
+        add('C', Tr(L"Copy"), L"Ctrl+C", view_.HasText());
+        if (view_.CanType()) add('V', Tr(L"Paste"), L"Ctrl+V", IsClipboardFormatAvailable(CF_UNICODETEXT));
+        add('A', Tr(L"Select all"), L"Ctrl+A", view_.HasText());
+        line();
+        add('R', Tr(L"Copy to the right"), L"Ctrl+R", view_.CanCopyTo(1));
+        add('L', Tr(L"Copy to the left"), L"Ctrl+L", view_.CanCopyTo(0));
+        add('D', Tr(L"Remove"), L"Ctrl+D", view_.CanRemove());
+        line();
+        add('Z', Tr(L"Undo"), L"Ctrl+Z", view_.edits().CanUndo() && !view_.Locked());
+        add('Y', Tr(L"Redo"), L"Ctrl+Y", view_.edits().CanRedo() && !view_.Locked());
+        line();
+        add('N', Tr(L"Next"), L"Ctrl+N", some);
+        add('P', Tr(L"Previous"), L"Ctrl+P", some);
+        line();
+        add(D_EDIT, Tr(L"Edit"), L"F2", IsWindowEnabled(edit_), TileOn(edit_));
+        add('S', Tr(L"Save"), L"Ctrl+S", IsWindowEnabled(save_));
+        line();
+        add(1, Tr(L"Copy the full path"), nullptr, !path.empty());
+        const int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
+        DestroyMenu(m);
+        switch (id) {
+            case 0: break;
+            case 1: CopyText(hwnd_, path); break;
+            case D_EDIT: Toggle(edit_, D_EDIT); break;
+            case 'X': case 'C': case 'V': case 'A': case 'Z': case 'Y': view_.WithCtrl((WPARAM)id); break;
+            default: Shortcut((WPARAM)id);
         }
     }
 
