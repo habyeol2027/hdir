@@ -692,7 +692,7 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
         const auto& e = items_[i];
         RECT c = CellRect(i);
         InflateRect(&c, -S(1), -S(1));
-        COLORREF bg = i == drop_ ? t.accentBg : e.marked ? SelBack(active_) : i == hot_ ? t.hover : t.surface;
+        COLORREF bg = i == drop_ ? t.accentBg : e.marked ? SelBack(active_) : i == cursor_ ? CursorBack(active_, i == hot_) : i == hot_ ? t.hover : t.surface;
         bool white = e.marked && i != drop_ && Classic() && active_;
         if (Classic() && i == cursor_) {
             Fill(dc, c, bg);
@@ -788,14 +788,14 @@ void FileList::Paint() {
     for (int i = top_, y = hh; i < (int)items_.size() && y < p.rc.bottom; ++i, y += rh) {
         const auto& e = items_[i];
         RECT row{S(4), y, w - S(4), y + rh};
-        COLORREF bg = e.marked ? SelBack(active_) : i == hot_ ? t.hover : t.surface;
+        COLORREF bg = e.marked ? SelBack(active_) : i == cursor_ ? CursorBack(active_, i == hot_) : i == hot_ ? t.hover : t.surface;
         if (i == drop_) bg = t.accentBg;
         bool white = e.marked && i != drop_ && Classic() && active_;  // on dark blue
         if (Classic() && i == cursor_) {  // the dotted frame of old Windows where the focus is
             Fill(p.dc, row, bg);
             if (active_) DrawFocusRect(p.dc, &row);
             else Round(p.dc, row, bg, t.border);
-        } else if (i == cursor_) Round(p.dc, row, bg == t.surface && !active_ ? t.surface : bg, active_ ? t.accent : t.border, 3);
+        } else if (i == cursor_) Round(p.dc, row, bg, active_ ? t.accent : t.border, 3);
         else if (bg != t.surface) Fill(p.dc, row, bg);
         DrawHold(p.dc, i, row, bg);
         if (e.marked && i != drop_) SelBar(p.dc, row, active_);

@@ -40,6 +40,10 @@ inline COLORREF SelBack(bool focused) {
     return Classic() ? (focused ? g.th.accent : g.th.window) : focused ? g.th.accentBg : g.th.inactiveBg;
 }
 inline COLORREF SelInk(bool focused, COLORREF normal) { return Classic() && focused ? RGB(255, 255, 255) : normal; }
+// The row with the cursor: like a marked one, but fainter, as commands take the marked ones when there are any.
+inline COLORREF CursorBack(bool focused, bool hot) {
+    return Mix(g.th.surface, SelBack(focused), (Classic() && focused ? 15 : 55) + (hot ? 10 : 0));
+}
 // The other designs mark a selected row with a bar at its left edge as well, in the accent where the focus is.
 inline void SelBar(HDC dc, const RECT& row, bool focused) {
     if (!Classic()) Fill(dc, {row.left, row.top, row.left + S(3), row.bottom}, focused ? g.th.accent : g.th.dim);
