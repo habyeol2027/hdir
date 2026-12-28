@@ -1074,10 +1074,14 @@ private:
         go_ = Button(D_GO, Mark(L"Compare"), true);
         next_ = Tile(D_NEXT, Mark(L"Next"), L"down");
         prev_ = Tile(D_PREV, Mark(L"Previous"), L"up");
-        only_ = Tile(D_ONLY, Mark(L"Only differences"), L"onlydiff", true);
-        space_ = Tile(D_SPACE, Mark(L"Ignore spaces"), L"space", true);
-        case_ = Tile(D_CASE, Mark(L"Ignore case"), L"case", true);
-        blanks_ = Tile(D_BLANKS, Mark(L"Show spaces"), L"blanks", true);  // tabs and line ends too, as F1 says: short here
+        only_ = Tile(D_ONLY, Mark(L"Differences"), L"onlydiff", true);
+        space_ = Tile(D_SPACE, Mark(L"Skip spaces"), L"space", true);
+        case_ = Tile(D_CASE, Mark(L"Any case"), L"case", true);
+        blanks_ = Tile(D_BLANKS, Mark(L"Spaces"), L"blanks", true);
+        SetTip(only_, Mark(L"Only differences"));  // the tiles are short
+        SetTip(space_, Mark(L"Ignore spaces"));
+        SetTip(case_, Mark(L"Ignore case"));
+        SetTip(blanks_, Mark(L"Show spaces"));
         edit_ = Tile(D_EDIT, Mark(L"Edit"), L"edit", true);
         save_ = Tile(D_SAVE, Mark(L"Save"), L"save-left");
         EnableWindow(save_, FALSE);

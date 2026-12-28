@@ -822,6 +822,10 @@ const Translation kRussian[] = {
     {L"Show spaces, tabs and line ends", L"Показывать пробелы, табуляции и концы строк"},
     {L"Text size (Ctrl+wheel)", L"Размер текста (Ctrl+колесо)"},
     {L"Show spaces", L"Показать пробелы"},
+    {L"Differences", L"Различия"},
+    {L"Skip spaces", L"Без пробелов"},
+    {L"Any case", L"А = а"},
+    {L"Spaces", L"Пробелы"},
 };
 const size_t kRussianCount = std::size(kRussian);
 

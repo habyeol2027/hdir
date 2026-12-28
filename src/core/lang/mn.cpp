@@ -822,6 +822,10 @@ const Translation kMongolian[] = {
     {L"Show spaces, tabs and line ends", L"Зай, таб, мөрийн төгсгөлийг харуулах"},
     {L"Text size (Ctrl+wheel)", L"Үсгийн хэмжээ (Ctrl+хүрд)"},
     {L"Show spaces", L"Зайг харуулах"},
+    {L"Differences", L"Ялгаа"},
+    {L"Skip spaces", L"Зайгүй"},
+    {L"Any case", L"Том = жижиг"},
+    {L"Spaces", L"Зай"},
 };
 const size_t kMongolianCount = std::size(kMongolian);
 

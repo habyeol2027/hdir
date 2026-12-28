@@ -822,6 +822,10 @@ const Translation kJapanese[] = {
     {L"Show spaces, tabs and line ends", L"空白、タブ、改行を表示"},
     {L"Text size (Ctrl+wheel)", L"文字の大きさ (Ctrl+ホイール)"},
     {L"Show spaces", L"空白を表示"},
+    {L"Differences", L"差分のみ"},
+    {L"Skip spaces", L"空白を無視"},
+    {L"Any case", L"大/小文字を無視"},
+    {L"Spaces", L"空白を表示"},
 };
 const size_t kJapaneseCount = std::size(kJapanese);
 

@@ -822,6 +822,10 @@ const Translation kChineseTraditional[] = {
     {L"Show spaces, tabs and line ends", L"顯示空格、定位字元和換行字元"},
     {L"Text size (Ctrl+wheel)", L"文字大小（Ctrl+滾輪）"},
     {L"Show spaces", L"顯示空格"},
+    {L"Differences", L"僅差異"},
+    {L"Skip spaces", L"忽略空格"},
+    {L"Any case", L"忽略大小寫"},
+    {L"Spaces", L"顯示空格"},
 };
 const size_t kChineseTraditionalCount = std::size(kChineseTraditional);
 
