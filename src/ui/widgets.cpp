@@ -279,6 +279,23 @@ HBITMAP MenuPicture(const std::wstring& art) {
     return b;
 }
 
+void DrawArt(HDC dc, const std::wstring& art, int x, int y, int px, bool on) {
+    auto pixels = core::DrawIcon(art, px);
+    if (pixels.empty()) return;
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), px, -px, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+    void* bits = nullptr;
+    HBITMAP b = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!b) return;
+    memcpy(bits, pixels.data(), pixels.size() * 4);
+    HDC mem = CreateCompatibleDC(dc);
+    HGDIOBJ old = SelectObject(mem, b);
+    AlphaBlend(dc, x, y, px, px, mem, 0, 0, px, px, {AC_SRC_OVER, 0, (BYTE)(on ? 255 : 80), AC_SRC_ALPHA});
+    SelectObject(mem, old);
+    DeleteDC(mem);
+    DeleteObject(b);
+}
+
 HBITMAP MenuPicture(int icon) {
     int w = 16, h = 16;
     if (!g.icons || icon < 0) return nullptr;

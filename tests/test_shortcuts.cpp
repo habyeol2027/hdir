@@ -95,7 +95,7 @@ static void TestMain() {
 
 // The cases of DiffWindow::Shortcut, which are with Ctrl, and its FunctionKey.
 static void TestTextCompare() {
-    std::set<std::wstring> shown = KeysOf(TextCompareShortcuts()), bound{L"Ctrl+Z", L"Ctrl+Y", L"Ctrl+Shift+Z", L"Esc", L"Ctrl++", L"Ctrl+-"};
+    std::set<std::wstring> shown = KeysOf(TextCompareShortcuts()), bound{L"Ctrl+Z", L"Ctrl+Y", L"Ctrl+Shift+Z", L"Esc", L"Ctrl++", L"Ctrl+-", L"Ctrl+Tab", L"Ctrl+Shift+Tab"};
     std::string src = Source("ui/diff_window.cpp");
     size_t a = src.find("bool Shortcut(WPARAM key) override {"), b = src.find("return false;", a);
     CHECK(a != std::string::npos && b != std::string::npos);
@@ -118,7 +118,8 @@ static void TestTextCompare() {
 
 static void TestOthers() {
     auto folders = KeysOf(FolderCompareShortcuts());
-    for (auto* k : {L"Ctrl+R", L"Ctrl+L", L"Ctrl+Shift+R", L"Ctrl+Shift+L", L"Del", L"Enter", L"Ctrl+W", L"Esc"}) CHECK(folders.count(k));
+    for (auto* k : {L"Ctrl+R", L"Ctrl+L", L"Ctrl+Shift+R", L"Ctrl+Shift+L", L"Del", L"Enter", L"Ctrl+W", L"Esc", L"Ctrl+Tab", L"Ctrl+Shift+Tab"}) CHECK(folders.count(k));
+    CHECK(Source("ui/tool_window.cpp").find("m->wParam == VK_TAB") != std::string::npos);  // of the tabs of both comparisons
     CHECK(Source("ui/compare_window.cpp").find("if (key == 'W') { Command(IDCANCEL);") != std::string::npos);  // closes, as Esc does
     auto search = KeysOf(SearchShortcuts());
     for (auto* k : {L"Enter", L"F3", L"F6", L"Shift+F6", L"F8", L"Del", L"Shift+F8", L"Shift+Del"}) CHECK(search.count(k));

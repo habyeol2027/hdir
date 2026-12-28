@@ -74,6 +74,12 @@ public:
 
 private:
     std::wstring Title() const override { return Tr(L"Compare folders"); }
+    const wchar_t* TabArt() const override { return L"compare"; }
+    std::wstring TabText() const override {
+        if (left_.empty() && right_.empty()) return Title();
+        return LeafName(left_) + (right_.empty() ? L"" : L" ↔ " + LeafName(right_));
+    }
+    std::wstring TabTip() const override { return left_.empty() && right_.empty() ? Title() : left_ + L"\n" + right_; }
     const ShortcutSheet* Shortcuts() const override { return &FolderCompareShortcuts(); }
     void Relabel() override { Summary(); }
     void Build() override {
@@ -301,7 +307,7 @@ private:
             at->Release();
         }
         IShellItem* picked = nullptr;
-        if (SUCCEEDED(d->Show(hwnd_)) && SUCCEEDED(d->GetResult(&picked))) {
+        if (SUCCEEDED(d->Show(GetAncestor(hwnd_, GA_ROOT))) && SUCCEEDED(d->GetResult(&picked))) {
             wchar_t* path = nullptr;
             if (SUCCEEDED(picked->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
                 SetWindowTextW(edit, path);
@@ -332,6 +338,7 @@ private:
         }
         left_ = l;
         right_ = r;
+        UpdateTitle();
         auto inside = [](const std::wstring& a, const std::wstring& b) {
             std::wstring p = b.back() == L'\\' ? b : b + L"\\";
             return SamePath(a, b) || (a.size() > p.size() && SamePath(a.substr(0, p.size()), p));
@@ -626,6 +633,7 @@ private:
         return true;
     }
     bool Agreed(const std::vector<CompareRow>& rows, const std::vector<SyncOp>& ops, Msg button) {
+        Front();  // the question may come from a tab that is not open, after a copy
         Count c = Total(rows);
         const auto dirs = std::count_if(ops.begin(), ops.end(), [](auto& o) { return o.remove && o.expect.isDir(); });
         Dialog d;

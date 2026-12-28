@@ -9,6 +9,7 @@
 #include "core/icon_art.h"
 #include "ui/scrollbars.h"
 #include "ui/tools.h"
+#include "ui/tool_tabs.h"
 #include "ui/widgets.h"
 
 namespace ui {
@@ -664,6 +665,11 @@ static std::vector<HWND>& Open() {
 bool ToolWindow::Translate(MSG* m) {
     for (HWND h : Open())
         if (m->hwnd == h || IsChild(h, m->hwnd)) {
+            if (m->message == WM_KEYDOWN && m->wParam == VK_TAB && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0 &&
+                ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->tab_) {
+                if (ToolTabs* t = ToolTabs::Now()) t->Step(GetKeyState(VK_SHIFT) < 0 ? -1 : 1);
+                return true;
+            }
             if (m->message == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_MENU) >= 0 &&
                 ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->Shortcut(m->wParam)) return true;
             if (m->message == WM_KEYDOWN && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_SHIFT) < 0 && GetKeyState(VK_MENU) >= 0 &&
@@ -683,8 +689,10 @@ bool ToolWindow::Translate(MSG* m) {
 static void SetEditMargins(HWND h) { SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(4), S(4))); }
 
 void ToolWindow::RestyleAll(UINT oldDpi) {
+    if (ToolTabs* t = ToolTabs::Now()) t->Restyle(oldDpi);
     for (HWND h : Open()) {
-        ApplyTitleBar(h);
+        const bool tab = ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->tab_;
+        if (!tab) ApplyTitleBar(h);
         if (HWND tips = ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->tips_) ApplyThemeTo(tips);
         EnumChildWindows(h, [](HWND c, LPARAM) { ApplyThemeTo(c); return TRUE; }, 0);
         if (oldDpi != g.dpi) {
@@ -693,7 +701,7 @@ void ToolWindow::RestyleAll(UINT oldDpi) {
                 if (SendMessageW(c, WM_GETDLGCODE, 0, 0) & DLGC_HASSETSEL) SetEditMargins(c);
                 return TRUE;
             }, 0);
-            ScaleWindow(h, oldDpi);
+            if (!tab) ScaleWindow(h, oldDpi);
             for (auto& i : ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->icons_) ((ToolWindow*)GetWindowLongPtrW(h, GWLP_USERDATA))->PutIcon(i);
             RECT c;
             GetClientRect(h, &c);
@@ -723,7 +731,20 @@ void ToolWindow::RelabelAll() {
     }
 }
 
-void ToolWindow::UpdateTitle() { SetWindowTextW(hwnd_, (Title() + L" - HDir").c_str()); }
+void ToolWindow::UpdateTitle() {
+    SetWindowTextW(hwnd_, (Title() + L" - HDir").c_str());
+    if (ToolTabs* t = ToolTabs::Now(); t && tab_) t->Changed(this);
+}
+void ToolWindow::KeepFocus() {
+    if (HWND f = GetFocus(); f && IsChild(hwnd_, f)) focus_ = f;
+}
+void ToolWindow::TakeFocus() {
+    if (built_) SetFocus(focus_ && IsWindowEnabled(focus_) ? focus_ : Body());
+}
+void ToolWindow::Focus(HWND h) {
+    if (tab_ && !IsWindowVisible(hwnd_)) focus_ = h;
+    else SetFocus(h);
+}
 
 void ToolWindow::Create(int w, int h) {
     static ATOM cls = [] {
@@ -738,23 +759,31 @@ void ToolWindow::Create(int w, int h) {
     RECT m;
     GetWindowRect(g.main, &m);
     int W = S(w), H = S(h);
-    CreateWindowExW(WS_EX_CONTROLPARENT, MAKEINTATOM(cls), L"", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+    tab_ = TabArt() != nullptr;
+    if (tab_) {
+        ToolTabs& tabs = ToolTabs::Get(W, H);
+        GetClientRect(tabs.hwnd(), &m);
+        CreateWindowExW(WS_EX_CONTROLPARENT, MAKEINTATOM(cls), L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, m.right, m.bottom, tabs.hwnd(), nullptr,
+                        GetModuleHandleW(nullptr), this);
+    } else CreateWindowExW(WS_EX_CONTROLPARENT, MAKEINTATOM(cls), L"", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                     std::max(m.left, (m.left + m.right - W) / 2), std::max(m.top, (m.top + m.bottom - H) / 2), W, H, nullptr, nullptr,
                     GetModuleHandleW(nullptr), this);
     UpdateTitle();
-    ApplyTitleBar(hwnd_);
+    if (!tab_) ApplyTitleBar(hwnd_);
     Open().push_back(hwnd_);
     Build();
     built_ = true;
     RECT c;
     GetClientRect(hwnd_, &c);
     Layout(c.right, c.bottom);
+    if (tab_) return ToolTabs::Get(W, H).Add(this);
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
     SetFocus(focus_ ? focus_ : Body());
 }
 
 void ToolWindow::Front() {
+    if (tab_) return ToolTabs::Now() ? ToolTabs::Now()->Raise(this, true) : (void)0;
     if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
     SetForegroundWindow(hwnd_);
 }
@@ -938,21 +967,7 @@ LRESULT CALLBACK TileProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             if (fill != t.window || line != t.window) Round(p.dc, p.rc, fill, line, S(4));
             const int px = S(24), top = S(6);
-            auto pixels = core::DrawIcon(s->art, px);
-            if (!pixels.empty()) {
-                BITMAPINFO bi{};
-                bi.bmiHeader = {sizeof(BITMAPINFOHEADER), px, -px, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
-                void* bits = nullptr;
-                if (HBITMAP b = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0)) {
-                    memcpy(bits, pixels.data(), pixels.size() * 4);
-                    HDC mem = CreateCompatibleDC(p.dc);
-                    HGDIOBJ old = SelectObject(mem, b);
-                    AlphaBlend(p.dc, (p.rc.right - px) / 2, top, px, px, mem, 0, 0, px, px, {AC_SRC_OVER, 0, (BYTE)(on ? 255 : 80), AC_SRC_ALPHA});
-                    SelectObject(mem, old);
-                    DeleteDC(mem);
-                    DeleteObject(b);
-                }
-            }
+            DrawArt(p.dc, s->art, (p.rc.right - px) / 2, top, px, on);
             std::wstring text(GetWindowTextLengthW(h) + 1, L'\0');
             text.resize(GetWindowTextW(h, text.data(), (int)text.size()));
             Text(p.dc, text, {S(4), top + px + S(2), p.rc.right - S(4), p.rc.bottom - S(4)}, on ? t.text : t.dim, g.font, DT_CENTER);
@@ -964,6 +979,7 @@ LRESULT CALLBACK TileProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }  // namespace
 
 void ToolWindow::Raise() {
+    if (tab_) return ToolTabs::Now() ? ToolTabs::Now()->Raise(this, false) : (void)0;
     if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
     SetForegroundWindow(hwnd_);
 }
@@ -1161,7 +1177,11 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         case WM_TIMER: Message(m, w, l); return 0;
-        case WM_CLOSE: if (!CloseMenuFirst(hwnd_) && MayClose()) DestroyWindow(hwnd_); return 0;
+        case WM_CLOSE:
+            if (CloseMenuFirst(hwnd_)) return 0;
+            if (tab_) { if (ToolTabs* t = ToolTabs::Now()) t->Close(this); }
+            else if (MayClose()) DestroyWindow(hwnd_);
+            return 0;
         case WM_QUERYENDSESSION: return MayClose();
     }
     if (m >= WM_APP && m < 0xC000) { Message(m, w, l); return 0; }

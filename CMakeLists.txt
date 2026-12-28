@@ -40,7 +40,7 @@ target_include_directories(hdir_core PUBLIC src)
 add_executable(hdir WIN32
   src/main.cpp src/ui/app.cpp src/ui/widgets.cpp src/ui/file_list.cpp src/ui/thumbs.cpp
   src/ui/panel.cpp src/ui/main_window.cpp src/ui/dialog.cpp src/ui/jobs.cpp
-  src/ui/shell.cpp src/ui/viewer.cpp src/ui/tool_window.cpp src/ui/shortcut_window.cpp src/ui/search_window.cpp src/ui/pc_search_window.cpp
+  src/ui/shell.cpp src/ui/viewer.cpp src/ui/tool_window.cpp src/ui/tool_tabs.cpp src/ui/shortcut_window.cpp src/ui/search_window.cpp src/ui/pc_search_window.cpp
   src/ui/rename_window.cpp src/ui/compare_window.cpp src/ui/usage_window.cpp
   src/ui/diff_window.cpp src/ui/checksum_window.cpp src/ui/servers_window.cpp src/ui/palette.cpp src/ui/path_list.cpp src/ui/quick_menu.cpp src/ui/toolbar.cpp src/ui/scrollbars.cpp src/ui/list_menu.cpp src/ui/pdf.cpp res/hdir.rc)
 target_link_libraries(hdir PRIVATE hdir_core
