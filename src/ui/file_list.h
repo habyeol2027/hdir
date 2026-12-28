@@ -35,6 +35,14 @@ public:
     // show: scroll to focusName, wherever it is. alone: it was just made, so nothing else stays marked: what is done next
     // is meant for it.
     void SetItems(std::vector<core::Entry> items, const std::wstring& focusName, bool keepView, bool show = false, bool alone = false);
+    // What is selected and what is in view, for coming back to a folder. Names that are gone by then are left out.
+    struct View {
+        std::wstring cursor;
+        std::vector<std::wstring> marks;
+        int top = 0;
+    };
+    View GetView() const;
+    void SetView(const View& v);  // after SetItems, which was given the cursor
     void Sort(core::SortSpec spec);
     void SetActive(bool a);
     void MetricsChanged();

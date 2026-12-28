@@ -87,6 +87,22 @@ void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusNam
     Changed();
 }
 
+FileList::View FileList::GetView() const {
+    View v{CursorName(), {}, top_};
+    for (auto& e : items_) if (e.marked) v.marks.push_back(e.name);
+    return v;
+}
+
+void FileList::SetView(const View& v) {
+    if (items_.empty()) return;
+    const std::unordered_set<std::wstring> marks(v.marks.begin(), v.marks.end());
+    for (auto& e : items_) e.marked = !e.isParent() && marks.count(e.name);
+    // The same rows as before, as long as the cursor is among them: the folder or the window may have changed.
+    if (int line = Cells().LineOf(cursor_); line >= v.top && line < v.top + Visible()) top_ = v.top;
+    UpdateScroll();
+    Changed();
+}
+
 const std::wstring& FileList::Label(const core::Entry& e) const {
     if (looks.empty()) return e.name;
     auto l = looks.find(e.name);
@@ -676,7 +692,7 @@ void FileList::PaintThumbs(HDC dc, const RECT& rc) {
         const auto& e = items_[i];
         RECT c = CellRect(i);
         InflateRect(&c, -S(1), -S(1));
-        COLORREF bg = i == drop_ ? t.accentBg : e.marked ? SelBack(active_) : i == hot_ ? t.hover : t.surface;
+        COLORREF bg = i == drop_ ? t.accentBg : e.marked ? SelBack(active_) : i == cursor_ ? CursorBack(active_, i == hot_) : i == hot_ ? t.hover : t.surface;
         bool white = e.marked && i != drop_ && Classic() && active_;
         if (Classic() && i == cursor_) {
             Fill(dc, c, bg);
@@ -772,14 +788,14 @@ void FileList::Paint() {
     for (int i = top_, y = hh; i < (int)items_.size() && y < p.rc.bottom; ++i, y += rh) {
         const auto& e = items_[i];
         RECT row{S(4), y, w - S(4), y + rh};
-        COLORREF bg = e.marked ? SelBack(active_) : i == hot_ ? t.hover : t.surface;
+        COLORREF bg = e.marked ? SelBack(active_) : i == cursor_ ? CursorBack(active_, i == hot_) : i == hot_ ? t.hover : t.surface;
         if (i == drop_) bg = t.accentBg;
         bool white = e.marked && i != drop_ && Classic() && active_;  // on dark blue
         if (Classic() && i == cursor_) {  // the dotted frame of old Windows where the focus is
             Fill(p.dc, row, bg);
             if (active_) DrawFocusRect(p.dc, &row);
             else Round(p.dc, row, bg, t.border);
-        } else if (i == cursor_) Round(p.dc, row, bg == t.surface && !active_ ? t.surface : bg, active_ ? t.accent : t.border, 3);
+        } else if (i == cursor_) Round(p.dc, row, bg, active_ ? t.accent : t.border, 3);
         else if (bg != t.surface) Fill(p.dc, row, bg);
         DrawHold(p.dc, i, row, bg);
         if (e.marked && i != drop_) SelBar(p.dc, row, active_);

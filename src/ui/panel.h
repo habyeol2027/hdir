@@ -108,9 +108,13 @@ public:
     int Edge() const { return quad_ || Classic() ? std::max(2, S(2)) : 1; }  // width of the border
 
 private:
+    struct Visit {
+        std::wstring path;
+        FileList::View view;
+    };
     struct Tab {
         std::wstring path, focus;
-        std::vector<std::wstring> back, fwd;
+        std::vector<Visit> back, fwd;
         core::SortSpec sort;
         int thumb = 0;  // size of the thumbnails, 0: a list
         int icon = -1;

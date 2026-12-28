@@ -286,14 +286,16 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
         return;
     }
     bool same = SamePath(t.path, r->path);
-    if (r->hist == Hist::Back && !t.back.empty()) {
-        t.fwd.push_back(t.path);
-        t.back.pop_back();
-    } else if (r->hist == Hist::Forward && !t.fwd.empty()) {
-        t.back.push_back(t.path);
-        t.fwd.pop_back();
+    const Visit left{t.path, list_.GetView()};  // before the filter is closed, so with what the user sees
+    FileList::View view;
+    const bool again = (r->hist == Hist::Back && !t.back.empty()) || (r->hist == Hist::Forward && !t.fwd.empty());
+    if (again) {
+        auto &from = r->hist == Hist::Back ? t.back : t.fwd, &to = r->hist == Hist::Back ? t.fwd : t.back;
+        view = std::move(from.back().view);
+        from.pop_back();
+        to.push_back(left);
     } else if (r->hist == Hist::Push && !same) {
-        t.back.push_back(t.path);
+        t.back.push_back(left);
         t.fwd.clear();
     }
     t.path = r->path;
@@ -320,6 +322,7 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     if (t.path == kNetwork && tree_)  // the sidebar shows the same computers
         if (Node* n = NodeOf(NetworkNode()); n && n->loaded) MergeNode(NetworkNode(), r->r);
     list_.SetItems(std::move(r->r.entries), r->refresh && r->focus.empty() ? list_.CursorName() : r->focus, r->refresh, !r->focus.empty(), made);
+    if (again) list_.SetView(view);
     if (!r->refresh) SyncTree();
     if (!same) { git_ = {}; list_.SetMarks({}, false); }
     StartGit();
@@ -472,10 +475,10 @@ void Panel::GoRoot() {
     Go(r);
 }
 void Panel::Back() {
-    if (CanBack()) Go(tab().back.back(), L"", Hist::Back);
+    if (CanBack()) Go(tab().back.back().path, tab().back.back().view.cursor, Hist::Back);
 }
 void Panel::Forward() {
-    if (CanForward()) Go(tab().fwd.back(), L"", Hist::Forward);
+    if (CanForward()) Go(tab().fwd.back().path, tab().fwd.back().view.cursor, Hist::Forward);
 }
 void Panel::Refresh(const std::wstring& f, bool made) {
     if (navigating_ || parked()) return;  // a folder being opened is fresh anyway
