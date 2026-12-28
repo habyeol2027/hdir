@@ -29,6 +29,8 @@ public:
 
     bool Undo(int& side, Pos& caret) { return Walk(true, side, caret); }
     bool Redo(int& side, Pos& caret) { return Walk(false, side, caret); }
+    bool CanUndo() const { return done_ > 0; }
+    bool CanRedo() const { return done_ < steps_.size(); }
     bool Touched() const { return !steps_.empty(); }
     bool Changed(int side) const { return Last(side) != saved_[side]; }  // since it was read or saved
     void Saved(int side) { saved_[side] = Last(side); }

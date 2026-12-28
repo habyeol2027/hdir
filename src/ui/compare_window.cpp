@@ -10,8 +10,10 @@
 #include "core/path_util.h"
 #include "ui/dialog.h"
 #include "ui/path_list.h"
+#include "ui/shell.h"
 #include "ui/tool_window.h"
 #include "ui/tools.h"
+#include "ui/viewer.h"
 #include "ui/widgets.h"
 
 namespace ui {
@@ -160,12 +162,11 @@ private:
         // A folder opens or closes by a click on its arrow, or by a double click elsewhere; a click on the name only selects it.
         grid_.onClick = [this](int i, int c) {
             clicked_ = c;
-            if (c != kAction && (c > kAction) != (side_ == 1)) {  // the other side: what was selected on this one is let go
-                grid_.MarkRange(0, -1);
-                Side(c > kAction);
-            }
+            ToSide(c);
             if (c != kAction && grid_.onFold()) Fold(i, !lines_[i].open);  // each click on the arrow, a quick second one too
         };
+        grid_.onRight = [this](int, int c) { ToSide(c); };
+        grid_.onMenu = [this](POINT p) { Menu(p); };
         grid_.onRelease = [this](int i, int c) { if (c == kAction) Arrow(i); };
         grid_.onOpen = [this](int i) {
             const CompareLine l = lines_[i];
@@ -383,6 +384,64 @@ private:
         SetTileArt(copyB_, s ? L"copy-left" : L"copy");
         grid_.Redraw();
     }
+    void ToSide(int column) {
+        if (column == kAction || (column > kAction) == (side_ == 1)) return;
+        grid_.MarkRange(0, -1);  // the other side: what was selected on this one is let go
+        Side(column > kAction);
+    }
+    // For what is selected, on the side it is selected on.
+    void Menu(POINT p) {
+        const int at = grid_.cursor();
+        if (at < 0 || at >= (int)lines_.size()) return;
+        const CompareLine l = lines_[at];
+        const CompareRow* r = l.row < 0 ? nullptr : &rows_[l.row];
+        const bool here = !r || (side_ ? r->right : r->left).exists(), file = !l.folder && r && !r->isDir();
+        const std::wstring path = JoinPath(side_ ? right_ : left_, l.rel);
+        const bool ready = !busy_ && !running_ && !overlap_;
+        std::vector<CompareLine> sel;
+        if (ready) for (int i : grid_.Selected()) sel.push_back(lines_[i]);
+        auto can = [&](SyncAction a) { return ready && !PlanSync(PickRows(rows_, sel, a, left_, right_), left_, right_).empty(); };
+        auto newer = [&](bool toRight) { return ready && !PlanSync(Newer(toRight), left_, right_).empty(); };
+        enum { TEXT = 1, FOLD, VIEW, RIGHT, LEFT, REMOVE, ALL_RIGHT, ALL_LEFT, PATH };
+        HMENU m = CreatePopupMenu();
+        auto add = [&](int id, const std::wstring& text, const wchar_t* keys, bool on) {
+            AppendMenuW(m, MF_STRING | (on ? 0 : MF_GRAYED), (UINT_PTR)id, keys ? Keyed(text, keys).c_str() : text.c_str());
+        };
+        auto line = [&] { AppendMenuW(m, MF_SEPARATOR, 0, nullptr); };
+        const std::wstring asks = L"…";
+        if (l.folder) add(FOLD, l.open ? Tr(L"Close the folder") : Tr(L"Open the folder"), l.open ? L"←" : L"→", true);
+        if (file) {
+            add(TEXT, Tr(L"Compare the text of two files"), L"Enter", r->left.exists() && r->right.exists());
+            add(VIEW, Tr(L"View"), nullptr, here);
+        }
+        if (l.folder || file) line();
+        add(RIGHT, Tr(L"Copy to the right") + asks, L"Ctrl+R", can(SyncAction::ToRight));
+        add(LEFT, Tr(L"Copy to the left") + asks, L"Ctrl+L", can(SyncAction::ToLeft));
+        add(REMOVE, Tr(L"Delete") + asks, L"Del", can(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft));
+        line();
+        add(ALL_RIGHT, Tr(L"Copy all that is newer to the right") + asks, L"Ctrl+Shift+R", newer(true));
+        add(ALL_LEFT, Tr(L"Copy all that is newer to the left") + asks, L"Ctrl+Shift+L", newer(false));
+        line();
+        add(PATH, Tr(L"Copy the full path"), nullptr, here);
+        const int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd_, nullptr);
+        DestroyMenu(m);
+        switch (id) {  // the list may be another one by now
+            case TEXT: OpenTextCompare(JoinPath(left_, l.rel), JoinPath(right_, l.rel)); break;
+            case FOLD: if (at < (int)lines_.size() && lines_[at].rel == l.rel) Fold(at, !l.open); break;
+            case VIEW: OpenViewer({path}, 0); break;
+            case RIGHT: Manual(SyncAction::ToRight); break;
+            case LEFT: Manual(SyncAction::ToLeft); break;
+            case REMOVE: Manual(side_ ? SyncAction::DeleteRight : SyncAction::DeleteLeft); break;
+            case ALL_RIGHT: ShiftShortcut('R'); break;
+            case ALL_LEFT: ShiftShortcut('L'); break;
+            case PATH: CopyText(hwnd_, path); break;
+        }
+    }
+    std::vector<CompareRow> Newer(bool toRight) const {
+        auto all = rows_;
+        for (auto& r : all) r.action = DefaultAction(r.diff, toRight ? SyncMode::UpdateRight : SyncMode::UpdateLeft);
+        return all;
+    }
     // Copy or delete what is selected, at once: the lines marked, or else the one at the cursor.
     void Manual(SyncAction a) {
         if (busy_ || running_ || lines_.empty()) return;
@@ -413,8 +472,7 @@ private:
     bool ShiftShortcut(WPARAM key) override {
         if (key != 'R' && key != 'L') return false;
         if (busy_ || running_) return true;
-        auto all = rows_;
-        for (auto& r : all) r.action = DefaultAction(r.diff, key == 'R' ? SyncMode::UpdateRight : SyncMode::UpdateLeft);
+        const auto all = Newer(key == 'R');
         if (PlanSync(all, left_, right_).empty()) Status(key == 'R' ? Tr(L"There is nothing newer on the left to copy.") : Tr(L"There is nothing newer on the right to copy."));
         else Start(all, true, Mark(L"Copy"));
         return true;
