@@ -57,9 +57,9 @@ const ShortcutSheet& MainShortcuts() {
             {Mark(L"Mark the rows on the way"), L"Shift+↑, Shift+↓"},
             {Mark(L"Select all"), L"Ctrl+A"},
             {Mark(L"Clear the selection"), L"Esc"},
-            {Mark(L"Select by pattern"), Mark(L"Num +")},
-            {Mark(L"Deselect by pattern"), Mark(L"Num -")},
-            {Mark(L"Invert the selection"), Mark(L"Num *")}}},
+            {Mark(L"Select by pattern"), Mark(L"Num +, Ctrl++")},
+            {Mark(L"Deselect by pattern"), Mark(L"Num -, Ctrl+-")},
+            {Mark(L"Invert the selection"), Mark(L"Num *, Ctrl+I")}}},
         {Mark(L"View"), 2, {
             {Mark(L"Preview"), L"Ctrl+Q"},
             {Mark(L"Four panels"), L"Ctrl+Shift+Q"},
@@ -77,7 +77,6 @@ const ShortcutSheet& MainShortcuts() {
             {Mark(L"Complete the name"), L"Tab"},
             {Mark(L"The name before"), L"Shift+Tab"}}},
         {Mark(L"Tools"), 2, {
-            {Mark(L"Find files and folders"), L"Ctrl+E"},
             {Mark(L"Search for files"), L"Ctrl+F"},
             {Mark(L"Find on this PC"), L"Ctrl+Shift+F"},
             {Mark(L"Compare the two folders"), L"Shift+F2"},

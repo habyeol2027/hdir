@@ -43,12 +43,6 @@ public:
         Stop();
         open_ = nullptr;
     }
-    void Start(const std::wstring& name) {
-        if (running_) return;
-        SetWindowTextW(name_, name.c_str());
-        SetWindowTextW(text_, L"");
-        Go();
-    }
     void Folder(const std::wstring& f) {
         if (!running_) SetWindowTextW(folder_, f.c_str());
         Front();
@@ -327,10 +321,9 @@ private:
 
 }  // namespace
 
-void OpenSearch(const std::wstring& folder, SearchHost host, const std::wstring& name) {
+void OpenSearch(const std::wstring& folder, SearchHost host) {
     if (open_) open_->Folder(folder);
     else new SearchWindow(folder, std::move(host));
-    if (!name.empty()) open_->Start(name);
 }
 
 }  // namespace ui

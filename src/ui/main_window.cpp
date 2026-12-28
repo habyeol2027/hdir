@@ -19,7 +19,6 @@
 #include "core/terminal.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
-#include "ui/palette.h"
 #include "ui/quick_menu.h"
 #include "ui/thumbs.h"
 #include "ui/tool_window.h"
@@ -41,7 +40,7 @@ enum Cmd {
     C_RENAME, C_DELETE_FOREVER, C_UNDO, C_CANCEL_JOBS,
     C_FAVS, C_FILTER, C_CLIP_COPY, C_CLIP_CUT, C_PASTE, C_EDITOR, C_RESET,
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
-    C_FIND, C_USAGE, C_QUICK, C_GIT,
+    C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK, C_PROPERTIES,
     C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU, C_ABOUT,
@@ -66,9 +65,9 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_PACK, Mark(L"Compress to ZIP"), L"Alt+F5"},
     {C_UNPACK, Mark(L"Extract archives"), L"Alt+F9"},
     {C_NEWFILE, Mark(L"Create a new file"), L"Ctrl+N"},
-    {C_SELECT, Mark(L"Select by pattern"), Mark(L"Num +")},
-    {C_DESELECT, Mark(L"Deselect by pattern"), Mark(L"Num -")},
-    {C_INVERT, Mark(L"Invert the selection"), Mark(L"Num *")},
+    {C_SELECT, Mark(L"Select by pattern"), L"Ctrl++"},
+    {C_DESELECT, Mark(L"Deselect by pattern"), L"Ctrl+-"},
+    {C_INVERT, Mark(L"Invert the selection"), L"Ctrl+I"},
     {C_DIR_SIZES, Mark(L"Calculate the size of all folders"), L"Alt+Shift+Enter"},
     {C_COPY_PATH, Mark(L"Copy the full path"), L"Ctrl+Shift+C"},
     {C_COPY_NAME, Mark(L"Copy the name only"), L"Alt+Shift+C"},
@@ -254,7 +253,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     // If the window is gone, SendMessage fails and the answer stays no.
     SetRemoteAsker([main = hwnd_](RemoteAsk& a) { SendMessageW(main, WM_APP_REMOTE, 0, (LPARAM)&a); });
     btns_.Attach(hwnd_);
-    btns_.items = {{C_MENU, 0xE700, L"", L""}, {C_FIND, 0xE721, L"", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
+    btns_.items = {{C_MENU, 0xE700, L"", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
     for (auto& k : kMoves) btns_.items.push_back({k.id, k.glyph, L"", L""});
     Tips();
     InitToolbar();
@@ -341,7 +340,6 @@ void MainWindow::SetUpLower() {
 void MainWindow::Tips() {
     const struct { int id; std::wstring tip; } tips[] = {
         {C_MENU, Tip(Tr(L"Menu"), L"F10")},
-        {C_FIND, Tip(Tr(L"Find files and folders"), L"Ctrl+E")},
         {C_CANCEL_JOBS, Tr(L"Cancel the operation")}, {C_QUICK_MENU, Tr(L"Quick menu")}};
     for (auto& t : tips) btns_.Find(t.id)->tip = t.tip;
     for (auto& k : kMoves) btns_.Find(k.id)->tip = Tip(Tr(k.title), Tr(k.keys));
@@ -453,7 +451,7 @@ void MainWindow::ResetSettings() {
     if (RunDialog(hwnd_, d) != IDOK) return;
     Settings s;
     if (!d.checked) SaveLists(s);
-    if (!s.Save(opt_.config)) return ShowStatus(Tr(L"Could not save the settings."));
+    if (!s.Save(opt_.config)) return ShowError(Tr(L"Could not save the settings."));
     if (!Restart()) return;
     if (d.checked) {
         for (auto& v : g.servers) DeleteSavedPassword(RemoteBase(v.url));
@@ -475,7 +473,7 @@ bool MainWindow::Restart() {
     x.nShow = SW_SHOWNORMAL;
     if (!ShellExecuteExW(&x)) {
         Save();  // all as before
-        ShowStatus(Tr(L"Could not run: {0}", exe));
+        ShowError(Tr(L"Could not run: {0}", exe));
         return false;
     }
     reset_ = true;
@@ -487,7 +485,7 @@ bool MainWindow::Restart() {
 void MainWindow::ExportSettings() {
     Save();
     Settings s;
-    if (!s.Load(opt_.config)) return ShowStatus(Tr(L"Could not save the settings."));
+    if (!s.Load(opt_.config)) return ShowError(Tr(L"Could not save the settings."));
     wchar_t docs[MAX_PATH] = L"";
     SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs);
     std::wstring file(32768, L'\0');
@@ -506,7 +504,7 @@ void MainWindow::ExportSettings() {
     if (!GetSaveFileNameW(&o)) return;
     std::wstring to = file.c_str();
     if (SamePath(to, opt_.config)) return ShowStatus(Tr(L"This is the settings file in use. Choose another place."));
-    if (!s.Save(to)) return ShowStatus(Tr(L"Could not save: {0}", to));
+    if (!s.Save(to)) return ShowError(Tr(L"Could not save: {0}", to));
     ShowStatus(Tr(L"The settings were exported to {0}. Saved passwords stay in Windows and are not in the file.", to));
 }
 
@@ -529,14 +527,14 @@ void MainWindow::ImportSettings() {
     if (!GetOpenFileNameW(&o)) return;
     std::wstring from = file.c_str();
     Settings s;
-    if (!s.Load(from) || !s.IsHDir()) return ShowStatus(Tr(L"This file does not hold settings of HDir: {0}", LeafName(from)));
+    if (!s.Load(from) || !s.IsHDir()) return ShowError(Tr(L"This file does not hold settings of HDir: {0}", LeafName(from)));
     Dialog d;
     d.title = Tr(L"Import the settings");
     d.text = Tr(L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", LeafName(from));
     d.buttons = {{IDOK, Tr(L"Import")}, {IDCANCEL, Tr(L"Cancel")}};
     d.defaultId = IDCANCEL;
     if (RunDialog(hwnd_, d) != IDOK) return;
-    if (!s.Save(opt_.config)) return ShowStatus(Tr(L"Could not save the settings."));
+    if (!s.Save(opt_.config)) return ShowError(Tr(L"Could not save the settings."));
     Restart();  // if HDir cannot start again, this one saves what it has over the file
 }
 
@@ -688,9 +686,8 @@ void MainWindow::Layout() {
     for (auto& f : toolbar_.fixed) put(f.id, f.shown);
     barLeft_ = x;
     int right = (int)CaptionButton(HTMINBUTTON).left - S(11);
-    // Between the button to search and those of the window, some room always stays free to move the window by.
-    int end = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, right - S(60) - S(43)) + S(9) : toolbar_.Layout(x, y, h, x);
-    btns_.Find(C_FIND)->rc = {end, y, end + h + S(2), y + h};
+    // Between the toolbar and the buttons of the window, some room always stays free to move the window by.
+    barRight_ = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, right - S(60)) : toolbar_.Layout(x, y, h, x);
 
     int bh = BarSize(26), by = CH - (BottomH() + bh) / 2;
     btns_.Find(C_QUICK_MENU)->rc = {CW - S(42), by, CW - S(10), by + bh};
@@ -750,7 +747,6 @@ void MainWindow::Paint() {
         if (Classic()) Fill(p.dc, {x + std::max(1, S(1)), b.top + S(6), x + 2 * std::max(1, S(1)), b.bottom - S(6)}, RGB(255, 255, 255));
     };
     if (toolbar_.visible) line(barLeft_ + S(3), btns_.Find(C_MENU)->rc);
-    if (toolbar_.visible) line(btns_.Find(C_FIND)->rc.left - S(6), btns_.Find(C_FIND)->rc);
     for (int hit : {HTMINBUTTON, HTMAXBUTTON, HTCLOSE}) {
         RECT b = CaptionButton(hit);
         bool hot = hit == captionHot_, red = hot && hit == HTCLOSE;
@@ -773,7 +769,20 @@ void MainWindow::Paint() {
         Fill(p.dc, bar, t.accent);
     }
     if (Classic()) Bevel(p.dc, {status_.left - S(6), status_.top, status_.right, status_.bottom}, false, true);  // a sunken field
-    Text(p.dc, StatusText(), status_, message_.empty() ? t.dim : t.text, g.font);
+    const std::wstring text = StatusText();
+    if (message_.empty() || !messageBad_) return Text(p.dc, text, status_, message_.empty() ? t.dim : t.text, g.font);
+    const COLORREF red = t.dark ? RGB(255, 153, 164) : RGB(196, 43, 28);
+    RECT r = status_;
+    if (!Classic()) {  // which has a field of its own
+        r.left -= S(6);
+        r.right = std::min((int)status_.right, (int)status_.left + S(24) + TextWidth(p.dc, text, g.bold) + S(10));
+        Round(p.dc, r, Mix(t.window, red, 14), Mix(t.window, red, 45));
+        r.left += S(6);
+    }
+    Text(p.dc, L"\xE7BA", {r.left, r.top, r.left + S(20), r.bottom}, red, g.smallGlyph);
+    r.left += S(24);
+    r.right -= S(4);
+    Text(p.dc, text, r, red, g.bold);
 }
 
 void MainWindow::Restyle(UINT oldDpi) {
@@ -954,7 +963,6 @@ void MainWindow::Command(int id) {
         case C_SEARCH: Search(); break;
         case C_PC_SEARCH: OpenPcSearch(IndexFolder(), FoundHost()); break;
         case C_PC_CLEAR: ClearIndex(); break;
-        case C_FIND: FindBox(); break;
         case C_USAGE: Usage(); break;
         case C_QUICK: QuickView(); break;
         case C_PREVIEW_BESIDE:
@@ -1001,7 +1009,7 @@ void MainWindow::Command(int id) {
         case C_COPY_NAME: CopyNames(false); break;
         case C_TERMINAL:
             if (p.remote() || p.place()) { ShowStatus(Tr(L"A terminal can only be opened in a folder of this computer.")); break; }
-            if (!OpenTerminal(hwnd_, p.inArchive() ? ParentPath(p.archive()) : p.path())) ShowStatus(Tr(L"Could not open a terminal."));
+            if (!OpenTerminal(hwnd_, p.inArchive() ? ParentPath(p.archive()) : p.path())) ShowError(Tr(L"Could not open a terminal."));
             break;
         case C_NEWFILE: StartNewFile(); break;
         case C_CLIP_COPY:
@@ -1013,12 +1021,12 @@ void MainWindow::Command(int id) {
             if (CopyToClipboard(hwnd_, p.path(), names, cut))
                 ShowStatus(cut ? Tr(L"{0} {0:item|items} cut. Pasting moves {0:it|them}.", names.size())
                                : Tr(L"{0} {0:item|items} copied to the clipboard.", names.size()));
-            else ShowStatus(Tr(L"Could not copy to the clipboard."));
+            else ShowError(Tr(L"Could not copy to the clipboard."));
             break;
         }
         case C_PROPERTIES:
             if (ReadOnly(p)) break;
-            if (!ShowProperties(hwnd_, p.path(), p.list().Selected())) ShowStatus(Tr(L"The command could not be run."));
+            if (!ShowProperties(hwnd_, p.path(), p.list().Selected())) ShowError(Tr(L"The command could not be run."));
             break;
         case C_PASTE: Paste(); break;
         case C_COPY: StartTransfer(false); break;
@@ -1112,7 +1120,7 @@ void MainWindow::Run(const CommandLine& c) {
     x.lpParameters = args.c_str();
     x.lpDirectory = dir.c_str();
     x.nShow = SW_SHOWNORMAL;
-    if (!ShellExecuteExW(&x) && GetLastError() != ERROR_CANCELLED) ShowStatus(Tr(L"Could not run: {0}", c.program));
+    if (!ShellExecuteExW(&x) && GetLastError() != ERROR_CANCELLED) ShowError(Tr(L"Could not run: {0}", c.program));
 }
 
 void MainWindow::OpenTool(const ToolItem& t) {
@@ -1127,9 +1135,9 @@ void MainWindow::OpenTool(const ToolItem& t) {
         if (marked || (!v.empty() && !v[p.list().cursor()].isDir())) files = FullPaths(dir, p.list().Selected());
     }
     std::wstring args = ToolArguments(t, dir, files);
-    if (args.size() > 30000) return ShowStatus(Tr(L"Too many files are selected to pass them to the program."));
+    if (args.size() > 30000) return ShowError(Tr(L"Too many files are selected to pass them to the program."));
     if ((INT_PTR)ShellExecuteW(hwnd_, nullptr, t.target.c_str(), args.c_str(), dir.c_str(), SW_SHOWNORMAL) <= 32)
-        ShowStatus(Tr(L"Could not run: {0}", t.target));
+        ShowError(Tr(L"Could not run: {0}", t.target));
     else if (t.pass && p.remote()) ShowStatus(Tr(L"Started without the selected files, because they are on a server."));
     else if (t.pass && p.inArchive()) ShowStatus(Tr(L"Started without the selected files, because they are inside an archive."));
 }
@@ -1157,12 +1165,18 @@ static std::wstring Outcome(const std::wstring& verb, const OpResult& r) {
     return s;
 }
 
+// A note tells of something that did not work, unless the user has stopped it all.
+static Say How(const OpResult& r) { return r.note.empty() || r.cancelled ? Say::Info : Say::Error; }
+
 void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp, const std::wstring& focus, const std::wstring& server) {
     if (!r.undo.steps.empty()) {
         undo_.push_back(r.undo);
         if (undo_.size() > 50) undo_.erase(undo_.begin());
     }
-    ShowStatus(Outcome(verb, r));
+    // What has left its place can come back. Copies stay out of this, as nothing is missed then.
+    const bool back = !r.overwritten && std::any_of(r.undo.steps.begin(), r.undo.steps.end(),
+                                                    [](auto& s) { return s.kind == UndoStep::Moved || s.kind == UndoStep::Recycled; });
+    ShowStatus(Outcome(verb, r) + (back && r.note.empty() ? std::wstring(L"   ·   ") + Tr(L"Ctrl+Z undoes it") : L""), How(r));
     std::vector<std::wstring> dirs;
     for (Panel* p : Shown()) dirs.push_back(p->path());
     for (auto& s2 : r.undo.steps) {  // places outside the panels, such as a typed destination
@@ -1239,7 +1253,7 @@ void MainWindow::StartTransfer(bool move) {
 
 void MainWindow::AddTo(const std::wstring& place, const Names& src, Panel* from) {
     std::wstring zip, inner;
-    if (!SplitArchive(place, zip, inner)) return ShowStatus(Tr(L"The ZIP file was not found."));
+    if (!SplitArchive(place, zip, inner)) return ShowError(Tr(L"The ZIP file was not found."));
     Names names;
     for (auto& s : src) names.push_back(LeafName(s));
     Dialog d;
@@ -1422,7 +1436,7 @@ void MainWindow::RunEditor(const std::wstring& path) {
     std::wstring file = L"\"" + path + L"\"";
     std::wstring editor = editor_.empty() ? L"notepad.exe" : editor_, dir = ParentPath(path);
     if ((INT_PTR)ShellExecuteW(hwnd_, nullptr, editor.c_str(), file.c_str(), dir.c_str(), SW_SHOWNORMAL) <= 32)
-        ShowStatus(Tr(L"Could not start the editor: {0}", editor));
+        ShowError(Tr(L"Could not start the editor: {0}", editor));
 }
 
 void MainWindow::ChooseEditor() {
@@ -1545,7 +1559,7 @@ void MainWindow::CopyNames(bool paths) {
     std::wstring s;
     for (auto& n : names) s += (s.empty() ? L"" : L"\r\n") + (paths ? JoinPath(p.path(), n) : IsOwnPlace(p.path()) ? LeafName(n) : n);
     if (names.empty()) s = paths && !IsOwnPlace(p.path()) ? p.path() : LeafName(p.path());
-    if (!CopyText(hwnd_, s)) return ShowStatus(Tr(L"Could not copy to the clipboard."));
+    if (!CopyText(hwnd_, s)) return ShowError(Tr(L"Could not copy to the clipboard."));
     if (names.size() > 1) ShowStatus(paths ? Tr(L"Copied {0} {0:path|paths}.", names.size()) : Tr(L"Copied {0} {0:name|names}.", names.size()));
     else ShowStatus(paths ? Tr(L"Copied the path: {0}", s) : Tr(L"Copied the name: {0}", s));
 }
@@ -1554,7 +1568,7 @@ void MainWindow::StartRename(Panel& panel, const std::wstring& from, const std::
     Panel* p = &panel;
     std::wstring dir = p->path(), path = JoinPath(dir, from);
     if (IsRemote(dir)) {
-        if (std::wstring why = CheckRemoteName(to); !why.empty()) return ShowStatus(why);
+        if (std::wstring why = CheckRemoteName(to); !why.empty()) return ShowError(why);
         return Enqueue({Tr(L"Rename"), [=](Hooks& h, Progress& q) { return RemoteRename(path, to, h, q); },
                         [=, this](const OpResult& r) { Finished(Tr(L"Rename"), r, SamePath(p->path(), dir) ? p : nullptr, r.done ? to : from, RemoteBase(dir)); }});
     }
@@ -1609,10 +1623,10 @@ bool MainWindow::Fixed(const std::wstring& place) {
     return true;
 }
 
-void MainWindow::Search(const std::wstring& name) {
+void MainWindow::Search() {
     Panel& p = cur();
     if (p.remote() || p.place()) return ShowStatus(Tr(L"Only folders of this computer can be searched. Ctrl+S filters the open folder."));
-    OpenSearch(p.inArchive() ? ParentPath(p.archive()) : p.path(), FoundHost(), name);
+    OpenSearch(p.inArchive() ? ParentPath(p.archive()) : p.path(), FoundHost());
 }
 
 // What the search windows can do with what they have found.
@@ -1652,7 +1666,8 @@ void MainWindow::ClearIndex() {
     HCURSOR before = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
     bool ok = ClearPcSearch(folder);
     SetCursor(before);
-    ShowStatus(ok ? Tr(L"The file list was deleted.") : Tr(L"The file list could not be deleted."));
+    if (ok) ShowStatus(Tr(L"The file list was deleted."));
+    else ShowError(Tr(L"The file list could not be deleted."));
 }
 
 bool MainWindow::RunFound(HWND owner, FoundAction a, const std::vector<std::wstring>& found, SearchHost::Done done) {
@@ -1701,40 +1716,6 @@ void MainWindow::Usage() {
         SetForegroundWindow(hwnd_);
         if (IsRoot(path)) cur().Go(path);
         else cur().Go(ParentPath(path), LeafName(path));
-    });
-}
-
-void MainWindow::FindBox() {
-    std::vector<PaletteItem> v;
-    for (auto& f : g.favs) v.push_back({Tr(L"Favorite"), f.label, f.path, [this, p = f.path] { cur().GoFavourite(p); }});
-    for (auto& f : g.recent)
-        if (!SamePath(f, cur().path())) v.push_back({Tr(L"Recent"), LeafName(f), f, [this, f] { cur().Go(f); }});
-    std::wstring here = cur().path();
-    for (auto& e : cur().list().items()) {
-        if (e.isParent()) continue;
-        std::wstring name = e.name;
-        v.push_back({e.isDir() ? Tr(L"Folder") : Tr(L"File"), cur().list().Label(e), L"", [=, this] {
-                         if (!SamePath(cur().path(), here)) return;
-                         auto& now = cur().list().items();
-                         for (size_t i = 0; i < now.size(); ++i)
-                             if (now[i].name == name) { if (now[i].isDir()) cur().OpenItem((int)i); else cur().Refresh(name); return; }
-                     }, true});
-    }
-    RECT a;
-    GetClientRect(hwnd_, &a);
-    int width = std::min(S(520), (int)a.right - S(16));
-    a.left = std::min((int)btns_.Find(C_FIND)->rc.left, (int)a.right - S(8) - width);
-    a.right = a.left + width;
-    a.top = TopH();
-    MapWindowPoints(hwnd_, nullptr, (POINT*)&a, 2);
-    OpenPalette(a, std::move(v), [this, here](const std::wstring& q) {
-        std::vector<PaletteItem> r;
-        if (q.find_first_of(L":\\/%") != std::wstring::npos) {
-            std::wstring p = NormalizePath(q, here);
-            r.push_back({Tr(L"Go to"), p, L"", [this, p] { cur().Go(p); }, true});
-        }
-        r.push_back({Tr(L"Search"), Tr(L"Find the name '{0}' here and in subfolders", q), L"", [this, q] { Search(q); }});
-        return r;
     });
 }
 
@@ -2053,11 +2034,12 @@ std::wstring MainWindow::NewTemp() {
 
 void MainWindow::WithTempCopy(const std::wstring& inner, std::function<void(const std::wstring&)> use) {
     std::wstring zip = cur().archive(), dir = NewTemp();
-    ShowStatus(Tr(L"Extracting…"));
+    ShowStatus(Tr(L"Extracting…"), Say::Passing);
     jobs_.Quick({L"", [=](Hooks& h, Progress& q) { return ExtractItems(zip, {inner}, dir, h, q); },
                  [=](const OpResult& r) {
                      if (r.done) { ShowStatus(L""); use(JoinPath(dir, LeafName(inner))); }
-                     else ShowStatus(r.cancelled ? L"" : r.note.empty() ? Tr(L"Could not extract the file.") : r.note);
+                     else if (r.cancelled) ShowStatus(L"");
+                     else ShowError(r.note.empty() ? Tr(L"Could not extract the file.") : r.note);
                  }});
 }
 
@@ -2142,7 +2124,7 @@ void MainWindow::OpenRemote(const std::wstring& path, bool view) {
              [=, this](const OpResult& r) {
                  Layout();
                  if (closing_ && !jobs_.busy()) PostMessageW(hwnd_, WM_CLOSE, 0, 0);
-                 else if (file->empty()) ShowStatus(Outcome(Tr(L"Download"), r));
+                 else if (file->empty()) ShowStatus(Outcome(Tr(L"Download"), r), How(r));
                  else if (view) OpenViewer({*file}, 0);
                  else {
                      OpenWithShell(*file);
@@ -2212,20 +2194,23 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_TAB, 1, C_TAB_NEXT}, {VK_TAB, 3, C_TAB_PREV},
         {VK_F3, 0, C_VIEW}, {VK_F4, 0, C_EDIT}, {VK_F5, 0, C_REFRESH}, {VK_F6, 0, C_COPY}, {VK_F6, 2, C_MOVE},
         {VK_F7, 0, C_NEWDIR}, {VK_F8, 0, C_DELETE}, {VK_DELETE, 0, C_DELETE}, {VK_F9, 0, C_SIDEBAR},
-        {VK_ADD, 0, C_SELECT}, {VK_SUBTRACT, 0, C_DESELECT}, {VK_MULTIPLY, 0, C_INVERT}, {VK_RETURN, 6, C_DIR_SIZES},
+        {VK_ADD, 0, C_SELECT}, {VK_SUBTRACT, 0, C_DESELECT}, {VK_MULTIPLY, 0, C_INVERT},
+        {VK_OEM_PLUS, 1, C_SELECT}, {VK_OEM_MINUS, 1, C_DESELECT}, {'I', 1, C_INVERT},  // for keyboards without a number pad
+        {VK_RETURN, 6, C_DIR_SIZES},
         {'N', 1, C_NEWFILE}, {'C', 3, C_COPY_PATH}, {'C', 6, C_COPY_NAME}, {VK_OEM_3, 1, C_TERMINAL}, {VK_DOWN, 4, C_RECENT},
         {VK_F8, 2, C_DELETE_FOREVER}, {VK_DELETE, 2, C_DELETE_FOREVER}, {VK_F2, 0, C_RENAME},
         {'Z', 1, C_UNDO}, {'D', 1, C_FAVS}, {'S', 1, C_FILTER}, {'C', 1, C_CLIP_COPY}, {'X', 1, C_CLIP_CUT}, {'V', 1, C_PASTE},
         {'2', 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP},
         {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN}, {'G', 1, C_GIT},
-        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'E', 1, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_PC_SEARCH}, {'K', 1, C_SERVERS},
+        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_PC_SEARCH}, {'K', 1, C_SERVERS},
         {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {'K', 3, C_HASH}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE},
         // As in Explorer, beside the keys above.
         {VK_RETURN, 4, C_PROPERTIES}, {'N', 3, C_NEWDIR}, {'D', 4, C_PATH}};
     auto down = [](int vk) { return GetKeyState(vk) < 0 ? 1 : 0; };
     int mod = down(VK_CONTROL) | down(VK_SHIFT) << 1 | down(VK_MENU) << 2;
+    if (m.wParam == VK_OEM_PLUS && mod == 3) mod = 1;  // most keyboards have the + above another sign
     if (mod == 4 && m.wParam >= '0' && m.wParam <= '9') {  // Alt and a digit of the upper row: a tab of the active panel
         Command(C_TAB_DIGIT + (int)(m.wParam - '0'));
         return true;
@@ -2292,8 +2277,8 @@ LRESULT MainWindow::HitTop(POINT p) {
     }
     if (p.y >= TopH() || !ready_) return HTCLIENT;
     if (btns_.Hit(p)) return HTCLIENT;
-    RECT find = btns_.Find(C_FIND)->rc;  // the small gaps between the buttons do not move the window
-    return p.x >= S(10) && p.x < find.right && p.y >= find.top && p.y < find.bottom ? HTCLIENT : HTCAPTION;
+    const RECT menu = btns_.Find(C_MENU)->rc;  // the small gaps between the buttons do not move the window
+    return p.x >= S(10) && p.x < barRight_ && p.y >= menu.top && p.y < menu.bottom ? HTCLIENT : HTCAPTION;
 }
 
 bool MainWindow::Frame(UINT m, WPARAM w, LPARAM l, LRESULT& result) {
@@ -2420,8 +2405,10 @@ LRESULT MainWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         }
         case WM_APP_MESSAGE: {
             std::unique_ptr<std::wstring> s((std::wstring*)l);
+            if (messageBad_ && !message_.empty() && (w == (WPARAM)Say::Passing || s->empty())) return 0;
             message_ = *s;
-            SetTimer(hwnd_, TIMER_MESSAGE, 4000, nullptr);
+            messageBad_ = w == (WPARAM)Say::Error;
+            SetTimer(hwnd_, TIMER_MESSAGE, messageBad_ ? 10000 : 4000, nullptr);
             InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
         }

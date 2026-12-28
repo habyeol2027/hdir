@@ -77,13 +77,12 @@ private:
     void ChooseEditor();
     void Run(const core::CommandLine& c);
     std::wstring WorkFolder();  // where programs start: the open folder, or a place near it
-    void Search(const std::wstring& name = L"");
+    void Search();
     SearchHost FoundHost();
     std::wstring IndexFolder() const;
     void ClearIndex();
     bool RunFound(HWND owner, FoundAction a, const std::vector<std::wstring>& found, SearchHost::Done done);
     bool AskFolder(HWND owner, const std::wstring& verb, const std::wstring& question, const std::vector<std::wstring>& names, std::wstring& dest);
-    void FindBox();
     void Usage();
     void QuickView();        // on or off
     struct Preview {
@@ -137,7 +136,8 @@ private:
     ULONGLONG closedAt_ = 0;
     ButtonRow btns_;
     Toolbar toolbar_;
-    int barLeft_ = 0;  // where the buttons before it end
+    int barLeft_ = 0;   // where the buttons before the toolbar end
+    int barRight_ = 0;  // where the last button at the top ends
     core::ToolItems quickItems_;  // the user's own in the quick menu
     DropTarget toolDrop_;
     RECT status_{};
@@ -145,6 +145,7 @@ private:
     int captionHot_ = 0, captionDown_ = 0;  // the one of the caption buttons under the mouse, and the one pressed
     bool lit_ = true;                       // the window is the active one
     std::wstring message_, pattern_ = L"*.*";
+    bool messageBad_ = false;  // message_ tells of an error
     bool patternDirs_ = false;
     StartOptions opt_;
     core::Settings set_;
