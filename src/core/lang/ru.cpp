@@ -253,7 +253,7 @@ const Translation kRussian[] = {
     {L"If you continue, HDir asks again at the first file that does not fit.", L"Если продолжить, HDir спросит снова на первом файле, который не поместится."},
     {L"Check again", L"Проверить снова"},
     {L"Continue anyway", L"Всё равно продолжить"},
-    {L"Overwriting a file on a server cannot be undone.", L"Замену файла на сервере нельзя отменить."},
+    {L"An overwritten file cannot be restored.", L"Заменённый файл нельзя восстановить."},
     // ui/main_window.cpp
     {L"Search for files", L"Поиск файлов"},
     {L"Rename multiple files", L"Переименовать несколько файлов"},

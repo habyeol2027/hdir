@@ -253,7 +253,7 @@ const Translation kKorean[] = {
     {L"If you continue, HDir asks again at the first file that does not fit.", L"계속하면 공간이 모자라는 첫 파일에서 다시 묻습니다."},
     {L"Check again", L"다시 확인"},
     {L"Continue anyway", L"그래도 계속"},
-    {L"Overwriting a file on a server cannot be undone.", L"서버의 파일을 덮어쓰면 되돌릴 수 없습니다."},
+    {L"An overwritten file cannot be restored.", L"덮어쓴 파일은 되돌릴 수 없습니다."},
     // ui/main_window.cpp
     {L"Search for files", L"파일 검색"},
     {L"Rename multiple files", L"여러 파일 이름 바꾸기"},

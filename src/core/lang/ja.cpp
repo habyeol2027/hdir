@@ -253,7 +253,7 @@ const Translation kJapanese[] = {
     {L"If you continue, HDir asks again at the first file that does not fit.", L"続行すると、入りきらない最初のファイルでもう一度確認します。"},
     {L"Check again", L"再確認"},
     {L"Continue anyway", L"このまま続行"},
-    {L"Overwriting a file on a server cannot be undone.", L"サーバー上のファイルを上書きすると元に戻せません。"},
+    {L"An overwritten file cannot be restored.", L"上書きしたファイルは元に戻せません。"},
     // ui/main_window.cpp
     {L"Search for files", L"ファイルの検索"},
     {L"Rename multiple files", L"複数のファイル名の変更"},

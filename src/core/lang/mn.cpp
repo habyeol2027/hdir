@@ -253,7 +253,7 @@ const Translation kMongolian[] = {
     {L"If you continue, HDir asks again at the first file that does not fit.", L"Үргэлжлүүлбэл HDir багтахгүй эхний файл дээр дахин асууна."},
     {L"Check again", L"Дахин шалгах"},
     {L"Continue anyway", L"Ямартай ч үргэлжлүүлэх"},
-    {L"Overwriting a file on a server cannot be undone.", L"Сервер дээрх файлыг дарж бичвэл буцаах боломжгүй."},
+    {L"An overwritten file cannot be restored.", L"Дарж бичсэн файлыг сэргээх боломжгүй."},
     // ui/main_window.cpp
     {L"Search for files", L"Файл хайх"},
     {L"Rename multiple files", L"Олон файлын нэр солих"},
