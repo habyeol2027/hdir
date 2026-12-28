@@ -1296,7 +1296,7 @@ void Panel::Paint() {
         RECT l;
         GetWindowRect(list_.hwnd(), &l);
         MapWindowPoints(nullptr, hwnd_, (POINT*)&l, 2);
-        Fill(p.dc, {l.left - S(2), HeadH(), l.left - S(2) + std::max(1, S(1)), H - m}, t.border);
+        Fill(p.dc, {l.left - S(2), HeadH(), l.left - S(2) + std::max(1, S(1)), H - m}, Mix(t.surface, t.border, 50));  // cannot be thinner, so it is fainter
     }
     if (filter_) {
         RECT r = filterRc_;
