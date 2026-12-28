@@ -167,6 +167,7 @@ const ShortcutSheet& ViewerShortcuts() {
             {Mark(L"Show the text of the document"), L"4"},
             {Mark(L"Wrap lines at the width of the window"), L"W"},
             {Mark(L"Choose the encoding"), L"E"},
+            {Mark(L"Text size (Ctrl+wheel)"), L"Ctrl++, Ctrl+-, Ctrl+0"},
             {Mark(L"Zoom the pages"), L"+, -, 0"}}},
         {Mark(L"Navigation"), 1, {
             {Mark(L"Previous file"), L"P"},
