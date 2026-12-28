@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <thread>
+#include <utility>
 
 #include "core/command_line.h"
 #include "core/i18n.h"
@@ -96,7 +97,7 @@ void Panel::Create(HWND parent) {
         return list_.items()[i].isParent() ? UpPath(path()) : JoinPath(path(), list_.items()[i].name);
     };
     listDrop_.leave = [this] { list_.ShowDrop(FileList::DropNone); };
-    listDrop_.drop = [this](const Names& f, const std::wstring& d, bool m) { if (onDrop) onDrop(f, d, m); };
+    listDrop_.drop = [this](const Names& f, const std::wstring& d, bool m, std::shared_ptr<void> keep) { if (onDrop) onDrop(f, d, m, keep); };
     listDrop_.Register(list_.hwnd());
 }
 
@@ -186,6 +187,7 @@ void Panel::StartLoad(const std::wstring& path, const std::wstring& focus, Hist 
     unsigned gen = ++gen_;
     bool hidden = g.showHidden;
     navigating_ = !refresh;
+    if (!refresh) { wanted_.clear(); made_ = false; }
     remoteLoad_ = IsRemote(path);
     if (!refresh) {
         list_.note.clear();
@@ -241,6 +243,8 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     if (list_.loading && (remoteLoad_ || IsNetworkPlace(r->path)) && !r->r.error) ShowStatus(L"");
     list_.loading = list_.blank = false;
     navigating_ = false;
+    wanted_.clear();
+    const bool made = std::exchange(made_, false);
     Tab& t = tab();
     if (r->refresh && !IsRoot(r->path) && (r->r.error == ERROR_PATH_NOT_FOUND || r->r.error == ERROR_FILE_NOT_FOUND)) {
         // The open folder was deleted or renamed: show the nearest one that is left.
@@ -315,7 +319,7 @@ void Panel::OnLoaded(std::unique_ptr<Loaded> r) {
     list_.SetThumbs(t.thumb);
     if (t.path == kNetwork && tree_)  // the sidebar shows the same computers
         if (Node* n = NodeOf(NetworkNode()); n && n->loaded) MergeNode(NetworkNode(), r->r);
-    list_.SetItems(std::move(r->r.entries), r->refresh && r->focus.empty() ? list_.CursorName() : r->focus, r->refresh);
+    list_.SetItems(std::move(r->r.entries), r->refresh && r->focus.empty() ? list_.CursorName() : r->focus, r->refresh, !r->focus.empty(), made);
     if (!r->refresh) SyncTree();
     if (!same) { git_ = {}; list_.SetMarks({}, false); }
     StartGit();
@@ -473,8 +477,10 @@ void Panel::Back() {
 void Panel::Forward() {
     if (CanForward()) Go(tab().fwd.back(), L"", Hist::Forward);
 }
-void Panel::Refresh(const std::wstring& f) {
-    if (!navigating_ && !parked()) StartLoad(path(), f, Hist::None, true);  // a folder being opened is fresh anyway
+void Panel::Refresh(const std::wstring& f, bool made) {
+    if (navigating_ || parked()) return;  // a folder being opened is fresh anyway
+    if (!f.empty()) { wanted_ = f; made_ = made; }
+    StartLoad(path(), wanted_, Hist::None, true);  // still wanted when a change in the folder makes it read once more
 }
 
 void OpenWithShell(const std::wstring& full) {

@@ -61,7 +61,7 @@ private:
     void AddTo(const std::wstring& place, const Names& src, Panel* from);  // place: inside a ZIP file
     void RunTransfer(const std::vector<std::wstring>& src, const std::wstring& dest, bool move, Panel* from = nullptr,
                      std::shared_ptr<bool> finished = nullptr);
-    void Dropped(const Names& files, const std::wstring& dest, bool move);
+    void Dropped(const Names& files, const std::wstring& dest, bool move, std::shared_ptr<void> keep);
     void ItemMenu(POINT screen, bool background);
     std::vector<OwnItem> ListItems(bool background);
     void Paste();
@@ -114,7 +114,7 @@ private:
     bool Fixed(const std::wstring& place);  // true, with a message, inside an archive that can only be read
     void Enqueue(Job j);
     void Finished(const std::wstring& verb, const core::OpResult& r, Panel* focusPanel = nullptr, const std::wstring& focus = L"",
-                  const std::wstring& server = L"");  // where something has changed as well
+                  const std::wstring& server = L"", bool made = false);  // where something has changed as well
     int OnSplitter(POINT p) const;  // 1: between left and right, 2: between above and below, 3: where they cross
     std::wstring StatusText();
     Panel& cur() { return *p_[grid_.active]; }

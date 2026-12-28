@@ -624,6 +624,7 @@ const Translation kGerman[] = {
     {L"saved", L"gespeichert"},
     // ui/shell.cpp
     {L"The command could not be run.", L"Der Befehl konnte nicht ausgeführt werden."},
+    {L"The other program did not hand over the file.", L"Das andere Programm hat die Datei nicht übergeben."},
     {L"The menu cannot be opened.", L"Das Menü kann nicht geöffnet werden."},
     // ui/toolbar.cpp
     {L"More tools", L"Weitere Werkzeuge"},

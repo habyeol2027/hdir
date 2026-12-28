@@ -624,6 +624,7 @@ const Translation kJapanese[] = {
     {L"saved", L"保存済み"},
     // ui/shell.cpp
     {L"The command could not be run.", L"コマンドを実行できませんでした。"},
+    {L"The other program did not hand over the file.", L"もう一方のプログラムからファイルを受け取れませんでした。"},
     {L"The menu cannot be opened.", L"メニューを開けません。"},
     // ui/toolbar.cpp
     {L"More tools", L"その他のツール"},

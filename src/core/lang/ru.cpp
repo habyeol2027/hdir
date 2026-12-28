@@ -624,6 +624,7 @@ const Translation kRussian[] = {
     {L"saved", L"сохранён"},
     // ui/shell.cpp
     {L"The command could not be run.", L"Не удалось выполнить команду."},
+    {L"The other program did not hand over the file.", L"Другая программа не передала файл."},
     {L"The menu cannot be opened.", L"Не удаётся открыть меню."},
     // ui/toolbar.cpp
     {L"More tools", L"Другие инструменты"},

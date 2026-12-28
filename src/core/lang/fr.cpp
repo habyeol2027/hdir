@@ -624,6 +624,7 @@ const Translation kFrench[] = {
     {L"saved", L"enregistré"},
     // ui/shell.cpp
     {L"The command could not be run.", L"La commande n'a pas pu être exécutée."},
+    {L"The other program did not hand over the file.", L"L'autre programme n'a pas transmis le fichier."},
     {L"The menu cannot be opened.", L"Impossible d'ouvrir le menu."},
     // ui/toolbar.cpp
     {L"More tools", L"Autres outils"},

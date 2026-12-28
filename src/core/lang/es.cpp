@@ -624,6 +624,7 @@ const Translation kSpanish[] = {
     {L"saved", L"guardada"},
     // ui/shell.cpp
     {L"The command could not be run.", L"No se pudo ejecutar el comando."},
+    {L"The other program did not hand over the file.", L"El otro programa no entregó el archivo."},
     {L"The menu cannot be opened.", L"No se puede abrir el menú."},
     // ui/toolbar.cpp
     {L"More tools", L"Más herramientas"},

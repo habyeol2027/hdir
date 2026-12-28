@@ -624,6 +624,7 @@ const Translation kKorean[] = {
     {L"saved", L"저장됨"},
     // ui/shell.cpp
     {L"The command could not be run.", L"명령을 실행하지 못했습니다."},
+    {L"The other program did not hand over the file.", L"다른 프로그램에서 파일을 넘겨받지 못했습니다."},
     {L"The menu cannot be opened.", L"메뉴를 열 수 없습니다."},
     // ui/toolbar.cpp
     {L"More tools", L"나머지 도구"},

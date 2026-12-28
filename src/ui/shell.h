@@ -3,6 +3,7 @@
 #include <ole2.h>
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -41,13 +42,15 @@ bool OpenTerminal(HWND hwnd, const std::wstring& dir);  // Windows Terminal, or 
 // Runs until the mouse button is released.
 void DragFiles(HWND hwnd, const std::wstring& dir, const Names& names);
 
-// Accepts files dragged from HDir or from other programs.
+// Accepts files dragged from HDir or from other programs. Attachments of a mail are no files yet: the mail program
+// hands over their contents, which are put into a temporary folder and copied from there.
 class DropTarget : public IDropTarget {
 public:
     std::function<std::wstring(POINT screen)> where;  // the folder under the mouse, "" for none
     std::function<bool(POINT screen)> link;  // instead of where: files are registered here, neither copied nor moved
     std::function<void()> leave;
-    std::function<void(const Names& files, const std::wstring& dest, bool move)> drop;
+    // keep: when set, the files are in a temporary folder that is deleted once nobody holds it any more.
+    std::function<void(const Names& files, const std::wstring& dest, bool move, std::shared_ptr<void> keep)> drop;
 
     void Register(HWND h) { RegisterDragDrop(h, this); }
 
@@ -63,6 +66,7 @@ public:
 private:
     DWORD Effect(DWORD keys, POINTL p, DWORD allowed, std::wstring& dest);
     Names files_;
+    bool contents_ = false;  // no files, but contents that can become some
 };
 
 }  // namespace ui

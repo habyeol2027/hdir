@@ -624,6 +624,7 @@ const Translation kChineseTraditional[] = {
     {L"saved", L"已儲存"},
     // ui/shell.cpp
     {L"The command could not be run.", L"無法執行命令。"},
+    {L"The other program did not hand over the file.", L"另一個程式沒有交出檔案。"},
     {L"The menu cannot be opened.", L"無法開啟選單。"},
     // ui/toolbar.cpp
     {L"More tools", L"更多工具"},
