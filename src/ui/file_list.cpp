@@ -87,6 +87,22 @@ void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusNam
     Changed();
 }
 
+FileList::View FileList::GetView() const {
+    View v{CursorName(), {}, top_};
+    for (auto& e : items_) if (e.marked) v.marks.push_back(e.name);
+    return v;
+}
+
+void FileList::SetView(const View& v) {
+    if (items_.empty()) return;
+    const std::unordered_set<std::wstring> marks(v.marks.begin(), v.marks.end());
+    for (auto& e : items_) e.marked = !e.isParent() && marks.count(e.name);
+    // The same rows as before, as long as the cursor is among them: the folder or the window may have changed.
+    if (int line = Cells().LineOf(cursor_); line >= v.top && line < v.top + Visible()) top_ = v.top;
+    UpdateScroll();
+    Changed();
+}
+
 const std::wstring& FileList::Label(const core::Entry& e) const {
     if (looks.empty()) return e.name;
     auto l = looks.find(e.name);
