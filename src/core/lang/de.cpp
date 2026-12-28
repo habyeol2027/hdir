@@ -814,7 +814,7 @@ const Translation kGerman[] = {
     {L"This file does not hold settings of HDir: {0}", L"Diese Datei enthält keine HDir-Einstellungen: {0}"},
     {L"HDir closes and opens again with the settings of {0}. The settings of now are replaced.\nYour files stay as they are. Passwords of servers are not in the file: enter them again where they are missing.", L"HDir wird geschlossen und mit den Einstellungen aus {0} neu geöffnet. Die aktuellen Einstellungen werden ersetzt.\nIhre Dateien bleiben unverändert. Server-Kennwörter sind nicht in der Datei: Geben Sie sie bei Bedarf erneut ein."},
     // ui/diff_window.cpp
-    {L"Show spaces and tabs", L"Leerzeichen und Tabs anzeigen"},
+    {L"Show spaces, tabs and line ends", L"Leerzeichen, Tabs und Zeilenenden anzeigen"},
     {L"Text size (Ctrl+wheel)", L"Textgröße (Ctrl+Mausrad)"},
     {L"Show spaces", L"Leerzeichen anzeigen"},
 };
