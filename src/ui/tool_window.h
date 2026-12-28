@@ -25,6 +25,9 @@ public:
     std::function<void(int row)> onOpen;
     std::function<void(int row, int col)> onClick;
     std::function<void(int row, int col)> onRelease;  // with drag: a plain click let go where it began, so not a drag
+    // With mark, before a click marks anything; row -1: below the rows. keys: MK_CONTROL, MK_SHIFT. true: the row at the
+    // cursor is not to be marked along with the one that is clicked.
+    std::function<bool(int row, int col, WPARAM keys, bool right)> onPress;
     std::function<void(int row, int col)> onRight;    // a right click
     std::function<void(int col)> onHead;
     std::function<bool(int row, WPARAM key)> onKey;   // true: handled
@@ -41,6 +44,11 @@ public:
     bool sizable = false;
     std::vector<int> widths;                          // set by that, in 96-DPI pixels; 0 or missing: the usual one
     std::function<void()> onWidths;                   // after a change, also of which columns are shown
+    // With sizable, for two lists side by side with one column between them: how many columns further the right one begins.
+    // Each has half of the window, widths of its own and, when they need more, a scroll bar of its own, as two panels.
+    int halves = 0;
+    int sorted = -1;                                  // the column whose title has the arrow; -1: no arrows here
+    bool sortedDown = false;
     core::Msg empty;                                  // shown when there are no rows
     std::wstring problem;                             // shown instead, when there is one
 
@@ -68,8 +76,18 @@ private:
     void MoveTo(int row);
     void Step(int row);  // by a key; marks the rows on the way when Shift is down
     void DragTo(POINT p);  // in the client area, or out of it
-    std::vector<int> Edges(int width) const;
+    struct Spans { std::vector<int> l, r; };  // where each column begins and ends, scrolled and maybe out of sight
+    Spans Edges(int width) const;
+    RECT Part(int col) const;          // the part of the client area that column is seen in: all, or its half
+    int ColAt(int x) const;            // the last column that begins before it
+    int Bottom() const;                // of the rows, above the scroll bars of the halves
+    static LRESULT CALLBACK BarProc(HWND, UINT, WPARAM, LPARAM);
+    void ScrollHalves();
+    void SideBy(int half, int dx);     // half: 0 also without halves
+    int HalfAt(int x) const { return halves && ColAt(x) >= halves; }
     int HeadLine(int x, int y) const;  // the column whose end is there, or -1
+    bool HasLine(int col) const;       // at its end, by which its width is changed
+    std::wstring HeadText(int col) const;
     static int HeadGap() { return S(3); }  // the line is that far before the end of the column
     void SetWidth(int col, int width);
     void Fit(int col);
@@ -79,6 +97,8 @@ private:
     int Visible() const;
 
     HWND hwnd_ = nullptr;
+    HWND bars_[2] = {};            // of the halves
+    int side_[2] = {0, 0};         // how far these are scrolled
     int rows_ = 0, cursor_ = 0, top_ = 0, left_ = 0, wheel_ = 0, anchor_ = 0;
     int sizing_ = -1, sizeX_ = 0;  // the column whose end is being dragged, and where that began
     bool sized_ = false;           // it has been moved

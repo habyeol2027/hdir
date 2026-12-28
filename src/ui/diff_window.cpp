@@ -262,12 +262,12 @@ private:
     RECT Client() const { RECT r; GetClientRect(hwnd_, &r); return r; }
     int MapW() const { return S(12); }
     int MidW() const { return S(46); }  // for the arrows
-    // Each side has its text, the map of the differences and a scroll bar; that of the right side is beside the client area.
+    // Each side has its text and a scroll bar, that of the right side beside the client area, with the map of the differences before it.
     int BarW() const { RECT r; GetWindowRect(hwnd_, &r); return (int)(r.right - r.left - Client().right); }
-    int Half() const { return std::max(1, (int)(Client().right - MapW() * 2 - BarW() - MidW()) / 2); }  // the text
-    int MidX() const { return Half() + MapW() + BarW(); }
+    int Half() const { return std::max(1, (int)(Client().right - MapW() - BarW() - MidW()) / 2); }  // the text
+    int MidX() const { return Half() + BarW(); }
     int LeftOf(int side) const { return side ? MidX() + MidW() : 0; }
-    bool OnMap(int x) const { return (x >= Half() && x < MidX()) || x >= LeftOf(1) + Half(); }
+    bool OnMap(int x) const { return x >= LeftOf(1) + Half(); }
     int Visible() const { return std::max(1, (int)Client().bottom / rowH_); }
     int TextW() const { return std::max(1, Half() - gutter_ - S(6)); }
 
@@ -277,7 +277,7 @@ private:
         SetBar(hwnd_, SB_VERT, v);
         if (bar_) {
             SetBar(bar_, SB_VERT, v);
-            const RECT to{Half() + MapW(), 0, MidX(), Client().bottom};
+            const RECT to{Half(), 0, MidX(), Client().bottom};
             RECT now;
             GetWindowRect(bar_, &now);
             MapWindowPoints(nullptr, hwnd_, (POINT*)&now, 2);
@@ -814,21 +814,19 @@ private:
         const int fx = LeftOf(side_), fw = std::max(1, S(2));
         for (RECT f : {RECT{fx, 0, fx + half, fw}, RECT{fx, p.rc.bottom - fw, fx + half, p.rc.bottom}, RECT{fx, 0, fx + fw, p.rc.bottom}, RECT{fx + half - fw, 0, fx + half, p.rc.bottom}})
             Fill(p.dc, f, t.accent);
-        // Where in the file the differences are, the same on both sides
-        for (int left : {half, wide}) {
-            const RECT m{left, 0, left + MapW(), p.rc.bottom};
-            Fill(p.dc, m, t.window);
-            const double k = (double)m.bottom / (double)std::max<size_t>(shown_.size(), Visible());
-            for (int last = -1; auto& q : blocks_) {
-                int y0 = (int)(q.from * k), y1 = std::max(y0 + S(2), (int)(q.to * k));
-                if (y1 <= last) continue;
-                const DiffRow& d = c_.rows[shown_[q.from]];
-                Fill(p.dc, {m.left + S(3), std::max(y0, last), m.right - S(2), y1}, d.left < 0 ? green : d.right < 0 ? red : blue);
-                last = y1;
-            }
-            RECT v{m.left, (int)(top_ * k), m.right, std::min((int)m.bottom, (int)((top_ + Visible()) * k))};
-            FrameRect(p.dc, &v, (SetDCBrushColor(p.dc, t.dim), (HBRUSH)GetStockObject(DC_BRUSH)));
+        // Where in the file the differences are
+        const RECT m{wide, 0, p.rc.right, p.rc.bottom};
+        Fill(p.dc, m, t.window);
+        const double k = (double)m.bottom / (double)std::max<size_t>(shown_.size(), Visible());
+        for (int last = -1; auto& q : blocks_) {
+            int y0 = (int)(q.from * k), y1 = std::max(y0 + S(2), (int)(q.to * k));
+            if (y1 <= last) continue;
+            const DiffRow& d = c_.rows[shown_[q.from]];
+            Fill(p.dc, {m.left + S(3), std::max(y0, last), m.right - S(2), y1}, d.left < 0 ? green : d.right < 0 ? red : blue);
+            last = y1;
         }
+        RECT v{m.left, (int)(top_ * k), m.right, std::min((int)m.bottom, (int)((top_ + Visible()) * k))};
+        FrameRect(p.dc, &v, (SetDCBrushColor(p.dc, t.dim), (HBRUSH)GetStockObject(DC_BRUSH)));
     }
 
     void Copy() {
@@ -905,6 +903,24 @@ private:
                 onMap_ = true;
                 [[fallthrough]];
             }
+            case WM_MOUSEMOVE: {
+                int y = GET_Y_LPARAM(l);
+                if (GetCapture() != hwnd_) {
+                    const int to = ArrowSide(GET_X_LPARAM(l)), i = to < 0 ? -1 : top_ + y / rowH_;
+                    if (i != hot_ || to != hotTo_) { hot_ = i; hotTo_ = to; Redraw(); }
+                    TRACKMOUSEEVENT tm{sizeof tm, TME_LEAVE, hwnd_, 0};
+                    TrackMouseEvent(&tm);
+                    return 0;
+                }
+                if (shown_.empty()) return 0;
+                if (onMap_) {
+                    ScrollTo((int)((double)y / std::max(1, (int)Client().bottom) * (double)std::max<size_t>(shown_.size(), Visible())) - Visible() / 2);
+                } else {
+                    if (Pos p = PosAt(GET_X_LPARAM(l), y); !(p == caret_)) Go(p, true);
+                }
+                return 0;
+            }
+            case WM_LBUTTONUP: if (GetCapture() == hwnd_) ReleaseCapture(); return 0;
             case WM_RBUTTONDOWN: {  // the menu, which comes when it is let go, is for the place under the mouse
                 if (GetCapture() == hwnd_) return 0;
                 SetFocus(hwnd_);
@@ -935,24 +951,6 @@ private:
                 onMenu(at);
                 return 0;
             }
-            case WM_MOUSEMOVE: {
-                int y = GET_Y_LPARAM(l);
-                if (GetCapture() != hwnd_) {
-                    const int to = ArrowSide(GET_X_LPARAM(l)), i = to < 0 ? -1 : top_ + y / rowH_;
-                    if (i != hot_ || to != hotTo_) { hot_ = i; hotTo_ = to; Redraw(); }
-                    TRACKMOUSEEVENT tm{sizeof tm, TME_LEAVE, hwnd_, 0};
-                    TrackMouseEvent(&tm);
-                    return 0;
-                }
-                if (shown_.empty()) return 0;
-                if (onMap_) {
-                    ScrollTo((int)((double)y / std::max(1, (int)Client().bottom) * (double)std::max<size_t>(shown_.size(), Visible())) - Visible() / 2);
-                } else {
-                    if (Pos p = PosAt(GET_X_LPARAM(l), y); !(p == caret_)) Go(p, true);
-                }
-                return 0;
-            }
-            case WM_LBUTTONUP: if (GetCapture() == hwnd_) ReleaseCapture(); return 0;
             case WM_KEYDOWN: {
                 bool ctrl = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0, shift = GetKeyState(VK_SHIFT) < 0;  // AltGr is both
                 if (ctrl && (w == 'Z' || w == 'Y')) { Back(w == 'Z' && !shift); return 0; }
@@ -1152,8 +1150,9 @@ private:
         };
         auto line = [&] { AppendMenuW(m, MF_SEPARATOR, 0, nullptr); };
         const bool some = view_.differences() > 0;
-        if (view_.CanType()) add('X', Tr(L"Cut"), L"Ctrl+X", view_.HasSelection());
-        add('C', Tr(L"Copy"), L"Ctrl+C", view_.HasText());
+        const bool marked = view_.HasSelection();  // without it, there is nothing to cut or copy
+        if (marked && view_.CanType()) add('X', Tr(L"Cut"), L"Ctrl+X", true);
+        if (marked) add('C', Tr(L"Copy"), L"Ctrl+C", true);
         if (view_.CanType()) add('V', Tr(L"Paste"), L"Ctrl+V", IsClipboardFormatAvailable(CF_UNICODETEXT));
         add('A', Tr(L"Select all"), L"Ctrl+A", view_.HasText());
         line();
