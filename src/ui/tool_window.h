@@ -111,6 +111,7 @@ protected:
     virtual void Relabel() {}                // after the language changed: what SetLabel does not know of
     virtual HWND Body() const { return grid_.hwnd(); }  // the framed part, which gets the keyboard at first
     virtual void Layout(int w, int h) = 0;
+    virtual int Margin() const { return S(14); }  // at the left and right of the status text
     virtual void Command(int id) = 0;        // a button, IDOK for Enter, IDCANCEL for Esc
     virtual bool MayClose() { return true; }
     virtual void Edited(int id) { (void)id; }

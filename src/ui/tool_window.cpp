@@ -964,7 +964,7 @@ LRESULT ToolWindow::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_PAINT: {
             Painter p(hwnd_);
             Fill(p.dc, p.rc, t.window);
-            Text(p.dc, status_, {S(14), p.rc.bottom - S(32), p.rc.right - S(14), p.rc.bottom - S(6)},
+            Text(p.dc, status_, {Margin(), p.rc.bottom - S(32), p.rc.right - Margin(), p.rc.bottom - S(6)},
                  problem_ ? (t.dark ? RGB(255, 153, 164) : RGB(196, 43, 28)) : t.dim, g.font);
             RECT r;
             GetWindowRect(Body(), &r);

@@ -210,8 +210,9 @@ private:
         }
     }
 
+    int Margin() const override { return S(8); }  // of the buttons and the text below; the list goes from edge to edge
     void Layout(int w, int h) override {
-        int x = S(14), y = S(12), right = w - S(14);
+        int x = Margin(), y = S(12), right = w - Margin();
         int bw = ButtonWidth(compareB_, 90, {Mark(L"Compare"), Mark(L"Stop")}), each = (right - x - bw - S(40)) / 2, e = S(26), dots = S(30);
         const int cw = TileWidth(copyB_), dw = TileWidth(deleteB_), th = TileHeight();
         Place(leftE_, x, y, each - dots - S(4), e);
@@ -230,9 +231,9 @@ private:
         Place(copyB_, right - dw - S(2) - cw, y, cw, th);  // the tiles for what is selected
         Place(deleteB_, right - dw, y, dw, th);
         y += th + S(8);
-        for (int c : {2, kAction + 3}) grid_.columns[c].off = right - x < S(790);  // in a narrow window, the names matter more than the dates
+        for (int c : {2, kAction + 3}) grid_.columns[c].off = w < S(790);  // in a narrow window, the names matter more than the dates
         grid_.Redraw();
-        Place(grid_.hwnd(), x, y, right - x, h - y - S(40));
+        Place(grid_.hwnd(), 0, y, w, h - y - S(40));
     }
 
     void Command(int id) override {
