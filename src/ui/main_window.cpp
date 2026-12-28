@@ -293,6 +293,16 @@ void MainWindow::SetUp(Panel* p) {
     p->onFocus = [this, p] { Activate((int)(std::find(p_, p_ + 4, p) - p_)); };
     p->onClose = [this, p] { ClosePanel((int)(std::find(p_, p_ + 4, p) - p_)); };
     p->list().onRename = [this, p](const std::wstring& a, const std::wstring& b) { StartRename(*p, a, b); };
+    p->list().renameProblem = [p](const std::wstring& from, const std::wstring& to) -> std::wstring {
+        const std::wstring dir = p->path();
+        const bool remote = IsRemote(dir);
+        if (!remote && !dir.starts_with(L"\\\\") && GetDriveTypeW(dir.substr(0, 3).c_str()) != DRIVE_REMOTE) return CheckRename(JoinPath(dir, from), to);
+        // Asking a server could hold up the window: what the list shows has to do. The job itself looks again.
+        if (std::wstring why = remote ? CheckRemoteName(to) : CheckName(to); !why.empty()) return why;
+        for (auto& e : p->list().items())
+            if (e.name != from && (remote ? e.name == to : SamePath(e.name, to))) return Tr(L"This name already exists: {0}", to);
+        return L"";
+    };
     p->list().onMenu = [this](POINT pt, bool bg) { ItemMenu(pt, bg); };
     p->onArchiveFile = [this](const std::wstring& inner) {
         WithTempCopy(inner, [](const std::wstring& f) {

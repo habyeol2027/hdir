@@ -359,6 +359,8 @@ static void TestNames() {
     Put(P(L"other.txt"), "o");
     auto r = RenameItem(P(L"Name.txt"), L"other.txt", h);
     CHECK(r.done == 0 && !r.note.empty() && Get(P(L"other.txt")) == "o");
+    CHECK(!CheckRename(P(L"Name.txt"), L"other.txt").empty() && !CheckRename(P(L"Name.txt"), L"OTHER.TXT").empty());
+    CHECK(!CheckRename(P(L"Name.txt"), L"a:b").empty() && CheckRename(P(L"Name.txt"), L"NAME.txt").empty() && CheckRename(P(L"Name.txt"), L"free.txt").empty());
     r = RenameItem(P(L"Name.txt"), L"name.txt", h);  // only the case changes
     CHECK(r.done == 1);
     r = RenameItem(P(L"name.txt"), L"새 이름.txt", h);

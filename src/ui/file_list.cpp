@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <unordered_set>
+#include <utility>
 
 #include "core/filter.h"
 #include "core/i18n.h"
@@ -469,13 +470,55 @@ void FileList::BeginRename() {
     SetFocus(edit_);
 }
 
+static std::wstring TypedName(HWND edit) {
+    std::wstring s(GetWindowTextLengthW(edit), L'\0');
+    GetWindowTextW(edit, s.data(), (int)s.size() + 1);
+    std::erase_if(s, [](wchar_t c) { return c == L'\r' || c == L'\n' || c == L'\t'; });  // pasted into the box of several lines
+    return s;
+}
+
+// A name that cannot be had stays in the box, with the reason beside it. Who has seen the reason and clicks elsewhere
+// gives up; otherwise only Esc would lead out of the box.
+void FileList::TryRename(bool leaving) {
+    const std::wstring s = TypedName(edit_);
+    const std::wstring why = s != editing_ && renameProblem ? renameProblem(editing_, s) : L"";
+    if (why.empty()) return EndRename(true);
+    if (leaving && problem_) return EndRename(false);
+    ShowProblem(why);
+    if (GetFocus() != edit_) SetFocus(edit_);
+}
+
+void FileList::ShowProblem(const std::wstring& why) {
+    HideProblem();
+    RECT box, all;
+    GetWindowRect(edit_, &box);
+    MapWindowPoints(nullptr, hwnd_, (POINT*)&box, 2);
+    GetClientRect(hwnd_, &all);
+    const int pad = S(6), room = std::max(S(60), (int)all.right - S(8) - 2 * pad);
+    RECT text{0, 0, room, 0};
+    HDC dc = GetDC(hwnd_);
+    HGDIOBJ f = SelectObject(dc, g.font);
+    DrawTextW(dc, why.c_str(), -1, &text, DT_CALCRECT | DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX);
+    SelectObject(dc, f);
+    ReleaseDC(hwnd_, dc);
+    const int w = std::min((int)text.right, room) + 2 * pad, h = text.bottom + 2 * S(4);
+    const int x = std::clamp((int)box.left, 0, std::max(0, (int)all.right - w));
+    const int y = box.bottom + S(2) + h <= all.bottom ? box.bottom + S(2) : std::max(0, (int)box.top - S(2) - h);
+    problem_ = CreateWindowExW(0, L"STATIC", why.c_str(), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | SS_OWNERDRAW, x, y, w, h, hwnd_, nullptr,
+                               GetModuleHandleW(nullptr), nullptr);
+    SetWindowPos(problem_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+void FileList::HideProblem() {
+    if (problem_) DestroyWindow(std::exchange(problem_, nullptr));
+}
+
 void FileList::EndRename(bool commit) {
     if (!edit_) return;
+    HideProblem();
     HWND e = edit_;
     edit_ = nullptr;
-    std::wstring s(GetWindowTextLengthW(e), L'\0');
-    GetWindowTextW(e, s.data(), (int)s.size() + 1);
-    std::erase_if(s, [](wchar_t c) { return c == L'\r' || c == L'\n' || c == L'\t'; });  // pasted into the box of several lines
+    const std::wstring s = TypedName(e);
     bool focused = GetFocus() == e;
     DestroyWindow(e);
     if (focused) SetFocus(hwnd_);
@@ -490,7 +533,7 @@ LRESULT CALLBACK FileList::EditProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR
     }
     if (m == WM_CHAR && (w == L'\r' || w == L'\n' || w == L'\t' || w == 27)) return 0;
     // Clicking elsewhere in HDir accepts the name, as in Explorer; switching programs does not.
-    if (m == WM_KILLFOCUS) PostMessageW(self->hwnd_, WM_END_RENAME, w && GetAncestor((HWND)w, GA_ROOT) == g.main, (LPARAM)h);
+    if (m == WM_KILLFOCUS) PostMessageW(self->hwnd_, WM_END_RENAME, w && GetAncestor((HWND)w, GA_ROOT) == g.main ? 2 : 0, (LPARAM)h);
     if (m == WM_NCDESTROY) RemoveWindowSubclass(h, EditProc, 1);
     return DefSubclassProc(h, m, w, l);
 }
@@ -784,7 +827,29 @@ LRESULT FileList::Handle(UINT m, WPARAM w, LPARAM l) {
         case WM_SIZE: UpdateScroll(); InvalidateRect(hwnd_, nullptr, FALSE); return 0;
         case WM_GETDLGCODE: return DLGC_WANTARROWS | DLGC_WANTCHARS;
         case WM_SETFOCUS: if (onFocus) onFocus(); return 0;
-        case WM_END_RENAME: if (edit_ && (HWND)l == edit_) EndRename(w != 0); return 0;
+        case WM_END_RENAME:  // 0: give up, 1: Enter, 2: the focus went elsewhere in the window
+            if (!edit_ || (HWND)l != edit_ || (w == 2 && GetFocus() == edit_)) return 0;
+            if (w) TryRename(w == 2);
+            else EndRename(false);
+            return 0;
+        case WM_COMMAND: if (edit_ && (HWND)l == edit_ && HIWORD(w) == EN_CHANGE) HideProblem(); return 0;
+        case WM_DRAWITEM: {
+            auto* d = (DRAWITEMSTRUCT*)l;
+            if (d->hwndItem != problem_) break;
+            RECT r = d->rcItem;
+            Fill(d->hDC, r, g.th.accent);
+            InflateRect(&r, -std::max(1, S(1)), -std::max(1, S(1)));
+            Fill(d->hDC, r, g.th.surface);
+            r = d->rcItem;
+            InflateRect(&r, -S(6), -S(4));
+            const std::wstring why = TypedName(problem_);
+            SetBkMode(d->hDC, TRANSPARENT);
+            SetTextColor(d->hDC, g.th.text);
+            HGDIOBJ f = SelectObject(d->hDC, g.font);
+            DrawTextW(d->hDC, why.c_str(), -1, &r, DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX);
+            SelectObject(d->hDC, f);
+            return TRUE;
+        }
         case WM_CTLCOLOREDIT:
             SetTextColor((HDC)w, g.th.text);
             SetBkColor((HDC)w, g.th.surface);
