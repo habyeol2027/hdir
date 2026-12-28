@@ -53,7 +53,7 @@ static std::wstring Name(const std::string& vk, int mod) {
     static const std::map<std::string, std::wstring> names = {
         {"VK_TAB", L"Tab"}, {"VK_RETURN", L"Enter"}, {"VK_DELETE", L"Del"}, {"VK_BACK", L"Backspace"},
         {"VK_LEFT", L"←"}, {"VK_RIGHT", L"→"}, {"VK_UP", L"↑"}, {"VK_DOWN", L"↓"},
-        {"VK_ADD", L"Num +"}, {"VK_SUBTRACT", L"Num -"}, {"VK_MULTIPLY", L"Num *"}, {"VK_OEM_3", L"`"}, {"VK_OEM_5", L"\\"}};
+        {"VK_ADD", L"Num +"}, {"VK_SUBTRACT", L"Num -"}, {"VK_MULTIPLY", L"Num *"}, {"VK_OEM_PLUS", L"+"}, {"VK_OEM_MINUS", L"-"}, {"VK_OEM_3", L"`"}, {"VK_OEM_5", L"\\"}};
     std::wstring key;
     if (vk.size() == 3 && vk[0] == '\'') key = std::wstring(1, (wchar_t)vk[1]);
     else if (vk.rfind("VK_F", 0) == 0 && vk.size() <= 6 && isdigit((unsigned char)vk[4])) key = Wide(vk.substr(3));

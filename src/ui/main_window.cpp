@@ -66,9 +66,9 @@ static const struct { int id; Msg title, keys; } kCommands[] = {
     {C_PACK, Mark(L"Compress to ZIP"), L"Alt+F5"},
     {C_UNPACK, Mark(L"Extract archives"), L"Alt+F9"},
     {C_NEWFILE, Mark(L"Create a new file"), L"Ctrl+N"},
-    {C_SELECT, Mark(L"Select by pattern"), Mark(L"Num +")},
-    {C_DESELECT, Mark(L"Deselect by pattern"), Mark(L"Num -")},
-    {C_INVERT, Mark(L"Invert the selection"), Mark(L"Num *")},
+    {C_SELECT, Mark(L"Select by pattern"), L"Ctrl++"},
+    {C_DESELECT, Mark(L"Deselect by pattern"), L"Ctrl+-"},
+    {C_INVERT, Mark(L"Invert the selection"), L"Ctrl+I"},
     {C_DIR_SIZES, Mark(L"Calculate the size of all folders"), L"Alt+Shift+Enter"},
     {C_COPY_PATH, Mark(L"Copy the full path"), L"Ctrl+Shift+C"},
     {C_COPY_NAME, Mark(L"Copy the name only"), L"Alt+Shift+C"},
@@ -2233,7 +2233,9 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_TAB, 1, C_TAB_NEXT}, {VK_TAB, 3, C_TAB_PREV},
         {VK_F3, 0, C_VIEW}, {VK_F4, 0, C_EDIT}, {VK_F5, 0, C_REFRESH}, {VK_F6, 0, C_COPY}, {VK_F6, 2, C_MOVE},
         {VK_F7, 0, C_NEWDIR}, {VK_F8, 0, C_DELETE}, {VK_DELETE, 0, C_DELETE}, {VK_F9, 0, C_SIDEBAR},
-        {VK_ADD, 0, C_SELECT}, {VK_SUBTRACT, 0, C_DESELECT}, {VK_MULTIPLY, 0, C_INVERT}, {VK_RETURN, 6, C_DIR_SIZES},
+        {VK_ADD, 0, C_SELECT}, {VK_SUBTRACT, 0, C_DESELECT}, {VK_MULTIPLY, 0, C_INVERT},
+        {VK_OEM_PLUS, 1, C_SELECT}, {VK_OEM_MINUS, 1, C_DESELECT}, {'I', 1, C_INVERT},  // for keyboards without a number pad
+        {VK_RETURN, 6, C_DIR_SIZES},
         {'N', 1, C_NEWFILE}, {'C', 3, C_COPY_PATH}, {'C', 6, C_COPY_NAME}, {VK_OEM_3, 1, C_TERMINAL}, {VK_DOWN, 4, C_RECENT},
         {VK_F8, 2, C_DELETE_FOREVER}, {VK_DELETE, 2, C_DELETE_FOREVER}, {VK_F2, 0, C_RENAME},
         {'Z', 1, C_UNDO}, {'D', 1, C_FAVS}, {'S', 1, C_FILTER}, {'C', 1, C_CLIP_COPY}, {'X', 1, C_CLIP_CUT}, {'V', 1, C_PASTE},
@@ -2247,6 +2249,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {VK_RETURN, 4, C_PROPERTIES}, {'N', 3, C_NEWDIR}, {'D', 4, C_PATH}};
     auto down = [](int vk) { return GetKeyState(vk) < 0 ? 1 : 0; };
     int mod = down(VK_CONTROL) | down(VK_SHIFT) << 1 | down(VK_MENU) << 2;
+    if (m.wParam == VK_OEM_PLUS && mod == 3) mod = 1;  // most keyboards have the + above another sign
     if (mod == 4 && m.wParam >= '0' && m.wParam <= '9') {  // Alt and a digit of the upper row: a tab of the active panel
         Command(C_TAB_DIGIT + (int)(m.wParam - '0'));
         return true;

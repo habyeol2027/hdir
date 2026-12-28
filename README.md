@@ -64,6 +64,8 @@ Undo cannot bring back what was deleted permanently or overwritten, nor changes 
 | `F8` / `Shift+F8` | Delete / Delete permanently |
 | `F2` / `Ctrl+M` | Rename / Rename multiple files |
 | `Insert`, `Space` | Mark |
+| `Ctrl` + `+` / `Ctrl` + `-` | Select / deselect by pattern |
+| `Ctrl+I` | Invert the selection |
 | `Ctrl+Z` | Undo |
 | `Ctrl+T` / `Ctrl+W` | New tab / Close the tab |
 | `Ctrl+L` | Type a path |

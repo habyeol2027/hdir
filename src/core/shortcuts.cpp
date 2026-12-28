@@ -57,9 +57,9 @@ const ShortcutSheet& MainShortcuts() {
             {Mark(L"Mark the rows on the way"), L"Shift+↑, Shift+↓"},
             {Mark(L"Select all"), L"Ctrl+A"},
             {Mark(L"Clear the selection"), L"Esc"},
-            {Mark(L"Select by pattern"), Mark(L"Num +")},
-            {Mark(L"Deselect by pattern"), Mark(L"Num -")},
-            {Mark(L"Invert the selection"), Mark(L"Num *")}}},
+            {Mark(L"Select by pattern"), Mark(L"Num +, Ctrl++")},
+            {Mark(L"Deselect by pattern"), Mark(L"Num -, Ctrl+-")},
+            {Mark(L"Invert the selection"), Mark(L"Num *, Ctrl+I")}}},
         {Mark(L"View"), 2, {
             {Mark(L"Preview"), L"Ctrl+Q"},
             {Mark(L"Four panels"), L"Ctrl+Shift+Q"},
