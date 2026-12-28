@@ -1292,6 +1292,12 @@ void Panel::Paint() {
         }
     }
     if (!Classic()) Fill(p.dc, {m, HeadH() - 1, W - m, HeadH()}, t.border);
+    if (sidebar_ && tree_ && !Classic()) {  // in the middle of the gap that is dragged; there the grey gap itself shows
+        RECT l;
+        GetWindowRect(list_.hwnd(), &l);
+        MapWindowPoints(nullptr, hwnd_, (POINT*)&l, 2);
+        Fill(p.dc, {l.left - S(2), HeadH(), l.left - S(2) + std::max(1, S(1)), H - m}, t.border);
+    }
     if (filter_) {
         RECT r = filterRc_;
         Fill(p.dc, {r.left, r.top, r.right, r.top + 1}, t.border);
