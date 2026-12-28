@@ -822,6 +822,10 @@ const Translation kFrench[] = {
     {L"Show spaces, tabs and line ends", L"Afficher les espaces, tabulations et fins de ligne"},
     {L"Text size (Ctrl+wheel)", L"Taille du texte (Ctrl+molette)"},
     {L"Show spaces", L"Afficher les espaces"},
+    {L"Differences", L"Différences"},
+    {L"Skip spaces", L"Sans espaces"},
+    {L"Any case", L"Maj. = min."},
+    {L"Spaces", L"Espaces"},
 };
 const size_t kFrenchCount = std::size(kFrench);
 

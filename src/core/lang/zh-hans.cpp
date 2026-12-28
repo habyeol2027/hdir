@@ -822,6 +822,10 @@ const Translation kChineseSimplified[] = {
     {L"Show spaces, tabs and line ends", L"显示空格、制表符和换行符"},
     {L"Text size (Ctrl+wheel)", L"文字大小（Ctrl+滚轮）"},
     {L"Show spaces", L"显示空格"},
+    {L"Differences", L"仅差异"},
+    {L"Skip spaces", L"忽略空格"},
+    {L"Any case", L"忽略大小写"},
+    {L"Spaces", L"显示空格"},
 };
 const size_t kChineseSimplifiedCount = std::size(kChineseSimplified);
 

@@ -822,6 +822,10 @@ const Translation kGerman[] = {
     {L"Show spaces, tabs and line ends", L"Leerzeichen, Tabs und Zeilenenden anzeigen"},
     {L"Text size (Ctrl+wheel)", L"Textgröße (Ctrl+Mausrad)"},
     {L"Show spaces", L"Leerzeichen anzeigen"},
+    {L"Differences", L"Unterschiede"},
+    {L"Skip spaces", L"Ohne Leerz."},
+    {L"Any case", L"Groß = klein"},
+    {L"Spaces", L"Leerzeichen"},
 };
 const size_t kGermanCount = std::size(kGerman);
 

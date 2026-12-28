@@ -822,6 +822,10 @@ const Translation kSpanish[] = {
     {L"Show spaces, tabs and line ends", L"Mostrar espacios, tabulaciones y finales de línea"},
     {L"Text size (Ctrl+wheel)", L"Tamaño del texto (Ctrl+rueda)"},
     {L"Show spaces", L"Mostrar espacios"},
+    {L"Differences", L"Diferencias"},
+    {L"Skip spaces", L"Sin espacios"},
+    {L"Any case", L"May. = min."},
+    {L"Spaces", L"Espacios"},
 };
 const size_t kSpanishCount = std::size(kSpanish);
 

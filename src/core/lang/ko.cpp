@@ -822,6 +822,10 @@ const Translation kKorean[] = {
     {L"Show spaces, tabs and line ends", L"공백, 탭, 줄 끝 표시"},
     {L"Text size (Ctrl+wheel)", L"글자 크기 (Ctrl+휠)"},
     {L"Show spaces", L"공백 표시"},
+    {L"Differences", L"다른 곳만"},
+    {L"Skip spaces", L"공백 무시"},
+    {L"Any case", L"대소문자 무시"},
+    {L"Spaces", L"공백 표시"},
 };
 const size_t kKoreanCount = std::size(kKorean);
 
