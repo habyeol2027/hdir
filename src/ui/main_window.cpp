@@ -1168,7 +1168,7 @@ static std::wstring Outcome(const std::wstring& verb, const OpResult& r) {
 // A note tells of something that did not work, unless the user has stopped it all.
 static Say How(const OpResult& r) { return r.note.empty() || r.cancelled ? Say::Info : Say::Error; }
 
-void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp, const std::wstring& focus, const std::wstring& server) {
+void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp, const std::wstring& focus, const std::wstring& server, bool made) {
     if (!r.undo.steps.empty()) {
         undo_.push_back(r.undo);
         if (undo_.size() > 50) undo_.erase(undo_.begin());
@@ -1185,7 +1185,7 @@ void MainWindow::Finished(const std::wstring& verb, const OpResult& r, Panel* fp
     }
     for (Panel* p : Shown()) {
         if (p->place() || (p->remote() && RemoteBase(p->path()) != server)) continue;  // reading it again would take time for nothing
-        p->Refresh(p == fp ? focus : L"");
+        p->Refresh(p == fp ? focus : L"", made && r.done);
         p->RefreshTree(dirs);
     }
     Layout();
@@ -1506,9 +1506,9 @@ void MainWindow::StartNewFolder() {
     std::wstring name = d.input;
     if (IsRemote(dir))  // in the queue, where it can be cancelled
         return Enqueue({Tr(L"New folder"), [=](Hooks& h, Progress& q) { return RemoteMakeFolder(dir, name, h, q); },
-                        [=, this](const OpResult& r) { Finished(Tr(L"New folder"), r, SamePath(p->path(), dir) ? p : nullptr, name, RemoteBase(dir)); }});
+                        [=, this](const OpResult& r) { Finished(Tr(L"New folder"), r, SamePath(p->path(), dir) ? p : nullptr, name, RemoteBase(dir), true); }});
     jobs_.Quick({Tr(L"New folder"), [=](Hooks& h, Progress&) { return MakeFolder(dir, name, h); },
-                 [=, this](const OpResult& r) { Finished(Tr(L"New folder"), r, SamePath(p->path(), dir) ? p : nullptr, name); }});
+                 [=, this](const OpResult& r) { Finished(Tr(L"New folder"), r, SamePath(p->path(), dir) ? p : nullptr, name, L"", true); }});
 }
 
 void MainWindow::StartNewFile() {
@@ -1528,7 +1528,7 @@ void MainWindow::StartNewFile() {
     std::wstring name = d.input;
     jobs_.Quick({Tr(L"New file"), [=](Hooks& h, Progress&) { return MakeFile(dir, name, h); },
                  [=, this, edit = d.checked](const OpResult& r) {
-                     Finished(Tr(L"New file"), r, SamePath(p->path(), dir) ? p : nullptr, name);
+                     Finished(Tr(L"New file"), r, SamePath(p->path(), dir) ? p : nullptr, name, L"", true);
                      if (edit && r.done) RunEditor(JoinPath(dir, name));
                  }});
 }

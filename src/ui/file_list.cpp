@@ -41,7 +41,7 @@ void FileList::Create(HWND parent) {
     ApplyThemeTo(hwnd_);
 }
 
-void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusName, bool keep) {
+void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusName, bool keep, bool show, bool alone) {
     EndBand(true);
     EndRight(false);  // its rows are gone
     if (keep) {
@@ -71,16 +71,18 @@ void FileList::SetItems(std::vector<core::Entry> v, const std::wstring& focusNam
     ApplyFilter();
     pressed_ = clearOnUp_ = false;
     cursor_ = keep ? oldCursor : 0;
+    bool found = false;
     if (!focusName.empty())
-        for (size_t i = 0; i < items_.size(); ++i)
-            if (core::SamePath(items_[i].name, focusName)) { cursor_ = (int)i; break; }
+        for (size_t i = 0; i < items_.size() && !found; ++i)
+            if (core::SamePath(items_[i].name, focusName)) { cursor_ = (int)i; found = true; }
+    if (found && alone) ClearMarks();
     cursor_ = std::clamp(cursor_, 0, std::max(0, (int)items_.size() - 1));
     anchor_ = cursor_;
     clicked_ = false;
     hot_ = -1;
     top_ = keep ? oldTop : 0;
     if (!keep) left_ = 0;
-    if (int line = Cells().LineOf(cursor_); line >= top_ + Visible()) top_ = line - Visible() / 2;
+    if (int line = Cells().LineOf(cursor_); line >= top_ + Visible() || (found && show && line < top_)) top_ = line - Visible() / 2;
     UpdateScroll();
     Changed();
 }

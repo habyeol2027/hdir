@@ -32,7 +32,9 @@ public:
     HWND hwnd() const { return hwnd_; }
 
     // keepView: a refresh, so marks and scroll position survive.
-    void SetItems(std::vector<core::Entry> items, const std::wstring& focusName, bool keepView);
+    // show: scroll to focusName, wherever it is. alone: it was just made, so nothing else stays marked: what is done next
+    // is meant for it.
+    void SetItems(std::vector<core::Entry> items, const std::wstring& focusName, bool keepView, bool show = false, bool alone = false);
     void Sort(core::SortSpec spec);
     void SetActive(bool a);
     void MetricsChanged();

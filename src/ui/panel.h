@@ -48,7 +48,7 @@ public:
     void GoRoot();
     void Back();
     void Forward();
-    void Refresh(const std::wstring& focusName = L"");  // keeps marks and position
+    void Refresh(const std::wstring& focusName = L"", bool made = false);  // keeps marks and position; made: focusName is new, see FileList::SetItems
     void Reload();  // as the user asked for it: connects again as well
     // A folder on a server is read only when the user opens it, never by itself at the start of the program.
     bool remote() const { return core::IsRemote(path()); }
@@ -197,6 +197,8 @@ private:
     UINT treeDpi_ = 0;  // the one that the font and the indent of the tree are for
     DropTarget listDrop_, treeDrop_;
     ULONG watch_ = 0;
+    std::wstring wanted_;   // where the cursor goes once the folder has been read again
+    bool made_ = false;     // that is new
     core::Settle settle_;  // when to read the folder again after changes
     std::wstring archive_, inner_;
     RECT filterRc_{};
