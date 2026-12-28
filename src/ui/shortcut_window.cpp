@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "core/shortcuts.h"
+#include "ui/scrollbars.h"
 #include "ui/tool_window.h"
 #include "ui/tools.h"
 #include "ui/widgets.h"
@@ -26,8 +27,9 @@ public:
             wc.lpszClassName = L"HDirKeys";
             return RegisterClassW(&wc);
         }();
-        hwnd_ = CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL, 0, 0, 0, 0, parent, nullptr,
+        hwnd_ = CreateWindowExW(0, MAKEINTATOM(cls), L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 0, 0, parent, nullptr,
                                 GetModuleHandleW(nullptr), this);
+        AttachBars(hwnd_);
         return hwnd_;
     }
     HWND hwnd() const { return hwnd_; }
@@ -58,8 +60,7 @@ public:
         si.fMask = SIF_RANGE | SIF_PAGE;
         si.nMax = content_ - 1;
         si.nPage = (UINT)c.bottom;
-        ShowScrollBar(hwnd_, SB_VERT, content_ > c.bottom);
-        SetScrollInfo(hwnd_, SB_VERT, &si, TRUE);
+        SetBar(hwnd_, SB_VERT, si);
         ScrollTo(top_);
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
@@ -120,7 +121,7 @@ private:
         si.cbSize = sizeof si;
         si.fMask = SIF_POS;
         si.nPos = top_;
-        SetScrollInfo(hwnd_, SB_VERT, &si, TRUE);
+        SetBar(hwnd_, SB_VERT, si);
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 
@@ -163,9 +164,7 @@ private:
             case WM_MOUSEWHEEL: self->ScrollTo(self->top_ - GET_WHEEL_DELTA_WPARAM(w) * self->rowH_ * 3 / WHEEL_DELTA); return 0;
             case WM_VSCROLL: {
                 SCROLLINFO si{};
-                si.cbSize = sizeof si;
-                si.fMask = SIF_TRACKPOS;
-                GetScrollInfo(h, SB_VERT, &si);
+                GetBar(h, SB_VERT, si);
                 switch (LOWORD(w)) {
                     case SB_LINEUP: self->ScrollTo(self->top_ - self->rowH_); break;
                     case SB_LINEDOWN: self->ScrollTo(self->top_ + self->rowH_); break;

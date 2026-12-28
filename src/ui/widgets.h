@@ -31,6 +31,9 @@ COLORREF SideBack(COLORREF tone);  // behind text
 void Fill(HDC dc, const RECT& r, COLORREF c);
 enum class Sign { Right, Left, NotEqual, DeleteLeft, DeleteRight, Cross };  // DeleteLeft and DeleteRight: × on that side; Cross: in the middle
 void DrawSign(HDC dc, const RECT& r, Sign s, COLORREF c);
+// The button at an end of a scroll bar that goes up and down: a triangle, for the classic design on a raised button.
+// off: there is nothing more that way.
+void DrawScrollButton(HDC dc, const RECT& r, bool up, bool off, bool hot, bool pressed);
 void DrawBand(HDC dc, const RECT& r);  // the see-through box a drag over empty space draws  // thick and smooth, in the middle of r
 // What is selected: in the classic design dark blue with white text where the focus is, and grey elsewhere.
 inline COLORREF SelBack(bool focused) {

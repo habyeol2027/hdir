@@ -326,6 +326,8 @@ private:
                 SCROLLINFO s;
                 if (!GetBar(hwnd_, SB_VERT, s)) return 0;
                 switch (LOWORD(w)) {
+                    case SB_LINEUP: Scroll(pos_ - RowH()); break;
+                    case SB_LINEDOWN: Scroll(pos_ + RowH()); break;
                     case SB_PAGEUP: Scroll(pos_ - Page() + RowH()); break;
                     case SB_PAGEDOWN: Scroll(pos_ + Page() - RowH()); break;
                     case SB_THUMBTRACK: Scroll(s.nTrackPos); break;

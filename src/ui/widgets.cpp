@@ -279,6 +279,43 @@ HBITMAP MenuPicture(const std::wstring& art) {
     return b;
 }
 
+void DrawScrollButton(HDC dc, const RECT& r, bool up, bool off, bool hot, bool pressed) {
+    const Theme& t = g.th;
+    COLORREF c = Mix(t.surface, t.dim, off ? 30 : hot || pressed ? 100 : 75);
+    if (pressed && !off) c = t.accent;
+    if (Classic()) {
+        Fill(dc, r, t.window);
+        Bevel(dc, r, !pressed);
+        c = off ? t.dim : t.text;
+    } else if (hot && !off) {
+        Round(dc, {r.left + S(1), r.top + S(1), r.right - S(1), r.bottom - S(1)}, t.hover, t.hover, 3);
+    }
+    const int w = S(8), h = S(5);
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+    void* bits = nullptr;
+    HBITMAP b = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!b) return;
+    auto* px = (uint32_t*)bits;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            int n = 0;  // of 16 points, how many are inside
+            for (int i = 0; i < 16; ++i) {
+                const float ux = (x + (i % 4 + 0.5f) / 4) / w, uy = (y + (i / 4 + 0.5f) / 4) / h;
+                const float half = (up ? uy : 1 - uy) / 2;
+                n += ux >= 0.5f - half && ux <= 0.5f + half;
+            }
+            const uint32_t a = n * 255 / 16;
+            px[y * w + x] = a << 24 | (GetRValue(c) * a / 255) << 16 | (GetGValue(c) * a / 255) << 8 | GetBValue(c) * a / 255;
+        }
+    HDC mem = CreateCompatibleDC(dc);
+    HGDIOBJ old = SelectObject(mem, b);
+    AlphaBlend(dc, (r.left + r.right - w) / 2, (r.top + r.bottom - h) / 2, w, h, mem, 0, 0, w, h, {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA});
+    SelectObject(mem, old);
+    DeleteDC(mem);
+    DeleteObject(b);
+}
+
 void DrawArt(HDC dc, const std::wstring& art, int x, int y, int px, bool on) {
     auto pixels = core::DrawIcon(art, px);
     if (pixels.empty()) return;

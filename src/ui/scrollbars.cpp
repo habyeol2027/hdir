@@ -26,7 +26,9 @@ struct Bars {
     Bar bar[2];           // SB_HORZ, SB_VERT
     int hot = -1;         // the bar under the mouse
     int held = -1;        // the bar that has the mouse
-    bool thumb = false;   // held by its thumb, or else by the track
+    bool thumb = false;   // held by its thumb, or else by the track or a button
+    int button = 0;       // held by the button at its top (-1) or at its bottom (1)
+    int hotButton = 0;    // the same, of the one under the mouse
     int grab = 0, at = 0; // where the thumb was taken; where it is now
 };
 
@@ -55,6 +57,24 @@ RECT Area(HWND h, const Bars& b, int which) {
     return {c.left, c.bottom, c.right, c.bottom + size};
 }
 int Along(const RECT& r, int which) { return which == SB_VERT ? r.bottom - r.top : r.right - r.left; }
+// How long the buttons at both ends are: none on a bar that lies, or on one with no room for them.
+int ButtonLen(const RECT& r, int which) {
+    const int w = r.right - r.left;
+    return which == SB_VERT && r.bottom - r.top >= 2 * w + Least() + S(8) ? w : 0;
+}
+// What the thumb moves in: the bar without its buttons.
+RECT Rail(HWND h, const Bars& b, int which) {
+    RECT r = Area(h, b, which);
+    const int n = ButtonLen(r, which);
+    r.top += n;
+    r.bottom -= n;
+    return r;
+}
+int ButtonAt(HWND h, const Bars& b, int which, POINT p) {
+    const RECT r = Area(h, b, which);
+    const int n = ButtonLen(r, which);
+    return !PtInRect(&r, p) ? 0 : p.y < r.top + n ? -1 : p.y >= r.bottom - n ? 1 : 0;
+}
 int Offset(const RECT& r, int which, POINT p) { return which == SB_VERT ? p.y - r.top : p.x - r.left; }
 int BarAt(HWND h, const Bars& b, POINT p) {
     for (int k : {SB_VERT, SB_HORZ})
@@ -71,17 +91,24 @@ void Draw(HWND h, const Bars& b) {
     for (int k : {SB_VERT, SB_HORZ}) {
         if (!b.bar[k].shown) continue;
         RECT r = Area(h, b, k);
-        int track = Along(r, k), width = r.right - r.left, height = r.bottom - r.top;
+        const int button = ButtonLen(r, k);
+        int track = Along(r, k) - 2 * button, width = r.right - r.left, height = r.bottom - r.top;
         if (width <= 0 || height <= 0) continue;
         HDC mem = CreateCompatibleDC(dc);
         HBITMAP bmp = CreateCompatibleBitmap(dc, width, height);
         HGDIOBJ old = SelectObject(mem, bmp);
         Fill(mem, {0, 0, width, height}, Classic() ? Mix(t.window, t.surface, 50) : t.surface);
         core::ScrollSpan s = b.bar[k].Span();
+        for (int way : {-1, 1}) {
+            if (!button) break;
+            const bool off = way < 0 ? s.pos <= 0 : s.pos >= s.MaxPos();
+            DrawScrollButton(mem, {0, way < 0 ? 0 : height - button, width, way < 0 ? button : height}, way < 0, off,
+                             b.held < 0 && b.hot == k && b.hotButton == way, b.held == k && b.button == way);
+        }
         if (int size = s.ThumbSize(track, Least())) {
             bool held = b.held == k && b.thumb, wide = held || b.hot == k;
             int across = k == SB_VERT ? width : height;
-            int at = held ? b.at : s.ThumbAt(track, Least()), in = (across - S(wide ? 8 : 4)) / 2, end = S(2);
+            int at = button + (held ? b.at : s.ThumbAt(track, Least())), in = (across - S(wide ? 8 : 4)) / 2, end = S(2);
             COLORREF c = t.dim;
             if (!wide) {  // half way to the background
                 auto mix = [&](int shift) { return (((t.dim >> shift & 255) * 3 + (t.surface >> shift & 255) * 2) / 5) << shift; };
@@ -108,11 +135,15 @@ void Draw(HWND h, const Bars& b) {
 
 void Send(HWND h, int which, int code) { SendMessageW(h, which == SB_VERT ? WM_VSCROLL : WM_HSCROLL, (WPARAM)code, 0); }
 
-// One page towards the mouse, until the thumb is under it.
+// One page towards the mouse, until the thumb is under it; or one line while the mouse is on the button.
 void Page(HWND h, Bars& b) {
     POINT p;
     GetCursorPos(&p);
-    RECT r = Area(h, b, b.held);
+    if (b.button) {
+        if (ButtonAt(h, b, b.held, p) == b.button) Send(h, b.held, b.button < 0 ? SB_LINEUP : SB_LINEDOWN);
+        return;
+    }
+    RECT r = Rail(h, b, b.held);
     int track = Along(r, b.held), o = Offset(r, b.held, p);
     core::ScrollSpan s = b.bar[b.held].Span();
     int at = s.ThumbAt(track, Least()), size = s.ThumbSize(track, Least());
@@ -121,24 +152,27 @@ void Page(HWND h, Bars& b) {
 }
 
 void Press(HWND h, Bars& b, int which, POINT p) {
-    RECT r = Area(h, b, which);
+    RECT r = Rail(h, b, which);
     int track = Along(r, which), o = Offset(r, which, p);
     core::ScrollSpan s = b.bar[which].Span();
     if (!s.Needed()) return;
     b.at = s.ThumbAt(track, Least());
-    b.thumb = o >= b.at && o < b.at + s.ThumbSize(track, Least());
+    const int button = ButtonAt(h, b, which, p);
+    b.thumb = !button && o >= b.at && o < b.at + s.ThumbSize(track, Least());
     b.grab = o - b.at;
     SetCapture(h);
+    b.button = button;
     b.held = which;  // after it: whoever had the mouse before is told so
     if (!b.thumb) {
-        Page(h, b);
+        if (button) Send(h, which, button < 0 ? SB_LINEUP : SB_LINEDOWN);
+        else Page(h, b);
         SetTimer(h, kRepeat, 350, nullptr);
     }
     Draw(h, b);
 }
 
 void Drag(HWND h, Bars& b, POINT p) {
-    RECT r = Area(h, b, b.held);
+    RECT r = Rail(h, b, b.held);
     int track = Along(r, b.held);
     Bar& bar = b.bar[b.held];
     core::ScrollSpan s = bar.Span();
@@ -209,7 +243,8 @@ LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR d)
         }
         case WM_NCMOUSEMOVE: {
             int k = w == HTVSCROLL ? SB_VERT : w == HTHSCROLL ? SB_HORZ : -1;
-            if (k != b.hot) { b.hot = k; Draw(h, b); }
+            const int button = k < 0 ? 0 : ButtonAt(h, b, k, {GET_X_LPARAM(l), GET_Y_LPARAM(l)});
+            if (k != b.hot || button != b.hotButton) { b.hot = k; b.hotButton = button; Draw(h, b); }
             TRACKMOUSEEVENT t{sizeof t, TME_LEAVE | TME_NONCLIENT, h, 0};
             if (k >= 0) TrackMouseEvent(&t);
             break;
@@ -247,6 +282,7 @@ LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR d)
         case WM_CAPTURECHANGED:
             if (b.held < 0) break;
             KillTimer(h, kRepeat);
+            b.button = 0;
             Send(h, std::exchange(b.held, -1), SB_ENDSCROLL);
             Draw(h, b);
             return 0;
