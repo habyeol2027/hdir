@@ -19,7 +19,6 @@
 #include "core/terminal.h"
 #include "core/zip.h"
 #include "ui/dialog.h"
-#include "ui/palette.h"
 #include "ui/quick_menu.h"
 #include "ui/thumbs.h"
 #include "ui/tool_window.h"
@@ -41,7 +40,7 @@ enum Cmd {
     C_RENAME, C_DELETE_FOREVER, C_UNDO, C_CANCEL_JOBS,
     C_FAVS, C_FILTER, C_CLIP_COPY, C_CLIP_CUT, C_PASTE, C_EDITOR, C_RESET,
     C_MULTI_RENAME, C_COMPARE, C_PACK, C_UNPACK,
-    C_FIND, C_USAGE, C_QUICK, C_GIT,
+    C_USAGE, C_QUICK, C_GIT,
     C_SELECT, C_DESELECT, C_INVERT, C_DIR_SIZES, C_NEWFILE, C_COPY_PATH, C_COPY_NAME, C_TERMINAL, C_RECENT,
     C_DIFF, C_THUMBS, C_TOOLBAR, C_TAB_OPEN, C_QUAD, C_SWAP_ROWS, C_SWITCH_BACK, C_PROPERTIES,
     C_PANEL, C_PANEL_LAST = C_PANEL + 3, C_SERVERS, C_DISCONNECT, C_QUICK_MENU, C_ABOUT,
@@ -254,7 +253,7 @@ bool MainWindow::Create(const StartOptions& o, int show) {
     // If the window is gone, SendMessage fails and the answer stays no.
     SetRemoteAsker([main = hwnd_](RemoteAsk& a) { SendMessageW(main, WM_APP_REMOTE, 0, (LPARAM)&a); });
     btns_.Attach(hwnd_);
-    btns_.items = {{C_MENU, 0xE700, L"", L""}, {C_FIND, 0xE721, L"", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
+    btns_.items = {{C_MENU, 0xE700, L"", L""}, {C_CANCEL_JOBS, 0xE711, L"", L""}, {C_QUICK_MENU, 0xE71D, L"", L""}};
     for (auto& k : kMoves) btns_.items.push_back({k.id, k.glyph, L"", L""});
     Tips();
     InitToolbar();
@@ -341,7 +340,6 @@ void MainWindow::SetUpLower() {
 void MainWindow::Tips() {
     const struct { int id; std::wstring tip; } tips[] = {
         {C_MENU, Tip(Tr(L"Menu"), L"F10")},
-        {C_FIND, Tip(Tr(L"Find files and folders"), L"Ctrl+E")},
         {C_CANCEL_JOBS, Tr(L"Cancel the operation")}, {C_QUICK_MENU, Tr(L"Quick menu")}};
     for (auto& t : tips) btns_.Find(t.id)->tip = t.tip;
     for (auto& k : kMoves) btns_.Find(k.id)->tip = Tip(Tr(k.title), Tr(k.keys));
@@ -688,9 +686,8 @@ void MainWindow::Layout() {
     for (auto& f : toolbar_.fixed) put(f.id, f.shown);
     barLeft_ = x;
     int right = (int)CaptionButton(HTMINBUTTON).left - S(11);
-    // Between the button to search and those of the window, some room always stays free to move the window by.
-    int end = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, right - S(60) - S(43)) + S(9) : toolbar_.Layout(x, y, h, x);
-    btns_.Find(C_FIND)->rc = {end, y, end + h + S(2), y + h};
+    // Between the toolbar and the buttons of the window, some room always stays free to move the window by.
+    barRight_ = toolbar_.visible ? toolbar_.Layout(x + S(9), y, h, right - S(60)) : toolbar_.Layout(x, y, h, x);
 
     int bh = BarSize(26), by = CH - (BottomH() + bh) / 2;
     btns_.Find(C_QUICK_MENU)->rc = {CW - S(42), by, CW - S(10), by + bh};
@@ -750,7 +747,6 @@ void MainWindow::Paint() {
         if (Classic()) Fill(p.dc, {x + std::max(1, S(1)), b.top + S(6), x + 2 * std::max(1, S(1)), b.bottom - S(6)}, RGB(255, 255, 255));
     };
     if (toolbar_.visible) line(barLeft_ + S(3), btns_.Find(C_MENU)->rc);
-    if (toolbar_.visible) line(btns_.Find(C_FIND)->rc.left - S(6), btns_.Find(C_FIND)->rc);
     for (int hit : {HTMINBUTTON, HTMAXBUTTON, HTCLOSE}) {
         RECT b = CaptionButton(hit);
         bool hot = hit == captionHot_, red = hot && hit == HTCLOSE;
@@ -967,7 +963,6 @@ void MainWindow::Command(int id) {
         case C_SEARCH: Search(); break;
         case C_PC_SEARCH: OpenPcSearch(IndexFolder(), FoundHost()); break;
         case C_PC_CLEAR: ClearIndex(); break;
-        case C_FIND: FindBox(); break;
         case C_USAGE: Usage(); break;
         case C_QUICK: QuickView(); break;
         case C_PREVIEW_BESIDE:
@@ -1628,10 +1623,10 @@ bool MainWindow::Fixed(const std::wstring& place) {
     return true;
 }
 
-void MainWindow::Search(const std::wstring& name) {
+void MainWindow::Search() {
     Panel& p = cur();
     if (p.remote() || p.place()) return ShowStatus(Tr(L"Only folders of this computer can be searched. Ctrl+S filters the open folder."));
-    OpenSearch(p.inArchive() ? ParentPath(p.archive()) : p.path(), FoundHost(), name);
+    OpenSearch(p.inArchive() ? ParentPath(p.archive()) : p.path(), FoundHost());
 }
 
 // What the search windows can do with what they have found.
@@ -1721,40 +1716,6 @@ void MainWindow::Usage() {
         SetForegroundWindow(hwnd_);
         if (IsRoot(path)) cur().Go(path);
         else cur().Go(ParentPath(path), LeafName(path));
-    });
-}
-
-void MainWindow::FindBox() {
-    std::vector<PaletteItem> v;
-    for (auto& f : g.favs) v.push_back({Tr(L"Favorite"), f.label, f.path, [this, p = f.path] { cur().GoFavourite(p); }});
-    for (auto& f : g.recent)
-        if (!SamePath(f, cur().path())) v.push_back({Tr(L"Recent"), LeafName(f), f, [this, f] { cur().Go(f); }});
-    std::wstring here = cur().path();
-    for (auto& e : cur().list().items()) {
-        if (e.isParent()) continue;
-        std::wstring name = e.name;
-        v.push_back({e.isDir() ? Tr(L"Folder") : Tr(L"File"), cur().list().Label(e), L"", [=, this] {
-                         if (!SamePath(cur().path(), here)) return;
-                         auto& now = cur().list().items();
-                         for (size_t i = 0; i < now.size(); ++i)
-                             if (now[i].name == name) { if (now[i].isDir()) cur().OpenItem((int)i); else cur().Refresh(name); return; }
-                     }, true});
-    }
-    RECT a;
-    GetClientRect(hwnd_, &a);
-    int width = std::min(S(520), (int)a.right - S(16));
-    a.left = std::min((int)btns_.Find(C_FIND)->rc.left, (int)a.right - S(8) - width);
-    a.right = a.left + width;
-    a.top = TopH();
-    MapWindowPoints(hwnd_, nullptr, (POINT*)&a, 2);
-    OpenPalette(a, std::move(v), [this, here](const std::wstring& q) {
-        std::vector<PaletteItem> r;
-        if (q.find_first_of(L":\\/%") != std::wstring::npos) {
-            std::wstring p = NormalizePath(q, here);
-            r.push_back({Tr(L"Go to"), p, L"", [this, p] { cur().Go(p); }, true});
-        }
-        r.push_back({Tr(L"Search"), Tr(L"Find the name '{0}' here and in subfolders", q), L"", [this, q] { Search(q); }});
-        return r;
     });
 }
 
@@ -2242,7 +2203,7 @@ bool MainWindow::PreTranslate(const MSG& m) {
         {'2', 3, C_THUMBS}, {VK_F1, 4, C_DRIVE_L}, {VK_F2, 4, C_DRIVE_R},
         {VK_LEFT, 4, C_BACK}, {VK_RIGHT, 4, C_FWD}, {VK_UP, 4, C_UP}, {VK_BACK, 0, C_UP},
         {'T', 1, C_TAB_NEW}, {VK_RETURN, 1, C_TAB_OPEN}, {'W', 1, C_TAB_CLOSE}, {'R', 1, C_REFRESH}, {'H', 1, C_HIDDEN}, {'G', 1, C_GIT},
-        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'E', 1, C_FIND}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_PC_SEARCH}, {'K', 1, C_SERVERS},
+        {'L', 1, C_PATH}, {'U', 1, C_SWAP}, {'U', 3, C_SWAP_ROWS}, {VK_OEM_5, 1, C_ROOT}, {'Q', 1, C_QUICK}, {'D', 3, C_USAGE}, {'F', 1, C_SEARCH}, {'F', 3, C_PC_SEARCH}, {'K', 1, C_SERVERS},
         {'M', 1, C_MULTI_RENAME}, {VK_F2, 2, C_COMPARE}, {VK_F2, 1, C_DIFF}, {'K', 3, C_HASH}, {VK_F5, 4, C_PACK}, {VK_F9, 4, C_UNPACK},
         {VK_F3, 1, C_SORT_NAME}, {VK_F4, 1, C_SORT_EXT}, {VK_F5, 1, C_SORT_DATE}, {VK_F6, 1, C_SORT_SIZE},
         // As in Explorer, beside the keys above.
@@ -2316,8 +2277,8 @@ LRESULT MainWindow::HitTop(POINT p) {
     }
     if (p.y >= TopH() || !ready_) return HTCLIENT;
     if (btns_.Hit(p)) return HTCLIENT;
-    RECT find = btns_.Find(C_FIND)->rc;  // the small gaps between the buttons do not move the window
-    return p.x >= S(10) && p.x < find.right && p.y >= find.top && p.y < find.bottom ? HTCLIENT : HTCAPTION;
+    const RECT menu = btns_.Find(C_MENU)->rc;  // the small gaps between the buttons do not move the window
+    return p.x >= S(10) && p.x < barRight_ && p.y >= menu.top && p.y < menu.bottom ? HTCLIENT : HTCAPTION;
 }
 
 bool MainWindow::Frame(UINT m, WPARAM w, LPARAM l, LRESULT& result) {

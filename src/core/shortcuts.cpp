@@ -77,7 +77,6 @@ const ShortcutSheet& MainShortcuts() {
             {Mark(L"Complete the name"), L"Tab"},
             {Mark(L"The name before"), L"Shift+Tab"}}},
         {Mark(L"Tools"), 2, {
-            {Mark(L"Find files and folders"), L"Ctrl+E"},
             {Mark(L"Search for files"), L"Ctrl+F"},
             {Mark(L"Find on this PC"), L"Ctrl+Shift+F"},
             {Mark(L"Compare the two folders"), L"Shift+F2"},

@@ -19,7 +19,7 @@ struct SearchHost {
     std::function<bool(HWND owner, FoundAction, const std::vector<std::wstring>& paths, Done done)> run;
 };
 // name: search for it at once, unless it is empty.
-void OpenSearch(const std::wstring& folder, SearchHost host, const std::wstring& name = L"");
+void OpenSearch(const std::wstring& folder, SearchHost host);
 
 // By name, on all drives. indexFolder: where the lists of all files are kept; always the same one.
 void OpenPcSearch(const std::wstring& indexFolder, SearchHost host);

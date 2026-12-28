@@ -71,7 +71,6 @@ Undo cannot bring back what was deleted permanently or overwritten, nor changes 
 | `Ctrl+L` | Type a path |
 | `Ctrl+S` | Quick filter |
 | `Ctrl+D` / `Alt+↓` | Favorites / Recent folders |
-| `Ctrl+E` | Find files and folders |
 | `Ctrl+F` / `Ctrl+Shift+F` | Search for files / Find on this PC |
 | `Ctrl+Q` / `Ctrl+Shift+Q` | Preview / Four panels |
 | `Shift+F2` / `Ctrl+F2` | Compare folders / Compare text |

@@ -70,7 +70,6 @@ HDir은 작고 빠른 Windows용 파일 관리자입니다. 패널 두 개 또�
 | `Ctrl+L` | 경로 입력 |
 | `Ctrl+S` | 빠른 필터 |
 | `Ctrl+D` / `Alt+↓` | 즐겨찾기 / 최근 폴더 |
-| `Ctrl+E` | 파일, 폴더 찾기 |
 | `Ctrl+F` / `Ctrl+Shift+F` | 파일 검색 / PC 전체에서 찾기 |
 | `Ctrl+Q` / `Ctrl+Shift+Q` | 미리 보기 / 4개 패널 |
 | `Shift+F2` / `Ctrl+F2` | 좌우 폴더 비교 / 두 파일의 글 비교 |
