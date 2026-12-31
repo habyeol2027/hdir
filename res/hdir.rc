@@ -6,8 +6,8 @@
 2 ICON "habyeol.ico"
 
 1 VERSIONINFO
-FILEVERSION 0,9,8,0
-PRODUCTVERSION 0,9,8,0
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -15,10 +15,10 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Habyeol software"
       VALUE "FileDescription", "HDir file manager"
-      VALUE "FileVersion", "0.9.8"
+      VALUE "FileVersion", "1.0.0"
       VALUE "LegalCopyright", "Copyright (C) 2026 Habyeol software. MIT License."
       VALUE "ProductName", "HDir"
-      VALUE "ProductVersion", "0.9.8"
+      VALUE "ProductVersion", "1.0.0"
       VALUE "OriginalFilename", "hdir.exe"
     END
   END
