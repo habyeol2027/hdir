@@ -381,6 +381,8 @@ const Translation kFrench[] = {
     {L"About HDir", L"À propos de HDir"},
     {L"Version {0}", L"Version {0}"},
     {L"Made by {0}", L"Créé par {0}"},
+    {L"License: {0}", L"Licence : {0}"},
+    {L"Includes {0}", L"Comprend {0}"},
     {L"The Git status is shown.", L"L'état Git est affiché."},
     {L"The Git status is no longer shown.", L"L'état Git n'est plus affiché."},
     {L"Could not open a terminal.", L"Impossible d'ouvrir un terminal."},

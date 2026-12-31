@@ -381,6 +381,8 @@ const Translation kChineseSimplified[] = {
     {L"About HDir", L"关于 HDir"},
     {L"Version {0}", L"版本 {0}"},
     {L"Made by {0}", L"制作者：{0}"},
+    {L"License: {0}", L"许可证：{0}"},
+    {L"Includes {0}", L"包含 {0}"},
     {L"The Git status is shown.", L"已显示 Git 状态。"},
     {L"The Git status is no longer shown.", L"不再显示 Git 状态。"},
     {L"Could not open a terminal.", L"无法打开终端。"},

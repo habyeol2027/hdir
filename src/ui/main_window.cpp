@@ -864,7 +864,9 @@ void MainWindow::About() {
     Dialog d;
     d.title = Tr(L"About HDir");
     d.picture = 2;  // the logo of Habyeol
-    d.text = L"HDir\n\n" + Tr(L"Version {0}", HDIR_VERSION) + L"\n" + Tr(L"Made by {0}", L"Habyeol");
+    d.text = L"HDir\n\n" + Tr(L"Version {0}", HDIR_VERSION) + L"\n" + Tr(L"Made by {0}", L"Habyeol") + L"\n\n" +
+             Tr(L"License: {0}", L"MIT") + L"\n" + Tr(L"Includes {0}", L"zlib (zlib License)");
+    d.link = L"https://github.com/habyeol2027/hdir";
     d.buttons = {{IDOK, Tr(L"OK")}};
     RunDialog(hwnd_, d);
 }

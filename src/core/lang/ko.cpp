@@ -381,6 +381,8 @@ const Translation kKorean[] = {
     {L"About HDir", L"HDir 정보"},
     {L"Version {0}", L"버전 {0}"},
     {L"Made by {0}", L"제작자: {0}"},
+    {L"License: {0}", L"라이선스: {0}"},
+    {L"Includes {0}", L"포함된 라이브러리: {0}"},
     {L"The Git status is shown.", L"Git 상태를 표시합니다."},
     {L"The Git status is no longer shown.", L"Git 상태를 표시하지 않습니다."},
     {L"Could not open a terminal.", L"터미널을 열지 못했습니다."},

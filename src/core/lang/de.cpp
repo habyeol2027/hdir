@@ -381,6 +381,8 @@ const Translation kGerman[] = {
     {L"About HDir", L"Über HDir"},
     {L"Version {0}", L"Version {0}"},
     {L"Made by {0}", L"Erstellt von {0}"},
+    {L"License: {0}", L"Lizenz: {0}"},
+    {L"Includes {0}", L"Enthält {0}"},
     {L"The Git status is shown.", L"Der Git-Status wird angezeigt."},
     {L"The Git status is no longer shown.", L"Der Git-Status wird nicht mehr angezeigt."},
     {L"Could not open a terminal.", L"Es konnte kein Terminal geöffnet werden."},

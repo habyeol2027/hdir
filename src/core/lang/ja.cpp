@@ -381,6 +381,8 @@ const Translation kJapanese[] = {
     {L"About HDir", L"HDir について"},
     {L"Version {0}", L"バージョン {0}"},
     {L"Made by {0}", L"作成者: {0}"},
+    {L"License: {0}", L"ライセンス: {0}"},
+    {L"Includes {0}", L"使用ライブラリ: {0}"},
     {L"The Git status is shown.", L"Git の状態を表示します。"},
     {L"The Git status is no longer shown.", L"Git の状態を表示しません。"},
     {L"Could not open a terminal.", L"ターミナルを開けませんでした。"},

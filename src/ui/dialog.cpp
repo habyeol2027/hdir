@@ -9,13 +9,14 @@ namespace ui {
 
 using core::Tr;
 
-enum { ID_INPUT = 900, ID_CHECK, ID_CHECK_TEXT, ID_PROBLEM };
+enum { ID_INPUT = 900, ID_CHECK, ID_CHECK_TEXT, ID_PROBLEM, ID_LINK };
 constexpr wchar_t kDot = L'●';
 
 namespace {
 struct State {
     Dialog& d;
-    HWND hwnd = nullptr, input = nullptr, check = nullptr, problem = nullptr;
+    HWND hwnd = nullptr, input = nullptr, check = nullptr, problem = nullptr, link = nullptr;
+    HFONT linkFont = nullptr;
     HICON picture = nullptr;
     RECT pictureAt{};
     int result = 0;
@@ -65,7 +66,28 @@ static LRESULT CALLBACK DlgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SetDCBrushColor((HDC)w, bg);
             return (LRESULT)GetStockObject(DC_BRUSH);
         }
-        case DM_GETDEFID: return MAKELRESULT(s->d.defaultId, DC_HASDEFID);
+        case WM_DRAWITEM: {
+            auto& di = *(DRAWITEMSTRUCT*)l;
+            if (di.CtlID != ID_LINK) break;
+            Fill(di.hDC, di.rcItem, t.window);
+            SetBkMode(di.hDC, TRANSPARENT);
+            SetTextColor(di.hDC, t.accent);
+            HGDIOBJ old = SelectObject(di.hDC, s->linkFont);
+            RECT r = di.rcItem;
+            DrawTextW(di.hDC, s->d.link.c_str(), -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+            SelectObject(di.hDC, old);
+            if ((di.itemState & ODS_FOCUS) && !(di.itemState & ODS_NOFOCUSRECT)) {
+                SetTextColor(di.hDC, t.text);
+                SetBkColor(di.hDC, t.window);
+                DrawFocusRect(di.hDC, &di.rcItem);
+            }
+            return TRUE;
+        }
+        case WM_SETCURSOR:
+            if (!s->link || (HWND)w != s->link) break;
+            SetCursor(LoadCursorW(nullptr, IDC_HAND));
+            return TRUE;
+        case DM_GETDEFID: return MAKELRESULT(s->link && GetFocus() == s->link ? ID_LINK : s->d.defaultId, DC_HASDEFID);  // Enter
         case WM_COMMAND: {
             int id = LOWORD(w);
             if (id == ID_INPUT && HIWORD(w) == EN_CHANGE) SetWindowTextW(s->problem, L"");
@@ -75,6 +97,10 @@ static LRESULT CALLBACK DlgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             if (id == ID_CHECK_TEXT && HIWORD(w) == STN_CLICKED) SendMessageW(s->check, BM_CLICK, 0, 0);
             if (HIWORD(w) != BN_CLICKED) return 0;
+            if (id == ID_LINK) {
+                ShellExecuteW(h, L"open", s->d.link.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                return 0;
+            }
             for (auto& b : s->d.buttons) if (b.id == id) { Choose(*s, id); return 0; }
             if (id == IDCANCEL) Choose(*s, IDCANCEL);
             return 0;
@@ -118,13 +144,24 @@ int RunDialog(HWND mainWindow, Dialog& d) {
     } else {
         side = 0;
     }
+    SIZE link{};
+    if (!d.link.empty()) {
+        LOGFONTW lf{};
+        GetObjectW(g.font, sizeof lf, &lf);
+        lf.lfUnderline = TRUE;
+        s.linkFont = CreateFontIndirectW(&lf);
+        link = {TextWidth(dc, d.link, s.linkFont) + S(2), S(22)};
+        W = std::max(W, textX + (int)link.cx + pad);
+        inner = W - 2 * pad;
+    }
+    const int linkGap = link.cy ? S(10) : 0;
     int textW = pad + inner - textX;
     HGDIOBJ old = SelectObject(dc, g.font);
     RECT tr{0, 0, textW, 0};
     DrawTextW(dc, d.text.c_str(), -1, &tr, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL);
     SelectObject(dc, old);
     ReleaseDC(owner, dc);
-    int top = std::max((int)tr.bottom, side);  // the text is centred beside the picture
+    const int textH = tr.bottom + linkGap + link.cy, top = std::max(textH, side);  // the text is centred beside the picture
     int H = pad + top + S(14) + (d.hasInput ? S(28) + S(26) : 0) + (d.check.empty() ? 0 : S(30)) + S(30) + pad;
 
     DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
@@ -135,6 +172,7 @@ int RunDialog(HWND mainWindow, Dialog& d) {
     s.hwnd = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, MAKEINTATOM(cls), d.title.c_str(), style,
                              (o.left + o.right - ww) / 2, (o.top + o.bottom - wh) / 2, ww, wh, owner, nullptr, inst, &s);
     if (!s.hwnd) {
+        if (s.linkFont) DeleteObject(s.linkFont);
         if (s.picture) DestroyIcon(s.picture);
         return IDCANCEL;
     }
@@ -147,7 +185,8 @@ int RunDialog(HWND mainWindow, Dialog& d) {
         return k;
     };
     int y = pad;
-    add(L"STATIC", d.text, SS_NOPREFIX | SS_EDITCONTROL, textX, y + (top - tr.bottom) / 2, textW, tr.bottom, -1);
+    add(L"STATIC", d.text, SS_NOPREFIX | SS_EDITCONTROL, textX, y + (top - textH) / 2, textW, tr.bottom, -1);
+    if (link.cy) s.link = add(L"BUTTON", d.link, WS_TABSTOP | BS_OWNERDRAW, textX, y + (top - textH) / 2 + tr.bottom + linkGap, link.cx, link.cy, ID_LINK);
     y += top + S(14);
     if (d.hasInput) {
         s.input = add(L"EDIT", d.input, WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL | (d.secret ? ES_PASSWORD : 0), pad, y, inner, S(26), ID_INPUT);
@@ -191,6 +230,7 @@ int RunDialog(HWND mainWindow, Dialog& d) {
     }
     EnableWindow(owner, TRUE);  // before the dialog goes, or another program gets the focus
     DestroyWindow(s.hwnd);
+    if (s.linkFont) DeleteObject(s.linkFont);
     if (s.picture) DestroyIcon(s.picture);
     return s.result;
 }

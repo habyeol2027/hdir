@@ -13,6 +13,7 @@ struct DialogButton {
 };
 struct Dialog {
     std::wstring title, text;
+    std::wstring link;                  // an address below the text, opened with a click, Space or Enter; empty for none
     int picture = 0;                    // number of an icon in res/hdir.rc, shown large to the left of the text; 0: none
     std::vector<DialogButton> buttons;  // left to right; IDCANCEL also answers Esc and the close box
     int defaultId = IDOK;

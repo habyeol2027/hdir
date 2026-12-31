@@ -381,6 +381,8 @@ const Translation kChineseTraditional[] = {
     {L"About HDir", L"關於 HDir"},
     {L"Version {0}", L"版本 {0}"},
     {L"Made by {0}", L"製作者：{0}"},
+    {L"License: {0}", L"授權：{0}"},
+    {L"Includes {0}", L"包含 {0}"},
     {L"The Git status is shown.", L"已顯示 Git 狀態。"},
     {L"The Git status is no longer shown.", L"不再顯示 Git 狀態。"},
     {L"Could not open a terminal.", L"無法開啟終端機。"},

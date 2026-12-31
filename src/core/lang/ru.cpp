@@ -381,6 +381,8 @@ const Translation kRussian[] = {
     {L"About HDir", L"О программе HDir"},
     {L"Version {0}", L"Версия {0}"},
     {L"Made by {0}", L"Автор: {0}"},
+    {L"License: {0}", L"Лицензия: {0}"},
+    {L"Includes {0}", L"Включает {0}"},
     {L"The Git status is shown.", L"Состояние Git показывается."},
     {L"The Git status is no longer shown.", L"Состояние Git больше не показывается."},
     {L"Could not open a terminal.", L"Не удалось открыть терминал."},
