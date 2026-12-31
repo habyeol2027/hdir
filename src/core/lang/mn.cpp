@@ -381,6 +381,8 @@ const Translation kMongolian[] = {
     {L"About HDir", L"HDir-ийн тухай"},
     {L"Version {0}", L"Хувилбар {0}"},
     {L"Made by {0}", L"Бүтээгч: {0}"},
+    {L"License: {0}", L"Лиценз: {0}"},
+    {L"Includes {0}", L"Агуулсан сан: {0}"},
     {L"The Git status is shown.", L"Git төлөвийг харуулж байна."},
     {L"The Git status is no longer shown.", L"Git төлөвийг цаашид харуулахгүй."},
     {L"Could not open a terminal.", L"Терминал нээж чадсангүй."},

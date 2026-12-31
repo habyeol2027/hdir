@@ -381,6 +381,8 @@ const Translation kSpanish[] = {
     {L"About HDir", L"Acerca de HDir"},
     {L"Version {0}", L"Versión {0}"},
     {L"Made by {0}", L"Creado por {0}"},
+    {L"License: {0}", L"Licencia: {0}"},
+    {L"Includes {0}", L"Incluye {0}"},
     {L"The Git status is shown.", L"Se muestra el estado de Git."},
     {L"The Git status is no longer shown.", L"Ya no se muestra el estado de Git."},
     {L"Could not open a terminal.", L"No se pudo abrir un terminal."},
